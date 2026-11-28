@@ -111,6 +111,37 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(summary["bulk_follow_accounts"], 1)
         self.assertEqual(summary["creation_streak_hours"], 1)
         self.assertEqual(private["streaks"][0]["target"], TGT[2])
+        self.assertEqual(summary["bulk_follow_accounts_after_starter_pack_control"], 1)   # no starter packs known
+        self.assertEqual(summary["starter_packs_known"], 0)
+
+    def test_follow_burst_starter_pack_control(self):
+        """Added Nov 28 2026. A pack's list has 70 members, TGT[2] among them. user(1) follows 60 of them in one hour
+        (a pack join: explained); user(2) follows 60 strangers (not explained); 12 new accounts each follow TGT[2]
+        plus 9 other members in one hour (explained), so their creation streak disappears after the control."""
+        pack = f"at://{user(900)}/app.bsky.graph.list/3kfakelist01"
+        members = [TGT[2]] + [user(1000 + k) for k in range(69)]
+        inters, plc, n = [], [], 0
+        inters.append({**inter("starterpack", user(900), None, T0 - HOUR, n), "list_uri": pack}); n += 1
+        for m in members:                                   # list entries recorded before the joins
+            inters.append({**inter("listitem", user(900), m, T0 - HOUR + n, n), "list_uri": pack}); n += 1
+        for k in range(60):
+            inters.append(inter("follow", user(1), members[10 + k % 60], T0 + k * 30_000_000, n)); n += 1
+            inters.append(inter("follow", user(2), user(5000 + k), T0 + k * 30_000_000, n)); n += 1
+        for a in range(12):
+            for m in members[:10]:
+                inters.append(inter("follow", user(100 + a), m, T0 + DAY + a * MIN, n)); n += 1
+            plc.append({"did": user(100 + a), "op_type": "plc_operation", "handle": f"u{a}.bsky.social",
+                        "pds": "https://x", "rotation_keys_changed": False, "created_at": ts(T0 + 10 * MIN + a),
+                        "nullified": False})
+        self.write(inters=inters, plc=plc)
+        summary, private = follow_burst.run(self.data, CFG, T0, T0 + 2 * DAY)
+        self.assertEqual(summary["bulk_follow_accounts"], 2)
+        self.assertEqual(summary["bulk_follow_accounts_after_starter_pack_control"], 1)
+        self.assertEqual({b["did"] for b in private["bulk"] if not b["explained_by_starter_pack"]}, {user(2)})
+        self.assertEqual(summary["creation_streak_hours"], 1)
+        self.assertEqual(summary["creation_streak_hours_after_control"], 0)
+        self.assertEqual(summary["starter_packs_known"], 1)
+        self.assertIn("partial", summary["starter_pack_control"])
 
     def test_dormant_hijack_needs_silence_change_and_ten_target_replies(self):
         tpost = f"at://{TGT[0]}/app.bsky.feed.post/3kfaketgt0001"

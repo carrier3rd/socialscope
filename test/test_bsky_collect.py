@@ -146,6 +146,42 @@ class TestRecorder(unittest.TestCase):
         self.assertNotIn(replier, r.seen)
         r.close()
 
+    def test_starter_packs_and_their_list_entries(self):
+        """Added Nov 28 2026: every starter pack is kept, with the entries of its list. Entries written before the
+        pack record (the app's order) are held and written when the pack arrives; entries of other lists are not."""
+        r = self.rec()
+        maker, other = fk.did(40), fk.did(41)
+        lst = f"at://{maker}/app.bsky.graph.list/3kfakelist222"
+        sec = 1_000_000
+        early = [fk.commit(maker, "app.bsky.graph.listitem", {"subject": fk.did(50 + k), "list": lst},
+                           t=fk.T0 + k * sec, rkey=f"3kfakeitem{k:03d}") for k in range(3)]
+        stale = fk.commit(maker, "app.bsky.graph.listitem", {"subject": fk.did(60), "list": lst},
+                          t=fk.T0 - jetstream.SP_HOLD_US - 10 * sec, rkey="3kfakeitemold")
+        elsewhere = fk.commit(other, "app.bsky.graph.listitem",
+                              {"subject": fk.did(61), "list": f"at://{other}/app.bsky.graph.list/3kfakemod222"},
+                              t=fk.T0 + 4 * sec, rkey="3kfakeitemmod")
+        pack = fk.commit(maker, "app.bsky.graph.starterpack", {"name": "x", "list": lst, "createdAt": "2026-11-28T00:00:00Z"},
+                         t=fk.T0 + 5 * sec, rkey="3kfakepack222")
+        later = fk.commit(maker, "app.bsky.graph.listitem", {"subject": fk.did(51), "list": lst},
+                          t=fk.T0 + 6 * sec, rkey="3kfakeitemnew")
+        r.open_session("host-a")
+        for raw in [stale] + early + [elsewhere, pack, later]:
+            r.handle(raw)
+        got = [(x["commit"]["collection"], x["commit"]["rkey"]) for x in self.lines()]
+        self.assertIn(("app.bsky.graph.starterpack", "3kfakepack222"), got)
+        self.assertEqual(sorted(k for c, k in got if c.endswith("listitem")),
+                         ["3kfakeitem000", "3kfakeitem001", "3kfakeitem002", "3kfakeitemnew"])
+        self.assertEqual(r.counts["kept:starterpack_member_held"], 3)
+        self.assertIn(maker, r.seen)                        # so its later deletes are kept
+        self.assertEqual(r.decide(json.loads(fk.delete(maker, "app.bsky.graph.listitem"))), "delete")
+        r.close()
+        self.assertIn(lst, (self.root / "state" / "starterpack_lists.txt").read_text())
+        r2 = self.rec()
+        self.assertIn(lst, r2.sp_lists)                     # remembered across a restart
+        self.assertEqual(r2.decide(json.loads(later)), "starterpack_member")
+        r2.close()
+        self.assertIn("app.bsky.graph.starterpack", bc.load_config()["collect"]["wanted_collections"])
+
     def test_reply_to_a_reply_in_a_target_thread_counts(self):
         r = self.rec()
         raw = fk.post(fk.did(1), reply_root=fk.post_uri(fk.TARGET), reply_parent=fk.post_uri(fk.did(2)))

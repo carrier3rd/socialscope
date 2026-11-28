@@ -10,7 +10,8 @@ data is read. Nothing here was tuned on results.
     python bluesky/evaluate/score_transfer.py --reddit        6a and 6b, Reddit re-pull only (allowed any time: they
                                                               read no Bluesky data); also fits and saves model (b)
     python bluesky/evaluate/score_transfer.py --dev           plumbing on the development days (before the window
-                                                              start): counts only, nothing is scored or printed
+                                                              start; every cut capped there): counts only,
+                                                              nothing is scored or printed
     python bluesky/evaluate/score_transfer.py --window        4a, 4b and 9; refuses until 7 days after the window
                                                               ends (labels as they stand 7 days after) and until
                                                               --reddit has written model (b)
@@ -421,8 +422,9 @@ def bluesky_population(data, cfg, start_us, end_us, cutoff_us, default_label_us,
             "default_label_us": default_label_us, "counts": counts}
 
 
-def bluesky_features(data, cfg, pop, log=print):
-    """Cut, match anchors, compute v7.1 feature rows. Returns {did: row}, cuts, reply_only flags and counts."""
+def bluesky_features(data, cfg, pop, log=print, cap_us=None):
+    """Cut, match anchors, compute v7.1 feature rows. Returns {did: row}, cuts, reply_only flags and counts.
+    cap_us (development runs only): no cut later than this, so nothing from the window is read."""
     _, A = repull_modules()
     hist, recs, items_all = pop["hist"], {}, {}
     n = {"records_unreadable": 0}
@@ -456,6 +458,8 @@ def bluesky_features(data, cfg, pop, log=print):
     n["controls_fallback_last"] = sum(1 for v in matched.values() if v[1] == "fallback_last")
     for d, (t, _src) in matched.items():
         cut[d] = min(int(t * 1e6), hist[d][1])
+    if cap_us is not None:
+        cut = {d: min(c, cap_us) for d, c in cut.items()}
     rows, ronly = {}, {}
     n.update(no_items_before_cut=0, feature_errors=0)
     for d, c in cut.items():
@@ -658,7 +662,7 @@ def main():
     P = load_model_a()
     t0 = time.time()
     pop = bluesky_population(data, cfg, start, end, cutoff, default_lab)
-    rows, cut, ronly, n = bluesky_features(data, cfg, pop)
+    rows, cut, ronly, n = bluesky_features(data, cfg, pop, cap_us=None if a.window else ws - 1)
     scores = score_rows(rows, P, Pb)
     tier_a_ok = pop["counts"]["tier_a_in_thread_with_history"] >= 30
     pos = [d for d in pop["pos"] if d in rows]

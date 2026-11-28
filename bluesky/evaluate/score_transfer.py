@@ -198,9 +198,12 @@ def verify_model(path=None, model_json=None):
     path = Path(path or repull_out() / "model_repull.pkl")
     out = {"file": path.name, "sha256": sha256(path), "frozen_sha256": MODEL_A_SHA256,
            "sklearn_running": sklearn.__version__, "sklearn_written": SKLEARN_VERSION}
+    import re
+    # unpickling drops _sklearn_version from the estimator's state, so it is read from the pickle's bytes
+    vers = set(re.findall(rb"_sklearn_version.{0,12}?([0-9]+\.[0-9]+\.[0-9]+)", path.read_bytes(), re.S))
+    out["sklearn_in_pickle"] = vers.pop().decode() if len(vers) == 1 else sorted(v.decode() for v in vers)
     P = load_model_a(path, check=False)
     m = P["model"]
-    out["sklearn_in_pickle"] = getattr(m, "_sklearn_version", None)
     M = json.loads(Path(model_json or REPO / "site" / "public" / "lookup" / "model.json").read_text())
     trees = [[[int(n["feature_idx"]), float(n["num_threshold"]), int(n["missing_go_to_left"]), int(n["left"]),
                int(n["right"]), float(n["value"]), int(n["is_leaf"])] for n in pred.nodes] for (pred,) in m._predictors]

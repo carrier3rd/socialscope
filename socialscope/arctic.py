@@ -92,6 +92,42 @@ class Throttled(Exception):
     """Server said it was busy ("Timeout. Maybe slow down a bit", 429, 5xx)."""
 
 
+class Stopped(Throttled):
+    """The pull was asked to stop (a planned shutdown, or a scheduled job's time budget). Everything written so far
+    is kept and a rerun continues from it. A kind of Throttled, so code that already handles "busy, rerun later"
+    handles this the same way."""
+
+
+def stop_reason():
+    """Why a pull should stop now, or None. Added Nov 28 2026: a scheduled job that was killed by its Task Scheduler
+    time limit stopped part-way through a page. Two signals, both off unless something sets them:
+      RUNGUARD_DEADLINE  unix time set by the job's wrapper (its time budget, under the task's time limit);
+      stop-request.json  in RUNGUARD_DIR (default ~/job-status): a planned shutdown or restart was announced; it
+                         lapses at its "until_ts" (default 2 h after it was written).
+    Checked between pages, so a stop never leaves a half-written page."""
+    dl = os.environ.get("RUNGUARD_DEADLINE")
+    if dl:
+        try:
+            if time.time() >= float(dl):
+                return "time budget used up"
+        except ValueError:
+            pass
+    folder = os.environ.get("RUNGUARD_DIR") or os.path.join(os.path.expanduser("~"), "job-status")
+    p = os.path.join(folder, "stop-request.json")
+    try:
+        st = os.stat(p)
+    except OSError:
+        return None
+    try:
+        with open(p, encoding="utf-8") as fh:
+            req = json.load(fh)
+    except (OSError, ValueError):
+        req = {}
+    if time.time() >= (req.get("until_ts") or st.st_mtime + 7200):
+        return None
+    return ("planned shutdown: " + str(req.get("reason", ""))).strip()
+
+
 def _busy(code, body):
     b = body.lower()
     return code in (429, 500, 502, 503, 504, 520, 522, 524) or "timeout" in b or "slow down" in b
@@ -215,6 +251,9 @@ def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0
     limit, window, streak = "auto", None, 0
     with open(path, "a", encoding="utf-8") as out:
         while (max_items is None or count < max_items) and (hi is None or lo is None or lo < hi):
+            why = stop_reason()          # between pages: every page so far is written whole
+            if why:
+                raise Stopped(why)
             windowed = order == "asc" and window is not None and lo is not None and hi is not None
             qhi = min(hi, lo + window) if windowed else hi
             can_slice = order == "asc" and lo is not None and hi is not None and (window is None or window > MIN_SLICE)
@@ -296,8 +335,12 @@ def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pull
     last_day = (datetime.fromisoformat(end) - timedelta(days=1)).date().isoformat()
     label = f"{start}_to_{last_day}"
     folder = os.path.join(out_dir, label)
-    os.makedirs(folder, exist_ok=True)
     made = []
+    why = stop_reason()
+    if why:
+        print(f"not started ({why}); rerun to pull {label}")
+        return made
+    os.makedirs(folder, exist_ok=True)
     for sub in subs:
         for kind in kinds:
             name = os.path.join(folder, f"r_{sub}_{kind}_{label}")
@@ -305,21 +348,33 @@ def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pull
                 print(f"r/{sub} {kind}: already done")
                 made.append(name + ".zip")
                 continue
+            why = stop_reason()
+            if why:
+                print(f"stopped before r/{sub} {kind} ({why}); rerun to continue. saved to {folder}")
+                return made
             t0, t1 = to_ts(start), to_ts(end)
             hours = (t1 - t0) / 3600
             bar = _progress(round(hours), 0, desc=f"r/{sub} {kind}", unit="hours")
             def tell(count, ts, bar=bar):
                 bar.update(max(0, round((ts - t0) / 3600) - bar.n))
                 bar.set_postfix_str(f"{count:,} items", refresh=False)
+            stopped = None
             try:
                 n = _page_all(kind, {"subreddit": sub}, t0, t1, name + ".jsonl", pause=pause, on_progress=tell)
                 bar.update(bar.total - bar.n); bar.set_postfix_str(f"{n:,} items, done")
                 made.append(_zip(name + ".jsonl"))
+            except Stopped as e:
+                stopped = e
+                bar.set_postfix_str("stopped on request. Rerun to continue; it resumes")
+                bar.write(f"r/{sub} {kind}: stopped ({e})")
             except (BadRequest, Throttled) as e:
                 bar.set_postfix_str("stopped: server too busy. Rerun this cell later; it resumes")
                 bar.write(f"r/{sub} {kind}: {e}")
             finally:
                 _done(bar)
+            if stopped:
+                print(f"saved to {folder}")
+                return made
     print(f"saved to {folder}")
     return made
 

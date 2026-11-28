@@ -93,3 +93,71 @@ the numbers recorded on Nov 2 in `docs/insub-training-predictions.md`:
 3. Do not score the predictions and do not open outcomes.
 
 Part 2 below is added after that run.
+
+## Part 2. Rescoring result (Nov 28, 2026, 1:10 PM ET; part 1 was committed first as `20095ad`, 12:58 PM)
+
+Run exactly as fixed in part 1, once, then repeated from the second copy of the inputs as an integrity check. The
+two output files are byte-identical.
+
+| | frozen Nov 3 (lost) | rebuilt Nov 28 |
+|---|---|---|
+| accounts scored | 2,000 of 2,000 | 2,000 of 2,000 |
+| flagged at the 1% threshold | 22 (1.1%) | **42 (2.1%)** |
+| flagged at the 5% threshold | 108 (5.4%) | **92 (4.6%)** |
+| model file sha256 | `a1978ad38af51414...` | `7594722b203e13ff99156533fb43a24699041c5f5b5d825a5c7dddabf3fc91f6` |
+| scores file sha256 | `7e21ced8ccab9e8f2c5f745f4732e03011af4566571f8f109e6c185a1d68aa85` | `bcaa5bb6d69557ae15ac6e24e67d35cac51b08f60bfc3ecec5567709261775c5` |
+
+**Hash match: no.** Neither hash matches, and for the reasons in part 1 neither could. **The counts do not match
+either:** the refit flags about twice as many accounts at 1% and fewer at 5%. The two thresholds sit on the top 5
+and top 24 of 478 control scores, and those controls are a different draw, so the cut points moved. Which of the
+rebuilt 42 were among the frozen 22 is unknown and cannot be found out.
+
+The rebuilt file has the same columns as the frozen one (`account, score, flag_1pct, flag_5pct, solicit_handle,
+solicit_broad, primary, aged, n_items`); accounts are hashed with the project salt. It is kept private: on the
+server under `socialscope_data/forward_test_recovery_2026-11-28/` and on Google Drive at
+`socialscope_data/forward_test_recovery_2026-11-28/`, with the refit model, the step logs and `SHA256SUMS.txt`
+(the Drive copy was checked against the server copy).
+
+### How much weaker the evidence is
+- **The original guarantee is gone.** The Nov 3 hash proved that one particular list of scores existed before any
+  outcome. Nobody can now show what that list was. The hash `7e21ced8...` can never be checked against anything.
+- **The rebuilt file is not that list.** It comes from a different fit, with different thresholds, and it flags a
+  different number of accounts. A result scored with it is a result for "the same recipe, refit on Nov 28", not for
+  the model frozen on Nov 2.
+- **Its timing is weaker.** It was made on day 26 of the 28-day outcome window. No outcome was opened to make it,
+  and its hash is committed here before the Dec 1 pull, but a hash made on Nov 28 cannot prove that. What does limit
+  the room for tuning: every input is a file dated Nov 2 or earlier (Nov 5 for the Oct 20-27 listings) with its
+  checksum above, the procedure was committed before the rescoring, there was one run, and anyone holding the
+  inputs and the salt can rerun `archive/scripts/fwd_recovery/` and should get the same bytes.
+- **By prediction:**
+  - Prediction 1 (0.5-3% of the cohort banned by Nov 30) needs no scores. It can be scored as written.
+  - Prediction 4 (1-3% flagged at the 1% threshold) was scored on Nov 3 from the frozen file and held (22). That
+    stands as recorded. The rebuilt count (42, 2.1%) is also inside 1-3%, for what a second draw is worth.
+  - Predictions 2, 3 and 5 need the per-account flags. They **cannot be scored as registered.** Anything reported
+    for them from the rebuilt file is a labelled deviation and exploratory.
+
+### Options for Dec 1
+None is chosen or run here. The owner decides, and the choice should be written down as a dated note before the
+outcome pull.
+
+1. Score prediction 1 as written; report predictions 2, 3 and 5 as unscorable (frozen file lost).
+2. In addition, score 2, 3 and 5 on the rebuilt file with both of its thresholds, labelled "rebuilt Nov 28, not the
+   frozen scores".
+3. A rank version on the rebuilt scores (top 22 and top 108, the frozen counts). It would have to be declared
+   before the pull; it is not what was registered either.
+4. Score with the re-pull model (`model_repull.pkl`, docs/repull-results.md), which exists and is documented, as a
+   labelled deviation. Not run here; the forward cohort has not been scored with it.
+5. Start a new forward test with a fresh cohort, and this time copy the scores file and the model out of the
+   session and onto Drive before committing the hash.
+6. Check whether the cloud session that made the files still offers them for download. A found file can be
+   verified against the committed hashes, but its account column uses the lost salt (part 1).
+
+### What the Dec 1 step needs
+- Cohort: `socialscope_data/users_to_pull_fwd.txt` (2,000 names, sha256 above). An account's id in the scores file
+  is `"acct_" + sha256(salt + name)[:10]`, with the name exactly as written in that list.
+- Scores: `socialscope_data/forward_test_recovery_2026-11-28/scores_rebuilt_2026-11-28.csv`, sha256
+  `bcaa5bb6...1775c5`. Check it with `SHA256SUMS.txt` before use.
+- Outcome: a Bot Bouncer posts pull covering Nov 3-30, made after Nov 30
+  (`scripts/reddit_pull.py --subs BotBouncer --kinds posts --start 2026-11-03 --end 2026-12-01`), reduced to the
+  latest verdict per account with `scripts/bb_inventory.py`; an account counts if that verdict is "banned".
+- Results go in a new `docs/forward-test-results.md`, misses included.

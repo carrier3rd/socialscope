@@ -105,6 +105,9 @@ collect:
     - app.bsky.graph.follow
     - app.bsky.graph.block
     - app.bsky.graph.listitem
+    # Added Nov 28 2026 (owner approved): starter packs, for follow_burst's starter-pack control. Recorded from
+    # that day only (weeks 2-3 of the window); see collect/jetstream.py.
+    - app.bsky.graph.starterpack
   appview: https://public.api.bsky.app
   plc: https://plc.directory
   constellation: https://constellation.microcosm.blue

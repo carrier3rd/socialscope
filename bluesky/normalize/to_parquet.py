@@ -53,7 +53,8 @@ import bsky_common as bc  # noqa: E402
 
 POST = "app.bsky.feed.post"
 INTERACTIONS = {"app.bsky.feed.like": "like", "app.bsky.feed.repost": "repost", "app.bsky.graph.follow": "follow",
-                "app.bsky.graph.block": "block", "app.bsky.graph.listitem": "listitem"}
+                "app.bsky.graph.block": "block", "app.bsky.graph.listitem": "listitem",
+                "app.bsky.graph.starterpack": "starterpack"}   # Nov 28 2026: subject empty, list_uri = the pack's list
 STAGE_VERSION = 1   # bump when a staged row's shape or meaning changes: everything is staged again
 
 

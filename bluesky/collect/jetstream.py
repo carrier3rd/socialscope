@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bounded Jetstream recorder for the Bluesky politics module (read-only; it never posts, likes or follows).
 
-Connects to Jetstream, receives every event in the six collections from targets.yaml, and keeps only events
+Connects to Jetstream, receives every event in the collections listed in targets.yaml, and keeps only events
 that touch the target accounts or the people replying to them:
 
   kept if   the author is a target or a known replier
@@ -11,6 +11,13 @@ that touch the target accounts or the people replying to them:
             directly to a target. The set only grows, up to limits.max_replier_set.
   deletes   kept for any account that authored a kept record, so the normalize step can drop deleted records.
   identity / account events (handle changes, deactivations, takedowns): kept for the same accounts.
+  starter packs (added Nov 28 2026; the owner approved recording app.bsky.graph.starterpack for follow_burst's
+            control): every starter-pack record, whoever made it, and the list entries (app.bsky.graph.listitem) of
+            the lists those packs point at. The app writes a new pack's list entries before the pack record, so list
+            entries of lists not yet known are held in memory for SP_HOLD_US of event time; when a pack naming that
+            list arrives they are written to the open hour file (so such a line can sit in the hour its pack was
+            made, at most SP_HOLD_US after its own time). Entries held at a restart are not written. Pack lists are
+            remembered in state/starterpack_lists.txt. Packs made before Nov 28 2026 are not known.
 
 Files under <data>/raw/jetstream/:
   YYYY-MM-DDTHH.jsonl       the open hour, raw Jetstream lines, filed by the event's own time
@@ -57,6 +64,9 @@ IDLE_S = 60        # the full network is never silent this long
 REWIND_US = 5_000_000
 DEDUP_WINDOW_US = 300_000_000   # 5 min of event time: covers the rewind plus up to a minute since the last cursor save
 BUFFER_HOURS = 36  # measured replay depth was about 37 h on Nov 19 2026
+STARTERPACK, LISTITEM = "app.bsky.graph.starterpack", "app.bsky.graph.listitem"
+SP_HOLD_US = 600_000_000   # 10 min of event time: list entries waiting for their starter pack record
+SP_HOLD_MAX = 50_000       # never hold more than this many lines (about 20 MB)
 
 
 def hour_of(time_us):
@@ -97,6 +107,11 @@ class Recorder:
         self.seen = self._load_set("seen_authors.txt")
         self._rep_fh = open(self.state / "repliers.txt", "a", buffering=1, encoding="utf-8", newline="\n")
         self._seen_fh = open(self.state / "seen_authors.txt", "a", buffering=1, encoding="utf-8", newline="\n")
+        self.sp_lists = self._load_set("starterpack_lists.txt", prefix="at://")
+        self._sp_fh = open(self.state / "starterpack_lists.txt", "a", buffering=1, encoding="utf-8", newline="\n")
+        self.sp_held = {}                          # list uri -> [(time_us, did, raw line)]: entries of unknown lists
+        self.sp_order = collections.deque()        # (time_us, list uri), oldest first, for expiry
+        self._sp_flush = None
         self.hour, self.fh = None, None
         self.cursor = bc.load_json(self.state / "cursor.json", {}).get("time_us")
         self.last_us = None
@@ -113,10 +128,10 @@ class Recorder:
         self._seed_recent()
         self._compress_closed()
 
-    def _load_set(self, name):
+    def _load_set(self, name, prefix="did:"):
         try:
             with open(self.state / name, encoding="utf-8") as f:
-                return {line.strip() for line in f if line.startswith("did:")}
+                return {line.strip() for line in f if line.startswith(prefix)}
         except FileNotFoundError:
             return set()
 
@@ -166,12 +181,13 @@ class Recorder:
                     shutil.copyfileobj(a, b)
                 p.unlink()
 
-    def _write(self, time_us, raw) -> bool:
-        """Append one kept event to its hour file. False when that exact line was written already (a replay)."""
+    def _write(self, time_us, raw, file_us=None) -> bool:
+        """Append one kept event to its hour file (or to file_us's hour: held starter-pack entries). False when that
+        exact line was written already (a replay)."""
         if self._seen_before(time_us, raw):
             self.counts["dup_skipped"] += 1
             return False
-        h = hour_of(time_us)
+        h = hour_of(time_us if file_us is None else file_us)
         if h != self.hour:
             if self.fh:
                 self.fh.close()
@@ -181,9 +197,42 @@ class Recorder:
         self.fh.write(raw.rstrip("\n") + "\n")
         return True
 
+    # ---- starter packs (Nov 28 2026) ----
+    def _sp_list(self, lst):
+        """A starter pack names its list: remember it; the held entries of that list are written by handle()."""
+        if not (isinstance(lst, str) and lst.startswith("at://")):
+            return
+        if lst not in self.sp_lists:
+            self.sp_lists.add(lst)
+            self._sp_fh.write(lst + "\n")
+        self._sp_flush = lst
+
+    def _hold(self, time_us, lst, did, raw):
+        self.sp_held.setdefault(lst, []).append((time_us, did, raw))
+        self.sp_order.append((time_us, lst))
+        lo = time_us - SP_HOLD_US
+        while self.sp_order and (self.sp_order[0][0] < lo or len(self.sp_order) > SP_HOLD_MAX):
+            _, old = self.sp_order.popleft()
+            q = self.sp_held.get(old)
+            if q:
+                q.pop(0)
+                if not q:
+                    del self.sp_held[old]
+
+    def _flush_held(self, lst, file_us):
+        for t, did, raw in self.sp_held.pop(lst, []):
+            if self._write(t, raw, file_us=file_us):
+                self.counts["kept:starterpack_member"] += 1
+                self.counts["kept:starterpack_member_held"] += 1
+                if did not in self.seen and did not in self.repliers and did not in self.targets:
+                    self.seen.add(did)
+                    self._seen_fh.write(did + "\n")
+        self.sp_order = collections.deque((t, x) for t, x in self.sp_order if x != lst)
+
     # ---- filter ----
-    def decide(self, ev):
-        """Why an event is kept (a short word), or None. Grows the replier and seen-author sets."""
+    def decide(self, ev, raw=None):
+        """Why an event is kept (a short word), or None. Grows the replier and seen-author sets. With raw, a list
+        entry of a list not yet known as a starter pack's is held (see the module docstring)."""
         did = ev.get("did")
         kind = ev.get("kind")
         tracked = did in self.targets or did in self.repliers
@@ -196,7 +245,8 @@ class Recorder:
         self.counts["seen:" + coll] += 1
         if c.get("operation") == "delete":
             return "delete" if tracked or did in self.seen else None
-        subs, reply = subjects(coll, c.get("record") or {})
+        rec = c.get("record") or {}
+        subs, reply = subjects(coll, rec)
         why = None
         if reply and did not in self.targets and (reply[0] in self.targets or reply[1] in self.targets):
             why = "reply_to_target"
@@ -212,6 +262,14 @@ class Recorder:
             why = "points_at_target"
         elif any(s in self.repliers for s in subs):
             why = "points_at_replier"
+        elif coll == STARTERPACK:
+            why = "starterpack"
+        elif coll == LISTITEM and rec.get("list") in self.sp_lists:
+            why = "starterpack_member"
+        if coll == STARTERPACK:
+            self._sp_list(rec.get("list"))
+        elif coll == LISTITEM and why is None and raw is not None and isinstance(rec.get("list"), str):
+            self._hold(ev.get("time_us") or 0, rec["list"], did, raw)
         if why and not tracked and did not in self.seen and did not in self.repliers:
             self.seen.add(did)
             self._seen_fh.write(did + "\n")
@@ -233,12 +291,15 @@ class Recorder:
             self.session["events"] += 1
             self.session.setdefault("first_time_us", t)
             self.session["last_time_us"] = t
-        why = self.decide(ev)
+        self._sp_flush = None
+        why = self.decide(ev, raw)
         if why and self._write(t, raw):
             self.counts["kept:" + why] += 1
             self.per_min[int(self.clock() // 60)] += 1
             if self.session is not None:
                 self.session["kept"] += 1
+        if self._sp_flush:
+            self._flush_held(self._sp_flush, t)
         self.last_us = t
         now = self.clock()
         if now - self.last_save >= 60:
@@ -307,7 +368,7 @@ class Recorder:
         })
 
     def close(self):
-        for fh in (self.fh, self._rep_fh, self._seen_fh):
+        for fh in (self.fh, self._rep_fh, self._seen_fh, self._sp_fh):
             if fh:
                 fh.close()
         self.fh = None

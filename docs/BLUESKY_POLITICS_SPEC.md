@@ -203,3 +203,19 @@ data/bluesky/{raw,processed,exports}/   # gitignored, synced to Drive
 - Simon Willison, reply-bot checker (Sept 27, 2026)
 - Democracy on the Internet (Leaflet), like-farm claim (July 30, 2026) — unverified
 - Constellation backlink index: constellation.microcosm.blue
+
+## 13. Addendum, Nov 28 2026: owner decisions on the pending features
+
+Recorded before any of these features was computed. The predictions file is not changed by this.
+
+- **Low-credibility domain share:** Lin et al. 2023 domain quality ratings (PNAS Nexus 2(9), pgad286,
+  https://doi.org/10.1093/pnasnexus/pgad286), the open PC1 file (11,520 domains, sha256 18221d8c...19d5e1a). A domain
+  is low-credibility when pc1 < 0.5. Matching and the feature's denominator: `bluesky/features/extra.py`.
+- **Declared-langs mismatch:** Lingua (`lingua-language-detector` 2.2.0), offline. Eligible posts have declared langs
+  and at least 30 characters of text after links, mentions and hashtags are removed; a mismatch is a top language with
+  confidence of at least 0.90 that is not among the declared ones. Details: `bluesky/features/extra.py`.
+- **Follower counts:** never used, anywhere (they are fetched after the anchor, so they leak). The spec's
+  "follower/following ratio" and "share of replies to higher-follower accounts" are dropped.
+- **Starter packs:** `app.bsky.graph.starterpack` is recorded from Nov 28 2026 (weeks 2 and 3 of the window), with the
+  list entries of the packs' lists, and follow_burst subtracts follow bursts explained by a pack join. Packs made
+  before that date are unknown, so the control is partial.

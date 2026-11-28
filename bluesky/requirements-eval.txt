@@ -1,0 +1,13 @@
+# Scoring venv for Phase 6 (bluesky/evaluate/score_transfer.py, score_labels.py) and the Nov 28 2026 owner-decision
+# features (bluesky/features/extra.py). Created Nov 28 2026 on Python 3.12 (Windows) as ~/socialscope_data/evalenv.
+# scikit-learn must be the version that wrote model_repull.pkl (1.9.1): a pickle loads only under its own version.
+# lingua-language-detector is the owner's choice for the declared-langs mismatch feature (offline).
+scikit-learn==1.9.1
+numpy==2.5.5
+scipy==1.18.1
+lingua-language-detector==2.2.0
+duckdb==2.0.1
+pyarrow==26.0.1
+PyYAML==6.0.3
+cbor2==6.3.0
+websockets==17.4

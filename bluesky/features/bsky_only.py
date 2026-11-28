@@ -34,6 +34,8 @@ Not built yet, each needs an owner decision (see docs and the Phase 3 note):
   low-credibility domain share (a cited domain list has to be chosen, RECON 3.4), declared-langs mismatch (needs a
   language detector package), follower/following ratio and replies to higher-follower accounts (profile counts
   are fetched once, after the anchor, so they would leak: RECON 2.3 check 4).
+Decided Nov 28 2026 by the owner: the first two are built in features/extra.py (Lin et al. 2023 ratings; Lingua);
+the follower-count features are never built (leakage).
 """
 import argparse
 import datetime as dt

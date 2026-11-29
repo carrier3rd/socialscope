@@ -33,7 +33,8 @@ change needs a dated note in this docstring and in bluesky/VERIFIED.md (private)
 3. follower counts  (owner: never, anywhere). Profile follower/following counts are fetched once, after the anchor,
    so they leak. FORBIDDEN lists the column names; score_transfer.py refuses a feature matrix that contains any.
 
-4. starter packs: recorded from Nov 28 2026 (collect/jetstream.py); used by detect/follow_burst.py, not here.
+4. starter packs: approved Nov 28 2026, recorded from the recorder restart of Nov 29 03:20 UTC (collect/jetstream.py);
+   used by detect/follow_burst.py, not here.
 """
 import csv
 import hashlib
@@ -166,18 +167,26 @@ def build(data, anchors, which=COLUMNS, ratings=None, det=None, log=print):
     con.execute("SET TimeZone = 'UTC'")
     con.register("anchors_arrow", pa.Table.from_pylist([{"did": d, "anchor_us": a} for d, a in anchors.items()],
                                                        schema=pa.schema([("did", pa.string()), ("anchor_us", pa.int64())])))
+    import os
+    con.execute(f"SET memory_limit = '{os.environ.get('BSKY_FEATURES_MEMORY', '2GB')}'")
     posts = (data / "processed" / "tables" / "posts.parquet").as_posix()
-    rows = con.execute(f"""
-        SELECT p.did, p.text, p.langs, p.facet_links FROM read_parquet('{posts}') p
-        JOIN anchors_arrow a USING (did)
-        WHERE p.created_at IS NOT NULL AND epoch_us(p.created_at) <= a.anchor_us""").fetchall()
-    con.close()
     if "lowcred_link_share" in which and ratings is None:
         ratings = load_ratings(ratings_path(data))
     if "langs_mismatch_share" in which and det is None:
         det = detector()
     acc = {d: {"n": 0, "low": 0, "elig": 0, "mis": 0} for d in anchors}
-    for did, text, langs, links in rows:
+    cur = con.execute(f"""
+        SELECT p.did, p.text, p.langs, p.facet_links FROM read_parquet('{posts}') p
+        JOIN anchors_arrow a USING (did)
+        WHERE p.created_at IS NOT NULL AND epoch_us(p.created_at) <= a.anchor_us""")
+
+    def batches():                                      # streamed, so the posts never sit in memory all at once
+        while True:
+            chunk = cur.fetchmany(20_000)
+            if not chunk:
+                return
+            yield from chunk
+    for did, text, langs, links in batches():
         a = acc[did]
         a["n"] += 1
         if "lowcred_link_share" in which and any(is_lowcred(u, ratings) for u in (links or [])):
@@ -187,6 +196,7 @@ def build(data, anchors, which=COLUMNS, ratings=None, det=None, log=print):
             if v is not None:
                 a["elig"] += 1
                 a["mis"] += v == "mismatch"
+    con.close()
     out = {}
     for d, a in acc.items():
         f = {}

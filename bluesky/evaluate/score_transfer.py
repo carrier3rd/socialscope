@@ -425,30 +425,28 @@ def bluesky_population(data, cfg, start_us, end_us, cutoff_us, default_label_us,
 def bluesky_features(data, cfg, pop, log=print, cap_us=None):
     """Cut, match anchors, compute v7.1 feature rows. Returns {did: row}, cuts, reply_only flags and counts.
     cap_us (development runs only): no cut later than this, so nothing from the window is read."""
+    # Records are read one account at a time, twice for controls (first/last item, then the cut), and never all held
+    # at once: the first --dev run held every history in memory (~3-4 GB on the 7.8 GB server). Nov 28 2026.
     _, A = repull_modules()
-    hist, recs, items_all = pop["hist"], {}, {}
+    hist = pop["hist"]
     n = {"records_unreadable": 0}
-    for d in pop["pos"] + pop["ctl"]:
+    cut = {}
+    G, first, last = {}, {}, {}
+    for d in pop["pos"]:
+        if read_records(hist[d][0]) is None:
+            n["records_unreadable"] += 1
+            continue
+        cut[d] = min(pop["first_lab"].get(d, pop["default_label_us"]), hist[d][1])
+        G[d] = {"group": "test_pos", "anchor_utc": cut[d] / 1e6}
+    for d in pop["ctl"]:
         r = read_records(hist[d][0])
         if r is None:
             n["records_unreadable"] += 1
-        else:
-            recs[d] = r
-    cut = {}
-    for d in pop["pos"]:
-        if d in recs:
-            cut[d] = min(pop["first_lab"].get(d, pop["default_label_us"]), hist[d][1])
-    G, first, last = {}, {}, {}
-    for d in pop["pos"]:
-        if d in cut:
-            G[d] = {"group": "test_pos", "anchor_utc": cut[d] / 1e6}
-    for d in pop["ctl"]:
-        if d not in recs:
             continue
-        its = items_before(recs[d], d, hist[d][1])
+        its = items_before(r, d, hist[d][1])
+        del r
         if not its:
             continue
-        items_all[d] = its
         G[d] = {"group": "test_ctl", "anchor_utc": ""}
         f = pop["plc_first"].get(d)
         first[d] = f / 1e6 if f else its[0]["created_utc"]
@@ -463,7 +461,7 @@ def bluesky_features(data, cfg, pop, log=print, cap_us=None):
     rows, ronly = {}, {}
     n.update(no_items_before_cut=0, feature_errors=0)
     for d, c in cut.items():
-        its = items_before(recs[d], d, c)
+        its = items_before(read_records(hist[d][0]) or [], d, c)
         if not its:
             n["no_items_before_cut"] += 1
             continue

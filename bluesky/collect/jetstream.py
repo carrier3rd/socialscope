@@ -17,7 +17,8 @@ that touch the target accounts or the people replying to them:
             entries of lists not yet known are held in memory for SP_HOLD_US of event time; when a pack naming that
             list arrives they are written to the open hour file (so such a line can sit in the hour its pack was
             made, at most SP_HOLD_US after its own time). Entries held at a restart are not written. Pack lists are
-            remembered in state/starterpack_lists.txt. Packs made before Nov 28 2026 are not known.
+            remembered in state/starterpack_lists.txt. Recording began at the restart of Nov 29 2026 03:20 UTC;
+            packs made before then are not known.
 
 Files under <data>/raw/jetstream/:
   YYYY-MM-DDTHH.jsonl       the open hour, raw Jetstream lines, filed by the event's own time

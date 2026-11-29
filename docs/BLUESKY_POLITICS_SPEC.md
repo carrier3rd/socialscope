@@ -216,6 +216,7 @@ Recorded before any of these features was computed. The predictions file is not 
   confidence of at least 0.90 that is not among the declared ones. Details: `bluesky/features/extra.py`.
 - **Follower counts:** never used, anywhere (they are fetched after the anchor, so they leak). The spec's
   "follower/following ratio" and "share of replies to higher-follower accounts" are dropped.
-- **Starter packs:** `app.bsky.graph.starterpack` is recorded from Nov 28 2026 (weeks 2 and 3 of the window), with the
-  list entries of the packs' lists, and follow_burst subtracts follow bursts explained by a pack join. Packs made
-  before that date are unknown, so the control is partial.
+- **Starter packs:** `app.bsky.graph.starterpack` is recorded, with the list entries of the packs' lists, and
+  follow_burst subtracts follow bursts explained by a pack join. Approved Nov 28; the recorder began recording them
+  when it restarted on the new code, **Nov 29 2026 03:20 UTC** (before weeks 2 and 3 of the window). Packs made
+  before then are unknown, so the control is partial.

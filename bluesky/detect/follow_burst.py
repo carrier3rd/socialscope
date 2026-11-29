@@ -19,7 +19,7 @@ from common import connect, register_targets, table
 
 BULK, STREAK = 50, 10
 SP_MIN, SP_SHARE = 5, 0.5
-STARTER_PACKS_FROM = "2026-11-28"
+STARTER_PACKS_FROM = "2026-11-29 03:20 UTC"   # the recorder restart that loaded the starter-pack code
 H = 3_600_000_000
 
 

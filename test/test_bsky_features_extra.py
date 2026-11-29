@@ -71,6 +71,13 @@ class TestDomains(unittest.TestCase):
         self.assertEqual(extra.LOWCRED_PC1_BELOW, 0.5)
         self.assertEqual(len(extra.LIN_SHA256), 64)
 
+    def test_follower_counts_forbidden_follow_activity_allowed(self):
+        for c in ("followers_count", "bs_followers_count", "bs_follows_count", "followersCount",
+                  "bs_follower_following_ratio", "replies_to_higher_follower_share"):
+            self.assertTrue(extra.forbidden(c), c)
+        for c in ("bs_follows_given", "bs_max_follows_per_hour", "bs_share_follows_in_bursts", "bs_likes_given"):
+            self.assertFalse(extra.forbidden(c), c)
+
 
 class TestLangs(unittest.TestCase):
     def test_rule(self):

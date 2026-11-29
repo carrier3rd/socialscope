@@ -46,8 +46,19 @@ LIN_UPSTREAM_COMMIT = "6b23c59003c6bca6e0a077256d8cd0b446b49339"
 LOWCRED_PC1_BELOW = 0.5
 LINGUA_VERSION = "2.2.0"
 MIN_CHARS, MIN_CONF = 30, 0.90
-FORBIDDEN = ("followers_count", "follows_count", "follower_following_ratio", "followers", "follows",
+# Profile follower/following counts and anything built from them, matched by exact column name (after a "bs_"
+# prefix is removed). Follows the account itself made before its anchor (follows_given, max_follows_per_hour,
+# share_follows_in_bursts) are recorded activity, not profile counts, and stay allowed. Fixed Nov 28 2026: a
+# substring check refused those too (found by the first --dev run).
+FORBIDDEN = ("followers_count", "follows_count", "followerscount", "followscount", "follower_following_ratio",
              "replies_to_higher_follower_share")
+
+
+def forbidden(col):
+    c = col[3:] if col.startswith("bs_") else col
+    return c.lower() in FORBIDDEN
+
+
 COLUMNS = ("lowcred_link_share", "langs_mismatch_share")
 DAY_US = 86_400_000_000
 

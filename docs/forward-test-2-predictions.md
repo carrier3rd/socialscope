@@ -83,3 +83,12 @@ Predictions 1, 3, 4 and 5 are scored on or after Jan 1, 2027; prediction 6 on or
 3, if no account below the 5% line is banned and at least one above it is, the ratio is unbounded and counts as a
 hit. For prediction 5, if the gate flags fewer than 5 unbanned accounts, the read is still done and reported but
 called too few to judge.
+
+## Addendum, Nov 28, 2026, 10:25 PM ET (before the history pull started; nothing above is changed)
+
+- The header's time is wrong: this file was committed at 10:22 PM ET (`ed9bd19`), not written at 10:40 PM.
+- "Its file exists in three places" means: `model.json` is in git, and `model_repull.pkl` is on Google Drive and
+  on the old laptop.
+- The two base rates quoted work out to 0.05-0.07% a month, not "near 0.05%". The predictions are unchanged.
+- Prediction 5, the comparison sample: the cohort accounts below the 5% line are sorted by hashed id and the
+  sample is taken with Python's `random.Random(20261128).sample`.

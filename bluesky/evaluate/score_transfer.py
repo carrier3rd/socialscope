@@ -512,7 +512,7 @@ def bsky_matrix(data, cfg, rows, cut, Pb, use_extra=True, tag="dev"):
     bs_cols = [c for c in (t[0].keys() if t else []) if c not in BS_DROP]
     ex_cols = list(extra.COLUMNS) if use_extra else []
     cols = list(SHARED_B) + ["bs_" + c for c in bs_cols] + ex_cols
-    bad = [c for c in cols if any(f in c for f in extra.FORBIDDEN)]
+    bad = [c for c in cols if extra.forbidden(c)]
     if bad:
         raise ValueError(f"follower-count columns are never modelled (owner, Nov 28 2026): {bad}")
 

@@ -103,7 +103,11 @@ re-pull downloaded every account's history up to the same kind of cut-off date, 
 - Every number has a wide range (often 10 points either way) because the test has under 200 bots. A bigger test
   set would narrow that more than any change to the detector would.
 
-Caveat: the comparison rows that used the old downloads with each account's last item as the cut-off date ran
-only once. Repeat runs failed because of the laptop's RAM fault, so they aren't reproduced and aren't used in
-this explainer. Everything here is from re-pull runs that reproduced byte for byte, plus the old-download
-matched-date run, which also reproduced.
+Caveat, as written Nov 10: the comparison rows that used the old downloads with each account's last item as the
+cut-off date ran only once. Repeat runs failed because of the laptop's RAM fault, so they aren't reproduced and
+aren't used in this explainer. Everything here is from re-pull runs that reproduced byte for byte, plus the
+old-download matched-date run, which also reproduced.
+
+Corrected Nov 30 2026: that caveat is out of date. A second run on Nov 11 reproduced the last-item rows byte for
+byte, so every number in `docs/repull-results.md` has now been matched by a second run (see its Nov 11 addendum).
+This explainer still doesn't use those rows; nothing above changes.

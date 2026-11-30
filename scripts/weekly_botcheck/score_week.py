@@ -243,6 +243,7 @@ def render(res, spec):
 
 def score(week, spec_rel, repo=None, guard=None, pull=None, now_text=None, finalize=False, bb_pull=None):
     repo = repo or C.REPO
+    spec_rel = spec_rel.replace("\\", "/")
     if "score" not in week.state():
         return None, "part 1 (run_week.py) has not finished for this week"
     guard = guard or W.Guard(repo=repo, cohort=W.read_cohort(week.data))

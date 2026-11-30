@@ -156,7 +156,17 @@ def pull_histories(week, users, hist, name, pull=None):
         idle = idle + 1 if left == len(todo) else 0
         say(f"histories ({name}): {len(users) - left}/{len(users)} accounts finished")
     old = _oldest(hist, name)
-    return sum(1 for u in users if not _finished(hist, name, u, old))
+    left = sum(1 for u in users if not _finished(hist, name, u, old))
+    if not left and users:
+        # every batch call rewrote <name>_posts.zip / _comments.zip with only its own 20 accounts; with everyone
+        # finished this call pulls nothing and only writes the full zips (scoring reads _parts either way)
+        with open(os.path.join(hist, "pull_log.txt"), "a", encoding="utf-8") as fh:
+            real, sys.stdout = sys.stdout, fh
+            try:
+                pull(users, end=end, max_items=1000, out_dir=hist, name=name, oldest=True)
+            finally:
+                sys.stdout = real
+    return left
 
 
 def read_parts(hist, u):
@@ -277,6 +287,7 @@ def step_score(week, guard, M):
 def run(week, spec_rel, repo=None, guard=None, pull=None, committed=None, finalize=False):
     """Do every step that is not done yet. Returns "done", or "stopped: <why>" when the histories are not all in."""
     repo = repo or C.REPO
+    spec_rel = spec_rel.replace("\\", "/")           # one spelling, whichever slash the command line used
     guard = guard or W.Guard(repo=repo, cohort=W.read_cohort(week.data))
     if guard.is_closed("forward test 1"):
         raise W.Locked("nothing runs before the first forward test is scored. "

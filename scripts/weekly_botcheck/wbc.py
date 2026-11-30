@@ -249,6 +249,15 @@ class Guard:
         """(account name lower case, listing time, flair text) for every listing that may be read. A record in a
         locked window is dropped on its created_utc alone: its account and flair are never looked at, and it is
         not counted. A record with no readable time is dropped too."""
+        for u, t, r in self.iter_records(files):
+            yield u, t, r.get("link_flair_text")
+
+    def iter_records(self, files, name_of=None):
+        """(account name lower case, listing time, whole record) for every listing that may be read, with the same
+        rules as iter_listings (which is built on this). Added Nov 30, 2026 so the Monday botfinds check
+        (scripts/botfinds/weekly_check.py) reads through the lock too; it needs the permalink, and passes its own
+        name rule (bb_inventory.extract_username) as `name_of` so its matching stays as it was. name_of(record)
+        returns a name or None; it is only called for a record whose time is outside every lock for everyone."""
         for p in files:
             self.file_ok(p)
         for p in files:
@@ -259,13 +268,18 @@ class Guard:
                     continue
                 if any(l.scope == "all" and l.covers(t) for l in self._closed):
                     continue
-                m = USER_RX.search(r.get("url") or "") or USER_RX.search(r.get("title") or "")
-                if not m:
+                u = (name_of or _listing_name)(r)
+                if not u:
                     continue
-                u = (m.group(1) or m.group(2)).lower()
+                u = u.lower()
                 if not self.record_ok(t, u):
                     continue
-                yield u, t, r.get("link_flair_text")
+                yield u, t, r
+
+
+def _listing_name(r):
+    m = USER_RX.search(r.get("url") or "") or USER_RX.search(r.get("title") or "")
+    return (m.group(1) or m.group(2)) if m else None
 
 
 def _bb_records(path):

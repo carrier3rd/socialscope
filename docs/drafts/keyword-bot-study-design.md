@@ -154,7 +154,7 @@ the four inputs. Nothing had been frozen, so these are edits to a draft, not add
 | **Demoted to secondary: C2** (number of organized groups). | After the three-kinds rule the expected count in a 14-day window is near zero, so a count range says little. It is still reported in full. |
 | **Dropped: stylometry.** The templated-phrasing measure (old C5) is replaced by a plain count of near-duplicate texts across accounts. | Calls about a single account are weak: the best-known study scored 0.68 AUC at telling whether one account was a sockpuppet, using activity, community and post features against labels from private IP data, and 0.90 for pairs. Text-based detection does not work at the length of a social-media post. Such calls also confuse community dialect with authorship, and they are the closest thing here to profiling individuals. |
 | **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
-| **Dropped: votes as a signal.** | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation (not re-checked; one study suspects the many silent accounts in that disclosure were used for voting). The decision rests on the first two reasons. |
+| **Dropped: votes as a signal** (reversed for one measure on Nov 30, evening: the reception measure R1 of section 11.2 counts votes; votes stay dropped everywhere else). | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation (not re-checked; one study suspects the many silent accounts in that disclosure were used for voting). The decision rests on the first two reasons. |
 | **Sweeps relabelled.** A sweep shows a search session, not coordination. | One obsessive person produces it exactly. |
 | **Co-arrival tightened** (10.3): repeated across distinct triggers, computed after link-traced bursts are removed, cross-checked against a published software package (a check of our code, not a second test). | A stream moment makes fans arrive together once; that is a swarm, not a campaign. |
 | **Three kinds of evidence before any group is called coordinated** (10.4). | The data-sources review; also the main lesson of public misattribution cases. |
@@ -444,6 +444,10 @@ behavior and the search channel. None of them is evidence of coordination.
   fewer than 1,000 comments in the 28 days has no stable rate and is binned by count (rare if it has 2 mentions
   or fewer); that small-sub rule is provisional and set on the development months **[dev]**.
 - **New to sub.** The account has no post or comment in that sub in the 28 days before the reply.
+  This strict rule is the frozen definition. A second version is reported beside it as a sensitivity check: the
+  account's own **triggered replies** in that sub in the 3 days before the reply are ignored, so that one visit
+  spread over a few days counts as one arrival episode. Ordinary (non-keyword) activity in those 3 days is never
+  ignored.
 
 Why bins: in the feasibility week 89.5% of keyword comments and 93% of triggered ones were in five home subs, and
 the 16 other subs held only 373 triggered replies, 74% of them in 10 threads. The panel barely contains
@@ -546,7 +550,7 @@ routes:
 | **Inbox notification** | Drop any replier who already posted in that thread, and any reply to someone who had replied to the replier. |
 | **Spam** | Drop replies containing links, and the utility-bot list. |
 | **Following one person's profile** | Check, in aggregate, whether the *parent authors* repeat (someone follows a person) or the *name* repeats (someone follows a string). |
-| **Search-engine traffic to old threads** | Cannot be seen in the data, so it is controlled, not removed: the same count is taken for (a) late replies to **non-target** threads matched on sub, thread age, depth and size, and (b) placebo-name threads. Both get the same search-engine traffic. Results are also split by thread age. |
+| **Search-engine traffic to old threads** | Cannot be seen in the data, so it is controlled, not removed: the same count is taken for (a) late replies to **non-target** threads matched on sub, thread age, depth and size (tolerance in section 9.1), and (b) placebo-name threads. Both get the same search-engine traffic. Results are also split by thread age. |
 
 The headline number is the natural-bait rate for each target next to (a) and (b). The base rate matters: late
 replies happen everywhere at some low rate, and the count means nothing without it.
@@ -579,7 +583,7 @@ an earlier comment (unconfirmed, reported separately).
 **M1a, the headline comparison (primary).** In wrong-person threads, count replies from new-to-sub accounts that
 are *about the target* and do not engage the thread's actual subject. Every counted reply is hand-coded by two
 labellers, blind, names masked, with jokes about the name mix-up coded separately and excluded. The written rule first asks who the reply is aimed at (the target, or the person being replied to); only the first counts. The unit counted is the thread with at least one such reply (section 16). Compared with:
-- matched threads **in the same subs** that do not contain the token (how often does anyone bring the target up
+- matched threads **in the same subs** (tolerance in section 9.1) that do not contain the token (how often does anyone bring the target up
   unprompted there?);
 - wrong-person threads spelled in a search-invisible way (other people whose name differs by one letter);
 - the placebo name's wrong-person threads.
@@ -588,7 +592,7 @@ A reply that pushes claims about a streamer into a thread about a senator or a c
 match and by very little else. Expected to be rare.
 
 **M1b (secondary).** Outsider arrivals per thread, visible against invisible spelling, in on-topic threads matched
-on sub, thread age and size at reply time. Because the visible arm is huge (a common first name), it is sampled
+on sub, thread age and size at reply time (tolerance in section 9.1). Because the visible arm is huge (a common first name), it is sampled
 down to the invisible arm's size and sub mix. Where one thread has both, replies before and after the visible
 token first appears are compared within the thread, which holds the community constant.
 
@@ -669,6 +673,13 @@ ordinary users; the ones that did not read as suggestive at best.
 Comparison groups themselves contain some real coordination, so their rates are upper bounds on innocent behavior, not
 clean zeros.
 
+**Matching tolerance for threads.** Wherever this design says threads are matched (sections 8.1 and 8.2): a
+matched thread is in the same sub, has no token (or the other spelling, for M1b), and is the closest in creation
+time among threads whose comment count just before the reply differs by at most 5 for threads of up to 25
+comments, and by at most 20% above that. A thread with no comments is matched only to a thread with no comments.
+Balance on size, age and depth is reported as standardized differences. Threads with no match inside the
+tolerance are dropped and counted.
+
 ### 9.2 Link-traced against untraced arrivals
 
 Outsider inflow either follows a visible trigger or arrives with none. For each arrival, look in the 12 hours
@@ -714,6 +725,9 @@ paper does this per word, so it has to be validated.
   the look-back window; how far that is from the thread's sub is measured by overlap of commenters between
   communities, computed on development months and cut into bands. Where a sub uses Reddit's crowd-control
   feature, its collapse flag is used as a check on the definition.
+  Items the account made within 3 days before or after the arrival being judged are left out of the look-back
+  when its home community is decided (this also governs "Member of H" in section 9.3). Otherwise a burst of
+  replies around the arrival can itself move the account's "home".
 - **Pull of a word** = outsider share in threads of a sub whose title or body contains it, against other threads
   of that sub matched on size, age and date, pooled across subs, **with shrinkage for rare words** (log-odds with
   an informative prior) and a minimum number of threads and subs fixed on development data.
@@ -811,6 +825,14 @@ Each is computed per target x direction x window, on hunting arrivals, against a
     marked "too constrained to read".
   - **Four windows.** The sub rule is reported at 6 hours, 24 hours (**primary**), 72 hours and 7 days. C1 is
     scored on model A at 24 hours only; the other eleven numbers are description.
+  - **A fifth, data-derived window (description only).** On the development months, for each target: take every
+    rare-bin sub with two or more untraced hunting arrivals; rank them by the gap between the first and second
+    arrival; keep the fastest 10%; the window is the median time those subs take to reach half of their arrivals.
+    It is computed once, on development data, written into the frozen file, and never recomputed on test data. It
+    needs at least 100 such subs (so that the fastest 10% is at least 10); otherwise it is recorded as "not
+    computable" and not used. The DCI at this window is reported beside the four fixed windows. It is not the
+    primary window: the published rule was built for fast link sharing and picks the fastest items, so it finds
+    bursts, while the behavior studied here is slow. C1 is still scored on model A at 24 hours.
   - **How the shuffle is drawn.** A direct random re-dealing of account labels within each stratum. If any rule
     forbids an account appearing twice in a thread, the curveball method is used and a mixing check is reported.
 - **Cross-check.** The same hashed table (account, thread, time) is run through CooRTweet, a published software
@@ -860,6 +882,16 @@ the rule above, so three things are fixed in code and in the frozen file:
    account-by-thread table `B` (the old `sdsm()` no longer exists); CooRTweet 2.2.0 for the cross-check; and the
    `statsmodels` version that applies BY. Whichever of `bicm` and `backbone` produces the p-values is named in the
    frozen file; the other is run on one development month as a check that both give the same p-values.
+4. **Exact-totals check (description, development data only).** On one development month and on the
+   planted-group data, every link the formula model keeps is re-tested under the exact-totals model (FDSM in
+   `backbone`, drawn with its fast shuffle), with 100,000 draws. Reported: how many kept links have an exact
+   p-value above 0.01 (flagged as fragile), and how many links the exact model would keep at an uncorrected 1%
+   that the formula model drops. The exact model cannot replace the formula under the registered correction: for
+   500 accounts the first link needs a p-value near 3.3 x 10^-8, about 31 million draws. The exact call in the
+   pinned version is written into the frozen file once confirmed against that version's manual. The two-tailed
+   "signed" option (links for pairs that avoid each other) is **not** used: at these counts sharing nothing is
+   never surprising (two accounts with 10 arrivals each among 500 threads expect 0.2 shared threads), so it has
+   no power. Division of labour stays a reading of the whole index.
 
 **Baseline for group counts.** The same pipeline, unchanged, is run on each shuffled dataset. The results report
 how many candidate groups, and the largest group, it finds there. That number, not zero, is the baseline for every
@@ -939,6 +971,25 @@ kinds agree.
 These are the only cheap signs that point at batch-made or repurposed accounts. They are weak alone. They are
 used only after the checks in section 13.
 
+**Corroboration table (aggregate, never proof).** For accounts in candidate groups and type 3 groups, pooled
+across groups, the results give three rates beside the same rates for matched-volume mentioners and for
+placebo-name arrivals: creation clustering (in ID space, only if the calibration holds), self-deleted replies at
+36 hours, and later platform listing (through `Guard`, after the locks open, after the hand-check). Rules:
+1. **Each sign is reported separately**, with the number of accounts it could be measured on. No "share with at
+   least one sign" is published: joining weak signs by OR inflates the figure in any group (three unrelated signs
+   that ordinary accounts each show 10% of the time give 27% with at least one).
+2. **Every rate is by direction** (for and against the target), and later platform action never settles a
+   comparison between directions (section 10.4).
+3. **No double counting.** A sign that was used to qualify a group as type 3 (kind D or E) is not reported again
+   as corroboration of that group.
+4. **Wording.** The only phrase allowed is "signs consistent with". The table is corroboration at low confidence.
+   It is not confirmation, not validation, and not an accuracy figure. A rate no higher than the matched rate is
+   reported the same way as a higher one. (The best-known Reddit detector is often quoted as "66% confirmed"; the
+   66% is the share of its flagged accounts that met at least one of four weak signs, with no rate given for
+   ordinary accounts.)
+5. No account creation date or account status is looked up for this table. It uses the dump fields, ID space and
+   the listings only. A status pass remains decision 9.
+
 ### 11.2 Other descriptions
 
 - The `ai_style` / `ai_lite` screen rules and the frozen v7.1 model's score (the re-pull model, not the age-rule
@@ -952,6 +1003,24 @@ used only after the checks in section 13.
   the outcome is reported by age band with that estimated precision next to it.
   It is also reported **by direction** (for and against the target), with the precision by direction, and is never
   used to settle a comparison between directions (section 10.4).
+- **Reception of arrivals (the "sanction" measure, R1; secondary; owner decision Nov 30, evening).** Do host subs
+  vote down outsiders' replies more than their regulars' replies? The share of arrivals' replies with a score of
+  0 or less is compared with the same share for replies by the sub's regulars (accounts that are not new to the
+  sub) **in the same threads**, by an exact test stratified by thread: given how many replies in a thread ended
+  at 0 or less, did more of them fall on the arrivals than chance would give? No simulation is used. It is
+  reported by direction (for and against the target), per sub, and beside the same figure for placebo-name
+  arrivals. Its limits, stated with every result:
+  - **Dead-thread replies get few votes.** The results give the share of replies with any vote activity (a score
+    other than the starting value, or the controversiality flag set), for arrivals and for regulars. Where that
+    share is small the measure says little, and it cannot see the late replies that define hunting.
+  - **It measures the host community, not the replier.** A reply against a sub's favorite is voted down for its
+    side, and an off-topic one for being off-topic. The result is tilted by direction in the same way as later
+    platform action (section 10.4) and never settles a comparison between directions.
+  - **The kept score may not be settled.** The dump rows hold one fuzzed net score, not upvotes and downvotes,
+    and it may be a first-seen value. The check in section 13 decides this before the freeze.
+  - It is not one of the kinds of evidence in section 10.4 and says nothing about search, coordination or
+    authenticity. **Votes are counted only for this measure.** Everywhere else they stay dropped (section 2), and
+    the 36-hour score stays an exposure stratifier only.
 
 ### 11.3 Comparison with the brigade alarm
 
@@ -1023,6 +1092,7 @@ carries no prediction in section 15.
 | **Step zero** (section 5), including part 4 (comment search), still open | search behavior is assumed, not documented; parts 1 to 3 tested post search only | M1 arms shrink to the forms tested; exclusion signature unscorable |
 | **ID-to-date calibration.** Fit account ID, post ID **and comment ID** against creation time, **on 2026 records for each study month separately**, and report the error. No time is ever estimated from a comment ID, and comments are never ordered by ID, unless the comment-ID fit passes for that month. Completeness checks use counts per hour against the same hours in neighbouring weeks, not gaps in ID sequences. | That IDs rise with time is unconfirmed, and one unverified report says new comment IDs stopped rising in order in May 2026 (post and account IDs said to be unaffected). Every study month is after that date. | Cohort clustering is reported in ID space only, or dropped; post times come only from real records. |
 | **Dump fields present.** Confirm on the first month that the deletion, removal, crowd-control and author-ID fields are filled as documented. | The field list was read from documentation, not from our files. | The measure that needs a missing field is unscorable. |
+| **What the score field is.** Establish, from the archive's dump documentation and from the gap between `retrieved_on` and `created_utc` in the rows (or the re-read marker, if the rows carry one), whether the kept `score` is a first-seen value or the value at the 36-hour re-read. Done on the first development month, before the freeze. | R1 compares scores; a score read seconds after posting is always the starting value. | If the score is first-seen, or cannot be established, R1 is unscorable and reported as "score not settled". |
 | **Off-context validation** (7.3): enriched sample, at least 20 agreed positives | 2 positives so far | Score removed from every rule. |
 | **Planted groups.** Synthetic groups of 3, 5 and 10 accounts with 2, 3 and 5 shared untraced arrivals (9 sizes) are inserted into development data, 100 times each, and run through the unchanged coordination pipeline. | With no known positives, this is the only way to learn the smallest group the study could see. | Every "no group found" is reported with the smallest planted size that was recovered at least 80% of the time. If no size reaches 80%, group counts are reported at low confidence and "none found" is worded as "not detectable here". |
 | **Positive controls from Reddit's own disclosures.** Reddit named accounts from state-linked operations in 2018, 2019 and 2020. The co-activity and cohort measures should fire on them. (They can check the co-activity code at most; see the limits below.) | A method that cannot find a known operation should not be trusted on an unknown one. | Reported as a failed check, with the measure's confidence capped at low. |
@@ -1069,7 +1139,8 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    **private** version (wording and exemplars).
 7. Tier precision tables, the off-context validation result, the calibration results of section 13, and the
    development numbers each prediction range came from. Also the planted-group result, the group counts the
-   pipeline finds on shuffled data, and the power table for each ratio prediction.
+   pipeline finds on shuffled data, and the power table for each ratio prediction. Also the result of the score-field check and
+   the data-derived co-arrival window.
 8. The no-data dates of section 3, and the list of which predictions fall back to panel-only.
 9. The scoring code, and the lock that refuses test-period records until items 1-8 are committed clean. The run
    records the commit and file hashes, as the weekly check does.
@@ -1177,6 +1248,7 @@ threads and accounts, not replies.
 | **S1 P** | For each primary target, each hunter's "against" share is computed from that account's coded replies, and the average across hunter accounts is between a and b (interval by resampling accounts; scored on the estimate, descriptive sense, section 16). The reply-weighted share is reported beside it. Two-sided for each target; all four cells (2 targets x 2 directions) are reported with counts of accounts and replies, whichever way they fall. Read only after the audit by direction (section 10.2). | E3-W5 stance split | behavior only |
 | S2 | Stance agreement: kappa at least 0.6. | rehearsal double-coding | n/a |
 | H1 | Arriving accounts are r1-r2 times as clustered in ID space as first-time commenters in the same subs and weeks; x-y% of hunters' target replies are self-deleted within 36 hours against u-v% of their other comments. (Scored only if the calibration and field checks pass.) | E3-W5 | inauthentic (signs) |
+| R1 | Arrivals' replies end with a score of 0 or less in x-y% of cases, against u-v% for regulars' replies in the same threads; the ratio has a lower confidence limit above 1 (exact test stratified by thread, one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Reported by direction, per sub, beside placebo-name arrivals, and with the share of replies showing any vote activity. Unscorable if the score-field check fails. | E3-W5 | behavior only |
 | B1 | In panel subs, x-y% of hunting arrivals fall in a brigade-alarm hour (expected close to the share of all comments that do), and x-y% of swarm comments do (expected well above). | W4-W6 panel weeks | behavior only |
 | A1 | The v7.1 model (re-pull model) flags x-y% of hunters at the strict line (expected low; the model was not built for this). | E3-W5 | n/a (description) |
 | A3 (deferred) | x-y% of hunters, and of type 3 group members, have a Bot Bouncer "banned" listing within 60 days, against matched mentioners, by account-age band **and by direction**. Never used to settle a comparison between directions. Scored only after the locks open and the hand-check of 11.2 is done. | weekly-check base rates; low confidence | automated (platform listing, "consistent with") |
@@ -1194,7 +1266,7 @@ source.
 - Range ends count as inside. Rates are counts divided, with 95% Wilson intervals; rare-event counts (M1a, U1,
   C5, C6) use exact intervals. Shuffle results give the observed value, the shuffle mean and the 95% shuffle
   range. Every rate is printed with its placebo and comparison-group rate (section 1.1).
-- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4; the secondaries use a
+- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, R1; the secondaries use a
   one-sided 5% limit with no Holm correction, and are scored on accounts, their natural unit). To compare two small counts the exact test asks: given
   the total number of events, is the share that fell on the target side bigger than chance would give? *Hit*: the
   lower limit of the ratio is above 1 (one-sided, Holm-corrected across the seven primaries). *Miss*: the upper
@@ -1250,6 +1322,7 @@ source.
   - kappa is under 0.6 (S1, K7), or positive agreement is under 0.70 (M1a, off-context validation); the direction
     rule in type 3 falls back to "not assessed";
   - the ID calibration or a field check failed (H1; kind D of the three-kinds rule is then unavailable);
+  - the score-field check shows the kept score is a first-seen value, or cannot say (R1);
   - a completeness check fails for more than 5% of the window's hours (checks use counts per hour against the
     same hours in neighbouring weeks, not gaps in ID sequences);
   - a Bot Bouncer lock is closed, or the hand-check is not done (A3; kind E unavailable).
@@ -1318,7 +1391,7 @@ source.
 | **Dodge spellings belong to one side** | Stance matching; within-thread before/after; the wrong-person arm as the headline. |
 | **The Jul 20 switch coincides with publicity** | Difference-in-differences against placebo names, placebo dates, a pre-trend plot (not relied on), a narrow window; reported as development-period, low confidence. |
 | **Name mix-up jokes in wrong-person threads** | Coded separately by two labellers and excluded from M1a. |
-| **Exposure** (popular threads draw outsiders whatever they say) | Match on thread size and age at reply time. The 36-hour score is used only as an exposure stratifier, never as a signal, and with a warning: it is one fuzzed snapshot and partly reflects the outsiders themselves. |
+| **Exposure** (popular threads draw outsiders whatever they say) | Match on thread size and age at reply time. The 36-hour score is used only as an exposure stratifier, never as a signal (the one exception is the reception measure R1, section 11.2), and with a warning: it is one fuzzed snapshot and partly reflects the outsiders themselves. |
 | **Reverse causation in M2** (outsiders bring the word) | Title and body words only. |
 | **Many words, some high by chance** | Shrinkage, a shuffled null with the maximum-statistic rule, placebo words shown, blind coding of unexpected scorers. |
 | **Sarcasm, quotes, subject-changing** | Quoted lines are stripped; a claim quoted to rebut it is a wrong match; a written off-context rule with explicit lines for these; two labellers; an agreement bar (positive agreement on a sample enriched for positives). |
@@ -1636,6 +1709,23 @@ From the co-text research note (private repo). Not yet written into section 10.3
 Order of work: label, measure the current model, add the stance judge and measure again, fine-tune only if the
 numbers call for it. A sarcasm score, if used, is a review flag only.
 
+### Owner decision, Nov 30 2026 (evening): round-2 changes
+Nov 30 2026 (evening): owner approved round-2 changes as recommended, except item 3, which the owner adopted:
+votes are counted for the sanction measure. Source: keyword-bot-study-design-changes-proposed-2.md. The owner's
+words on item 3: "I think we count votes, everything else I agree with." **Votes are counted only for this one
+measure** (R1, section 11.2). Every other place where votes were dropped stays dropped unless the owner says
+otherwise. Item 4b (two-tailed "avoidance" links) was not adopted, as recommended.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R2-1 | Fifth, data-derived co-arrival window (development data, frozen, description only); 24 hours stays primary | 10.3, 14 |
+| R2-2a | 3-day buffer on the home-community rule; "episode" version of new-to-sub as a sensitivity check | 7.1, 9.4 (governs 9.3) |
+| R2-2b | Stated tolerance for matched threads | 8.1, 8.2, 9.1 |
+| R2-3 | Reception ("sanction") measure R1 adopted as a secondary, exact test, by direction and per sub; score-field check before the freeze; votes counted for this measure only | 2, 11.2, 13, 14, 15 (row R1), 16, 18, 23 |
+| R2-4a | Exact-totals re-test of kept links on development data, as description | 10.3 |
+| R2-4b | Two-tailed "avoidance" links: not adopted | 10.3 (noted) |
+| R2-5 | Corroboration table with wording rules: each sign separate, by direction, no "at least one sign" figure, no double counting | 11.1 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -1650,3 +1740,8 @@ numbers call for it. A sarcasm score, if used, is a review flag only.
    unverified report says new comment IDs stopped rising in order in May 2026. If it does, switch it to counts per
    hour before any study month is judged complete.
 5. **Placebo fit table** (section 6.1) and the choice of placebo exclusion sets for K6, before the freeze.
+6. **Score-field check (round 2, before the freeze).** Establish whether the `score` kept in the dump rows is a
+   first-seen value or the 36-hour value (section 13). The filter keeps `score`, `controversiality`,
+   `created_utc` and `retrieved_on`, which is all the exact test needs. It does not keep the archive's re-read
+   marker; if the documentation shows the rows carry one, add it to the kept fields before the next month is
+   filtered. Months already filtered can be redone from the raw files that are kept.

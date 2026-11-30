@@ -65,6 +65,51 @@ constant, is the docstring of `bluesky/evaluate/score_transfer.py` (4a, 4b, 6a, 
 - **10**: counted from the Skywatch replay's per-value monthly counts (no subjects stored) through the cutoff month
   (2026-12); negations excluded; whitelist = the eight values plus the prefix committed at the window start.
 
+## Interpretations fixed before computing (Nov 30 2026)
+
+Written and committed before the window ended (it runs to Dec 17) and before any window row was read. These are the
+mechanical choices the one-command scorer has to make. The code is `bluesky/evaluate/score_all.py`, with
+`snapshot.py` and `score_takedowns.py`; it was tested on planted data and run once on the days before the window
+(`--dev`), never on the window. The definitions fixed on Nov 27 and Nov 28 are unchanged.
+
+- **One command.** `python bluesky/evaluate/score_all.py --final` scores every pending line and writes the scorecard.
+  It refuses before Dec 25 2026 00:00 UTC, and until both label replays (Bluesky moderation, Skywatch) have been run
+  after that time. Without `--final`, any range that reaches Nov 27 or later is refused.
+- **The data as it stood at the cutoff.** Labels are read "as they stand 7 days after the window ends": Dec 25 2026
+  00:00 UTC. The scorer builds a dated copy of the tables from what was recorded before that instant: Jetstream hours
+  before it, history pulls fetched before it, PLC operations before it. A label counts when the newest event for that
+  labeler, account and value before the cutoff is not a removal and has not expired. A removal or a new label made
+  after the cutoff changes nothing, whatever day the scorer is run. "Has a history" (7, 4a, 4b, 9) means a history
+  pull fetched before the cutoff.
+- **Verdicts.** Where a prediction has two registered parts, it is a hit when both hold, partial when one holds, a
+  miss when neither does (the predictions file's Scoring rule; 6b's counter-prediction and 9 were done the same way).
+  Bounds are compared unrounded, as the Nov 27 scorer already did; only 6a was fixed with whole-percent rounding.
+  - **1**: direction (progressive share higher) and range (both shares and the ratio in range). Not testable if a
+    side has no in-thread repliers. With no labeled government/right replier there is no ratio, so the range fails.
+  - **1, thread size**: direction only, as registered ("I expect the direction to hold there too"). Equal shares are a
+    miss. Not testable if a side has no repliers in threads of 20 to 500 replies.
+  - **2a**: 3 to 25 alarms, inclusive. **2b**: at least 70% of alarms; with no alarms there is no share: not testable.
+    **2c**: alarm-hour share minus other-hour share under 0.01; not testable with no alarms or no blockers in the
+    other hours.
+  - **3a**: at least one group. **3b**: largest group under 2,000; true when none is found, as registered.
+  - **5**: two parts, 10 to 99 accounts and under 1% of in-thread repliers.
+  - **7**: the range, 10 to 150 inclusive. Whether the count is under 30 is reported next to it.
+  - **8**: at least 80%, not testable when no account can be counted. Which accounts count is still open, see below.
+  - **4a, 4b, 9, 10**: as fixed on Nov 28. A missing group or too few accounts is "not testable".
+- **block_surge periods**: week 1 (Nov 27 to Dec 3) is the baseline and alarms are counted in weeks 2 and 3, as
+  registered. The code splits a range at its first third, which is the same thing for the 21-day window.
+- **4b, a column with no values**: if a feature has no value for any account in a training fold, that fold's model is
+  fitted without it and its importance in that fold is 0. Before this fix the fit stopped with an error (scikit-learn
+  1.9.1). With no such column the numbers are identical.
+- **like_farm grouping** uses Python's string hashes, which change from run to run. The scorer runs with
+  `PYTHONHASHSEED=0` so the same data always gives the same groups. The detector is not changed.
+- **10 on development days** (not a result): only whole months that ended before the window start are counted.
+
+Still open on Nov 30, waiting for the owner. Each is to be recorded here, dated, before the window ends:
+prediction 8's reading of "no retrievable history" (the code computes two readings; the scorecard uses "tried after
+the takedown" until ruled otherwise); whether a delete recorded after the cutoff still removes a record (the code
+honors every delete, as spec section 3 says); and tie and minimum-count rules for 2b, 4a, 4b and 8.
+
 ## 6a and 6b in detail (scored Nov 28 2026)
 
 Reddit re-pull only, as the predictions file allows at any time: no Bluesky data is read. Test side 189 positives and

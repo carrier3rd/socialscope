@@ -539,10 +539,15 @@ def importance_4b(X, y, cols, seed=SEED, folds=5):
     oof = np.full(len(y), np.nan)
     for a, b in StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y):
         w = np.where(y[a], (~y[a]).sum() / max(1, y[a].sum()), 1.0)
-        m = SC.gb(seed).fit(X[a], y[a], sample_weight=w)
-        oof[b] = m.predict_proba(X[b])[:, 1]
-        pi = permutation_importance(m, X[b], y[b], n_repeats=10, random_state=seed, scoring="roc_auc")
-        imp += pi.importances_mean / folds
+        # Fixed Nov 30 2026 (before the window ended; found on planted data): a column with no value at all in the
+        # training fold made the fit fail under scikit-learn 1.9.1 ("window shape cannot be larger than input array
+        # shape"), which would have left 4b unscored. Such a column cannot be split on, so it is left out of this
+        # fold's fit and its importance in the fold is 0. With no such column the numbers are exactly as before.
+        keep = np.where(~np.isnan(X[a]).all(axis=0))[0]
+        m = SC.gb(seed).fit(X[a][:, keep], y[a], sample_weight=w)
+        oof[b] = m.predict_proba(X[b][:, keep])[:, 1]
+        pi = permutation_importance(m, X[b][:, keep], y[b], n_repeats=10, random_state=seed, scoring="roc_auc")
+        imp[keep] += pi.importances_mean / folds
     v71 = set(SHARED_B) | set(shared.MASKED)
     new = [i for i, c in enumerate(cols) if c not in v71]
     ranked = sorted(new, key=lambda i: -imp[i])

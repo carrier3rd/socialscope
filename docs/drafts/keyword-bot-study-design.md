@@ -153,7 +153,7 @@ the four inputs. Nothing had been frozen, so these are edits to a draft, not add
 | **Demoted to secondary: K6** (home avoidance) and **Q1** (query fit). **K6 was restored to primary the same afternoon** after step zero showed the exclusion operator works (section 22); Q1 stays secondary. | Both lean on "the account avoids the excluded subs". That reading has no weight until step zero shows the exclusion operator works, and people banned from those subs show the same pattern. |
 | **Demoted to secondary: C2** (number of organized groups). | After the three-kinds rule the expected count in a 14-day window is near zero, so a count range says little. It is still reported in full. |
 | **Dropped: stylometry.** The templated-phrasing measure (old C5) is replaced by a plain count of near-duplicate texts across accounts. | Calls about a single account are weak: the best-known study scored 0.68 AUC at telling whether one account was a sockpuppet, using activity, community and post features against labels from private IP data, and 0.90 for pairs. Text-based detection does not work at the length of a social-media post. Such calls also confuse community dialect with authorship, and they are the closest thing here to profiling individuals. |
-| **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
+| **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. (The thread-level reply-timing description TS1 of section 9.5, added Nov 30 night, is not an automation test and does not reopen this.) | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
 | **Dropped: votes as a signal** (reversed for one measure on Nov 30, evening: the reception measure R1 of section 11.2 counts votes; votes stay dropped everywhere else). | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation (not re-checked; one study suspects the many silent accounts in that disclosure were used for voting). The decision rests on the first two reasons. |
 | **Sweeps relabelled.** A sweep shows a search session, not coordination. | One obsessive person produces it exactly. |
 | **Co-arrival tightened** (10.3): repeated across distinct triggers, computed after link-traced bursts are removed, cross-checked against a published software package (a check of our code, not a second test). | A stream moment makes fans arrive together once; that is a swarm, not a campaign. |
@@ -841,6 +841,97 @@ the 36-hour score as an exposure measure only; see section 18).
 **What it is for.** Discovery and the leakage map. It is **not** evidence of coordination: fans also flow to
 topics they care about. New names it finds feed M1 and section 9.3 for windows not yet read, by dated addendum.
 
+### 9.5 Three thread-level measures adapted from a published reply-attack study
+
+Approved directly by the owner on Nov 30 2026 (night); see section 22. They are reimplemented from the ideas in
+Pote et al. 2025 (section 24). That study's code repository carries no licence, so **no code is copied**: the
+ideas are used and cited, and everything here is written fresh. The study worked on Twitter with platform-labelled
+operations; its scores were measured on balanced data and fell sharply across campaigns, and its authors warn
+against use "without thorough human verification". None of the three measures below is evidence of coordination
+or automation, none is a kind of evidence in section 10.4, and none is in the Holm-corrected primary set.
+
+**P1. Same-poster contrast (secondary).**
+- *Idea.* Hold the poster fixed. Take people who, in the same period, made both a post that names the target and
+  posts that name nobody on our lists, and ask whether the naming posts draw outsiders more often. The published
+  study used the same author's other posts as its control in the same way.
+- *Eligible poster.* An account that, inside one 14-day window, made at least one **target post** (title or body
+  contains the visible token, primary tier cell, on-topic) and at least one **control post** (title and body
+  contain no target and no placebo name at any tier, tier D and X included), both outside the feud subs. Deleted
+  authors, the utility-bot list and mod-distinguished posts are dropped. At most 5 target and 5 control posts per
+  poster are used, drawn at random with the frozen seed, so that heavy posters cannot dominate.
+- *Pairing.* Primary version: target and control posts by the same poster **in the same sub**. Second version,
+  reported beside it: same poster, any sub, with the sub group of section 8.2 as an extra matching term.
+- *Outcome and unit.* The unit is the thread. The outcome is whether the post drew at least one top-level comment
+  from an outsider (an account new to the sub) within 7 days. Every count is printed with the posters, threads
+  and outsider accounts behind it and the top poster's share (section 16).
+- *Statistic.* A Mantel-Haenszel risk ratio (section 8.2) with the poster (or poster x sub) as the matching group:
+  naming posts over control posts. Interval by resampling posters. The same ratio is computed for the placebo
+  names (placebo-named posts against the same poster's control posts). The reported contrast is the target's
+  ratio divided by the pooled placebo ratio.
+- *How it relates to M1b.* M1b holds the topic fixed and varies whether search can see the thread. P1 holds the
+  poster fixed (their style, their followers, their usual subs) and varies whether the target is named. So P1
+  controls a different confound, and it does **not** separate search from topic: a post that names the target is
+  also about the target, and fans come for the topic. P1's ratio is a ceiling on the search effect, not a measure
+  of it. The placebo comparison says only whether the name effect is larger than for other named streamers.
+- *Data.* Not in the current filter output: control posts are not keyword matches, so neither they nor their
+  replies are kept. P1 needs a separate pass over the kept raw files for the eligible posters' posts and the
+  top-level comments on them (ids, times, sub, hashed author; no text). That pass collects a slice of account
+  history, so it follows section 17: ids hashed where filtered, aggregate output only, nothing per account
+  published. It needs the owner's go-ahead before it is run (section 23).
+- *Minimum sizes.* At least 30 eligible posters and 100 threads of each kind; the placebo ratio needs the same.
+  Below that, counts only.
+
+**TS1. Reply-timing shape (description only).**
+- *Idea.* For each thread, look at when the direct replies came: how long after the item, and how closely
+  bunched. Reddit records each comment's time to the second.
+- *Eligible thread.* A trigger item (a post, or a comment for the comment unit) with at least 5 direct replies
+  within 7 days. Two series are built: the **delay** from the item to each direct reply, and the **gap** between
+  consecutive direct replies in time order.
+- *Statistics, fixed in advance (six per thread).* Median delay; interquartile range of the delay; median gap;
+  smallest gap; share of gaps under 10 minutes; and burstiness of the gaps, (s - m) / (s + m) with m the mean gap
+  and s its standard deviation (near -1 for evenly spaced replies, near 0 for random arrival, toward 1 for
+  bursts). The delay statistics are also given for outsider replies alone. The published study used twelve
+  summary statistics; means, maxima, skewness, kurtosis and an entropy of raw values are left out because they
+  are unstable with a handful of heavy-tailed gaps.
+- *Comparisons.* Visible against invisible threads inside the matching groups of section 8.2, which include
+  thread size, and target against placebo names. For each statistic the report gives the two distributions and
+  the chance that a visible thread's value exceeds a matched invisible thread's, with an interval from
+  resampling subs. No hit or miss is declared: twelve comparisons are made, so this is description.
+- *What it cannot show.* Not automation: alert tools make people fast, and this design dropped timing as an
+  automation test (section 2); this is a thread-level description and does not reopen that. Not coordination:
+  busy threads have short gaps whoever is in them. And not the core behavior: a lone late reply in a dead thread
+  has no gaps, and threads with fewer than 5 direct replies are left out. The results state what share of
+  threads in each arm was eligible. Replies removed before first collection are missing.
+- *Data.* Already in the filter output. Reply rows without text still carry time, parent, thread and author, so
+  every kept direct reply is used.
+- *Minimum sizes.* 30 eligible threads in each arm for a comparison; below that, counts only.
+
+**RS1. Within-thread reply similarity (description only).**
+- *Idea.* Within one thread, how alike are the direct replies to each other? In the published study, similarity
+  between a replier's replies and other repliers' replies under the same post was the most useful replier
+  feature.
+- *Eligible thread.* At least 5 direct replies that have text, each of 8 or more words after cleaning (quoted
+  lines, links and markup removed; every target and placebo name masked, as in section 7.3), from at least 5
+  different accounts (an account's first reply only). At most 50 replies per thread, drawn with the frozen seed.
+- *Score.* Cosine similarity between every pair of those replies, with the current embedding model
+  (bge-small-en-v1.5). Summarised per thread by four fixed statistics: median, interquartile range, 90th
+  percentile, and the share of pairs above the co-text cutoff (the calibrated cutoff of the co-text decisions in
+  section 22; until that calibration exists the inherited 0.85 is used and marked provisional). Replies in one
+  thread are alike simply because they share a subject, so each statistic is also given as a difference from a
+  baseline: pairs of replies drawn from different threads of the same sub.
+- *Comparisons.* Visible against invisible threads inside the matching groups of section 8.2; target against
+  placebo names; and, within a thread, pairs of outsiders against pairs of regulars. Reported as in TS1. No hit
+  or miss is declared.
+- *Limits, tied to the co-text decisions.* An embedding scores two replies as alike when they are about the
+  same thing, whether they agree or contradict each other. So high similarity means "same subject", not "same
+  side" and not "same claim". A stance second stage is applied here only if the co-text calibration adopts one,
+  and a sarcasm score is a review flag only. A change of embedding model means recomputing. High similarity is
+  what fans, a pile-on and a campaign all produce: **it is not evidence of coordination on its own**.
+- *Coverage.* Only replies kept with text can be scored: replies to items whose only match is a generic first
+  name are kept without text and are left out, as are removed bodies and short replies. The results give, for
+  each arm, the share of direct replies that had usable text and the share of threads that were eligible.
+- *Minimum sizes.* 30 eligible threads in each arm; below that, counts only.
+
 ## 10. The claim index and the coordination tests
 
 ### 10.1 Claim index
@@ -1233,7 +1324,9 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    development numbers each prediction range came from. Also the planted-group result, the group counts the
    pipeline finds on shuffled data, and the power table for each ratio prediction. Also the result of the score-field check and
    the data-derived co-arrival window. Also the power column of the placebo audit (section 9.1) and the pooled
-   development numbers for M1 with their month-by-month counts.
+   development numbers for M1 with their month-by-month counts. Also, for the measures of
+   section 9.5: the six timing statistics, the four similarity statistics, the 10-minute cut, the eligibility rules
+   and the per-poster cap.
 8. The no-data dates of section 3, and the list of which predictions fall back to panel-only.
 9. The scoring code, and the lock that refuses test-period records until items 1-8 are committed clean. The run
    records the commit and file hashes, as the weekly check does.
@@ -1313,6 +1406,7 @@ threads and accounts, not replies.
 | **M1a P** | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
 | M1b | The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), is between r1 and r2. Scored on the three invisible groups pooled; each group, and the same-sub version, are reported beside it as checks. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
+| P1 | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
 | **U1 P** | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
 | Q1 | For S1: x-y per 100,000 mentioning accounts meet the query-fit rule (descriptive), and the ratio of that rate to the rate under placebo exclusion sets, and to the rate for placebo names, each has a lower confidence limit above 1 (exact test, one-sided at 5%; secondary, so not Holm-corrected; outcomes hit, miss, undetermined or unscorable, section 16). **Scored only if step zero confirms the exclusion operator** (confirmed for post search; post triggers only until part 4 is done). (Was primary.) | E3-W5 | search-driven |
 | Q2 | Exclusion signature: hunters make x-y% of their target mentions in the excluded subs, against u-v% for other mentioning accounts. Same condition. | E3-W5 | search-driven |
@@ -1340,6 +1434,8 @@ threads and accounts, not replies.
 | L1 | x-y% of arrivals for each primary target are link-traced, against u-v% for placebo names; traced arrivals peak within h hours of the trigger and untraced ones show no peak. | W6 mainly (chat log starts Nov 3); low confidence | behavior only |
 | D1 | Home-sub members are r1-r2 times more likely to appear in outside threads that mention the target than in the same subs' other threads; for salience-matched placebo names the lift is at most r3; the reverse flow is at most r4. | E3-W5 | behavior only |
 | G1 | With scoring frozen on development months: at least k of the listed target anchors rank in the top N title-and-body words on the test months; between m and n unlisted words pass the error control (maximum-statistic rule, section 9.4); placebo names do not. | development months with M2 output | behavior only |
+| TS1 | Reply-timing shape (section 9.5): six fixed per-thread statistics of reply delays and gaps, visible against invisible threads and target against placebo names. Description only: no range, no verdict. | E3-W3 pooled | behavior only |
+| RS1 | Within-thread reply similarity (section 9.5): four fixed per-thread statistics of pairwise similarity among replies with text, against a same-sub baseline; visible against invisible, target against placebo, outsiders against regulars. Description only: no range, no verdict. Never evidence of coordination alone. | E3-W3 pooled | behavior only |
 
 **Coordination**
 
@@ -1380,7 +1476,7 @@ source.
 - Range ends count as inside. Rates are counts divided, with 95% Wilson intervals; rare-event counts (M1a, U1,
   C5, C6) use exact intervals. Shuffle results give the observed value, the shuffle mean and the 95% shuffle
   range. Every rate is printed with its placebo and comparison-group rate (section 1.1).
-- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, R1; the secondaries use a
+- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, R1, P1; the secondaries use a
   one-sided 5% limit with no Holm correction, and are scored on accounts, their natural unit). To compare two small counts the exact test asks: given
   the total number of events, is the share that fell on the target side bigger than chance would give? *Hit*: the
   lower limit of the ratio is above 1 (one-sided, Holm-corrected across the seven primaries). *Miss*: the upper
@@ -1423,6 +1519,11 @@ source.
     1.33 with 150 and 450, and about 1.8 with the 31 and 302 that same-sub matching gave. Threads cluster within
     subs, which widens all of these. So the lower minimum costs little power; the real cost of the change is the
     weaker control for sub differences (section 8.2).
+  - P1: at least 30 eligible posters and 100 threads of each kind (target-naming and control), and the same for
+    the placebo names; unscorable if the extra data pass was not run.
+  - TS1: threads need at least 5 direct replies within 7 days; 30 eligible threads in each arm for a comparison.
+  - RS1: threads need at least 5 direct replies with text of 8 or more words from 5 different accounts; 30
+    eligible threads in each arm.
   - Query fit: 5 comments outside the excluded subs per account.
   - L1 and C8: chat coverage with gaps under 20% of stream hours.
   - D1: at least 30 arriving home-sub members and at least 3 placebo names that pass the salience match.
@@ -1624,6 +1725,9 @@ pod is $0.32 per hour (the Oct pilot's shape).
   costs no pod time but needs disk; the choice and any cost wait for those numbers.
 - **Old dump months for the positive controls** (2015 to 2020), if wanted.
 - **M3**: no compute, but owner time, and possibly an ethics review.
+- **The extra pass for P1** (section 9.5): the eligible posters' other posts and the top-level comments on them,
+  from the kept raw files. Its size and run time are unknown until it is tried on one month. TS1 and RS1 need no
+  new pass; RS1 adds embedding time on the server (about 16 texts a second in the feasibility pass).
 
 No paid model API is in this plan. Hand labels and blind coding are done by the owner and by Claude sessions on
 the existing subscription. Estimated owner time: about 1 hour for step zero; 5 to 7 hours for second labelling
@@ -1865,6 +1969,18 @@ matching as a reported check. The similar-sub rule is in section 8.2.
 | R3-4 | Written rule for pooling development windows E3 to W3 for M1; rehearsal and sealed window kept out | 14, 15 |
 | R3-b | M1b matched across similar subs (mention-rate bin x activity band x topic group; up to 60 sub groups); Mantel-Haenszel ratio over matching groups; same-sub check with its own minimum of 30; M1b minimum 150 invisible and 300 visible | 8.2, 9.1, 14, 15 (row M1b), 16, 18, 23 |
 
+### Owner decision, Nov 30 2026 (night): three measures adapted from Pote et al. 2025, approved directly
+Nov 30 2026 (night): the owner approved adding three measures reimplemented from Pote et al. 2025 (section 24).
+They were **approved directly and written straight into the design**; there is no proposals file for them. The
+study's repository has no licence, so no code is copied: ideas only, cited. All three are outside the
+Holm-corrected primary set. P1 is a secondary; TS1 and RS1 are description with no verdict.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R4-1 | P1, same-poster contrast: naming posts against the same poster's control posts, with a placebo-name comparison (after Pote et al. 2025's same-author control) | 9.5, 14, 15 (row P1), 16, 20, 23 |
+| R4-2 | TS1, reply-timing shape: six fixed per-thread statistics of reply delays and gaps (after Pote et al. 2025's delay features) | 2 (note), 9.5, 14, 15 (row TS1), 16 |
+| R4-3 | RS1, within-thread reply similarity: four fixed per-thread statistics of pairwise reply similarity, against a same-sub baseline (after Pote et al. 2025's similarity features) | 9.5, 14, 15 (row RS1), 16, 20 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -1887,3 +2003,14 @@ matching as a reported check. The similar-sub rule is in section 8.2.
 7. **Topic-group table for M1b (round 3, before the freeze).** Write the rule for the five topic groups, assign
    every sub in either M1 arm from its name alone on a blind sheet, double-code 20%, and freeze the table. Then
    rerun September with similar-sub matching to learn how many invisible threads survive matching.
+8. **Go-ahead for the P1 data pass (section 9.5).** P1 needs the eligible posters' other posts and the top-level
+   comments on them, which the filter does not keep. Decide whether to run that pass on the kept raw files, after
+   a size and time estimate from one month. Without it P1 is unscorable; TS1 and RS1 are not affected.
+
+## 24. References added with direct approvals
+
+- Pote, Elmas, Flammini, Menczer (2025). Coordinated Reply Attacks in Influence Operations: Characterization and
+  Detection. Proceedings of the International AAAI Conference on Web and Social Media (ICWSM) 19.
+  https://doi.org/10.1609/icwsm.v19i1.35889; arXiv:2410.19272. Read in full (arXiv version 1) for our literature
+  review. Used in section 9.5 for three ideas: the same-author control, reply-delay features, and reply-similarity
+  features. Its code repository has no licence; no code from it is used.

@@ -710,8 +710,14 @@ class TestWorlds(unittest.TestCase):
         self.assertFalse(list((work / "snapshot" / "processed" / "staging" / "jetstream").glob("2027-03-*")))
         self.assertFalse((work / "snapshot" / "raw" / "histories" / who("u", 300)[-2:]
                           / (who("u", 300).replace(":", "_") + ".jsonl.gz")).exists())
-        snapshot.clear(work / "snapshot")
-        self.assertFalse((work / "snapshot" / "processed").exists())
+        # a stopped run's snapshot is reused only for the same instant and the same delete rule
+        snap = work / "snapshot"
+        self.assertTrue(sa.get_snapshot(w.data, snap, c, R1, False, reuse=True)["reused"])
+        (snap / "marker").write_text("x")
+        self.assertNotIn("reused", sa.get_snapshot(w.data, snap, c, R1 - DAY, False, reuse=True))    # another instant
+        self.assertEqual(snapshot.check(snap, R1 - DAY)["labels"][:10], "2027-02-23")
+        snapshot.clear(snap)
+        self.assertFalse((snap / "processed").exists())
         self.assertTrue((w.data / "processed" / "staging" / "jetstream").exists())    # the source is untouched
 
 

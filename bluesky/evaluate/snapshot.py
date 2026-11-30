@@ -252,6 +252,7 @@ def build(src, dst, cfg, snap_us, deletes_through_now=False, log=print):
         raise RuntimeError(f"{len(missing)} recorded hours before the snapshot time are not staged yet "
                            f"(first {missing[0]}): run bluesky/normalize/to_parquet.py first")
     man = {"snapshot": _iso(snap_us), "snapshot_us": int(snap_us), "deletes_through_now": bool(deletes_through_now),
+           "built": bc.now_iso(),
            "jetstream_hours": sum(1 for _, t in hours if t == JET_TABLES),
            "jetstream_hours_deletes_only": sum(1 for _, t in hours if t != JET_TABLES)}
     stg = dst / "processed" / "staging"

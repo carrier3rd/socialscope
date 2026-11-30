@@ -358,8 +358,19 @@ def where(e):
     return f"{type(e).__name__} at {Path(f.filename).name}:{f.lineno}" if f else type(e).__name__
 
 
+def get_snapshot(src, snap, cfg, snap_us, deletes_through_now, reuse=False):
+    """Build the dated copy of the tables, or (reuse) take the one a stopped run left, if it is for the same instant
+    and the same delete rule. A reused copy knows the deletes recorded up to the time it was built."""
+    if reuse:
+        m = cm.bc.load_json(Path(snap) / "snapshot.json", None)
+        if (m and m.get("snapshot_us") == snap_us and m.get("deletes_through_now") == bool(deletes_through_now)
+                and (Path(snap) / "processed" / "tables" / "posts.parquet").exists()):
+            return {**m, "reused": True}
+    return snapshot.build(src, snap, cfg, snap_us, log=lambda *a, **k: None, deletes_through_now=deletes_through_now)
+
+
 def run(src, work, cfg, start_us, end_us, final=False, now_us=None, models=None, boot=B, use_extra=True,
-        deletes_at_cutoff=False, keep_snapshot=False, log=print):
+        deletes_at_cutoff=False, keep_snapshot=False, reuse_snapshot=False, log=print):
     """Score every pending line on [start_us, end_us). Returns the output dict; writes it under work."""
     now_us = int(time.time() * 1e6) if now_us is None else now_us
     mode = check_range(cfg, start_us, end_us, final, now_us)          # before any data is opened
@@ -408,8 +419,8 @@ def run(src, work, cfg, start_us, end_us, final=False, now_us=None, models=None,
 
     try:
         t = time.time()
-        out["snapshot"] = snapshot.build(src, snap, cfg, snap_us, log=lambda *a, **k: None,
-                                         deletes_through_now=(mode == "final" and not deletes_at_cutoff))
+        out["snapshot"] = get_snapshot(src, snap, cfg, snap_us, mode == "final" and not deletes_at_cutoff,
+                                       reuse=reuse_snapshot)
         out["seconds"]["snapshot"] = round(time.time() - t, 1)
         log(f"snapshot: done in {out['seconds']['snapshot']} s", flush=True)
 
@@ -504,6 +515,8 @@ def main(argv=None, now_us=None):
     ap.add_argument("--deletes-at-cutoff", action="store_true",
                     help="--final: ignore deletes recorded after the label cutoff (default: honor every delete)")
     ap.add_argument("--keep-snapshot", action="store_true", help="leave <work>/snapshot in place (private data)")
+    ap.add_argument("--reuse-snapshot", action="store_true",
+                    help="use the snapshot a stopped run left in <work>, if it is for the same cutoff")
     ap.add_argument("--max-mb", type=int, help="stop if the process grows past this many MB")
     a = ap.parse_args(argv)
     cfg = cm.bc.load_config(a.config)
@@ -519,7 +532,8 @@ def main(argv=None, now_us=None):
     data = Path(a.data) if a.data else cm.bc.data_dir()
     work = Path(a.work) if a.work else data.parent / f"bluesky_scoring_{'final' if a.final else 'dev'}"
     out = run(data, work, cfg, start, end, final=a.final, now_us=now_us, boot=a.boot, use_extra=not a.no_extra,
-              deletes_at_cutoff=a.deletes_at_cutoff, keep_snapshot=a.keep_snapshot)
+              deletes_at_cutoff=a.deletes_at_cutoff, keep_snapshot=a.keep_snapshot,
+              reuse_snapshot=a.reuse_snapshot)
     summary = {"mode": out["mode"], "range": out["range"], "seconds": out["seconds"]["total"],
                "peak_memory_mb": out["peak_memory_mb"], "errors": out["errors"], "warnings": out["warnings"],
                "written": str(work / f"scorecard_{out['mode']}.json")}

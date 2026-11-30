@@ -99,6 +99,14 @@ Blind spots to mention in the write-up: humans running sockpuppets by hand evade
 python3 scripts/crosslinks.py reddit/*.json -o out/crosslinks
 ```
 
+Members follow the paper only with a member table (a comment in the linking sub and none in the target sub in the 30 days before the link, ignoring the 3 days next to it). Pull 30 days of lookback (comments, author/sub/time only), build the table once, and reuse it; links without a full lookback get `lookback_short`. Oct 6-19 2026 is sealed: neither script ever reads it, so links from Oct 20 to about Nov 19 2026 are `lookback_short`:
+
+```bash
+python3 -I scripts/pull_lookback.py 2026-11-24          # panel week start(s); --skip FIRST END leaves out a range
+python3 -I scripts/member_table.py <lookback and week comment zips> -o ~/socialscope_data/crosslinks/member_table.tsv.gz
+python3 scripts/crosslinks.py reddit/*.json -o out/crosslinks --member-table ~/socialscope_data/crosslinks/member_table.tsv.gz
+```
+
 **Opinion about a person → `scripts/stance.py` (blind stance coding).** Tone scorers can't measure opinion in drama threads: angry defenses score as negative. In the Oct 2026 test, VADER put LSF near zero while hand-coding found about 70% of side-takers defending the person. Use VADER (`scripts/sentiment.py`) for tone only, and measure opinion like this:
 
 1. **Sample.** `stance.py sample` pulls comments that name the target in the context of the dispute, plus anything in threads about it, then draws a random sample per sub (default 120) and shuffles them together. It writes `stance_sheet.csv` (item number and text only), `stance_key.csv` (which sub each item came from, its score and thread) and a blank `codes.csv`.

@@ -516,6 +516,8 @@ class TestEndToEnd(unittest.TestCase):
 
     def test_spec_change_after_start_is_refused(self):
         self.assertEqual(self.run1(), "done")
+        res, _ = S.score(self.week, REL.replace("/", "\\"), repo=self.repo, guard=self.g("2026-12-04"), pull=fake_pull)
+        self.assertEqual(res["spec"], REL)                        # either slash names the same spec
         json.dump(dict(SPEC, name="changed"), open(os.path.join(self.repo, REL), "w"))
         with self.assertRaises(SystemExit):
             S.score(self.week, REL, repo=self.repo, guard=self.g("2026-12-11"), pull=fake_pull)

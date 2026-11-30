@@ -6,7 +6,11 @@ write it). It adds no rule: every number and verdict rule below is copied from t
 docs/forward-test-predictions.md. If a check fails it stops and says why; it never picks a way around it.
 
   - Cohort: the 2,000 names of users_to_pull_fwd.txt (sha256 checked). Account id = "acct_" + sha256(salt + name)[:10]
-    with the project salt (scripts/repull_run/common.py H), the name exactly as written in the list.
+    with the project salt (scripts/repull_run/common.py H), where name is the author's spelling in the Nov 2 history
+    records (fwd_posts.zip / fwd_comments.zip, sha256 checked), as archive/scripts/fwd_recovery/score_fwd.py hashed
+    it. The list itself is lowercase, so hashing the list's names joins only the all-lowercase accounts (656 of
+    2,000, found in the Nov 30 rehearsal; forward-test-recovery-locations.md says "as written in that list", which
+    is wrong for mixed-case names).
   - Scores: scores_rebuilt_2026-11-28.csv (sha256 checked). Every cohort id must be in it, and it must flag 42
     (flag_1pct) and 92 (flag_5pct), as recorded; version B is the 22 and 108 highest scores, with no tie at rank
     22, 42, 92 or 108.
@@ -45,6 +49,10 @@ COHORT = os.path.join(C.DATA, "users_to_pull_fwd.txt")
 COHORT_SHA256 = "4e0d75129fa8c3d5c5d41cb463221c2556941f84349f8032027c145e1065f1d7"
 SCORES = os.path.join(C.DATA, "forward_test_recovery_2026-11-28", "scores_rebuilt_2026-11-28.csv")
 SCORES_SHA256 = "bcaa5bb6d69557ae15ac6e24e67d35cac51b08f60bfc3ecec5567709261775c5"
+HIST = os.path.join(C.DATA, "forward_test_1_inputs")                 # the Nov 2 history zips (copied from the PC)
+POSTS_SHA256 = "d97d0c00ac24d2e2414a0bf97ab2dd77d628afaf138461d6806cefd9013463b1"
+COMMENTS_SHA256 = "9dfb715c896cef4285a4f35c509ffe408e5ac015617feec1bbef19d085b547ce"
+CUTOFF = 1793682000.0                                                # score_fwd.py kept items with created_utc <= this
 N_COHORT, A1, A5, B1, B5 = 2000, 42, 92, 22, 108
 P1_LO, P1_HI = 10, 60                                                # prediction 1: 0.5-3% of 2,000
 P2_RATIO = 10                                                        # prediction 2: 10x or more
@@ -134,6 +142,20 @@ def load_cohort(path):
     return names
 
 
+def spellings(names, files):
+    """{lowercase name: author spelling} from the history records score_fwd.py used (created_utc <= CUTOFF)."""
+    want = {n.lower() for n in names}
+    seen = {}
+    for f in files:
+        for r in C.iter_jsonl(f):
+            a = r.get("author")
+            if a and a.lower() in want and float(r.get("created_utc") or 0) <= CUTOFF:
+                seen.setdefault(a.lower(), set()).add(a)
+    if any(len(v) > 1 for v in seen.values()):
+        sys.exit("an account appears under two spellings in the histories: stop and report")
+    return {k: next(iter(v)) for k, v in seen.items()}
+
+
 def read_window(files):
     """Listings inside the window, plus counts. Records at or after WIN_END are counted and not looked at."""
     keep, after, before, n, days = [], 0, 0, 0, set()
@@ -159,8 +181,8 @@ def read_window(files):
                       dec1_or_later_ignored_not_read=after)
 
 
-def score(names, by, sets, latest):
-    ids = [C.H(u) for u in names]
+def score(names, by, sets, latest, spell):
+    ids = [C.H(spell.get(u.lower(), u)) for u in names]
     flair = {}
     for u, a in zip(names, ids):
         v = latest.get(u.lower())
@@ -248,18 +270,22 @@ def main():
     ap.add_argument("--scores", default=SCORES)
     ap.add_argument("--cohort-sha256", default=COHORT_SHA256)
     ap.add_argument("--scores-sha256", default=SCORES_SHA256)
+    ap.add_argument("--histories", nargs=2, metavar=("POSTS_ZIP", "COMMENTS_ZIP"),
+                    default=[os.path.join(HIST, "fwd_posts.zip"), os.path.join(HIST, "fwd_comments.zip")])
+    ap.add_argument("--histories-sha256", nargs=2, default=[POSTS_SHA256, COMMENTS_SHA256])
     a = ap.parse_args()
-    for p, want in ((a.cohort, a.cohort_sha256), (a.scores, a.scores_sha256)):
+    for p, want in ((a.cohort, a.cohort_sha256), (a.scores, a.scores_sha256), *zip(a.histories, a.histories_sha256)):
         got = sha256_file(p)
         if got != want:
             sys.exit(f"{os.path.basename(p)}: sha256 {got[:12]}... is not the recorded {want[:12]}...")
     names = load_cohort(a.cohort)
     by, sets = load_scores(a.scores)
-    found = sum(1 for u in names if C.H(u) in by)
+    spell = spellings(names, a.histories)
+    found = sum(1 for u in names if C.H(spell.get(u.lower(), u)) in by)
     if found != len(names) or len(by) != len(names):
         sys.exit(f"join failed: {found} of {len(names)} cohort ids are in the scores file ({len(by)} rows). "
                  "Wrong salt or wrong file: stop.")
-    print(f"hashes match; {found}/{len(names)} cohort accounts joined to the scores; A {len(sets['A1'])}/{len(sets['A5'])}, "
+    print(f"hashes match; {len(spell)}/{len(names)} names found in the histories; {found}/{len(names)} cohort accounts joined to the scores; A {len(sets['A1'])}/{len(sets['A5'])}, "
           f"B {len(sets['B1'])}/{len(sets['B5'])}, no tie at the cut ranks", flush=True)
     if a.join_check:
         return 0
@@ -267,11 +293,13 @@ def main():
         sys.exit("give the Bot Bouncer posts file(s) for Nov 3-30")
     keep, counts = read_window(a.files)
     latest, _ = bi.build_inventory(keep)
-    s, rows, read, in_b = score(names, by, sets, latest)
+    s, rows, read, in_b = score(names, by, sets, latest, spell)
     s["listings"] = counts
     inputs = {os.path.basename(f): sha256_file(f) for f in a.files}
     inputs[os.path.basename(a.cohort)] = a.cohort_sha256
     inputs[os.path.basename(a.scores)] = a.scores_sha256
+    for p, h in zip(a.histories, a.histories_sha256):
+        inputs[os.path.basename(p)] = h
     s["inputs"] = inputs
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "fwd1_summary.json"), "w", encoding="utf-8", newline="\n") as fh:

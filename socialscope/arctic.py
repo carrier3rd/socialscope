@@ -235,8 +235,11 @@ def _resume(path):
     return len(good), last, edge
 
 
-def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0.8, label="", on_progress=None):
+def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0.8, label="", on_progress=None,
+              fields=None):
     """Write every match in [start, end) to path as JSON lines. order='desc' walks newest first.
+    fields: comma-separated fields to ask for (must include id and created_utc); None asks for whole records.
+    (Added Nov 30 2026 for the crosslinks lookback pull, which needs only id, author, subreddit, created_utc.)
     on_progress(count, position_ts) is called after each page."""
     tell = on_progress or (lambda c, t: None)
     count, last, seen = _resume(path)
@@ -259,7 +262,7 @@ def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0
             can_slice = order == "asc" and lo is not None and hi is not None and (window is None or window > MIN_SLICE)
             can_step = limit == "auto" or can_slice
             try:
-                page = _search(kind, filt, lo, qhi, order, tries=3 if can_step else 8, limit=limit)
+                page = _search(kind, filt, lo, qhi, order, fields=fields, tries=3 if can_step else 8, limit=limit)
                 streak += 1
                 if streak >= 5:
                     streak = 0
@@ -329,8 +332,9 @@ def _zip(jsonl, keep=False):
 
 
 # ---------- public functions ----------
-def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pulls", pause=0.8):
+def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pulls", pause=0.8, fields=None):
     """All posts/comments in each subreddit between start and end (YYYY-MM-DD, end exclusive).
+    fields: as in _page_all; None (default) keeps whole records.
     Writes one zip per sub and kind, named r_<sub>_<kind>_<start>_to_<last day>.zip. Returns the zip paths."""
     last_day = (datetime.fromisoformat(end) - timedelta(days=1)).date().isoformat()
     label = f"{start}_to_{last_day}"
@@ -360,7 +364,7 @@ def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pull
                 bar.set_postfix_str(f"{count:,} items", refresh=False)
             stopped = None
             try:
-                n = _page_all(kind, {"subreddit": sub}, t0, t1, name + ".jsonl", pause=pause, on_progress=tell)
+                n = _page_all(kind, {"subreddit": sub}, t0, t1, name + ".jsonl", pause=pause, on_progress=tell, fields=fields)
                 bar.update(bar.total - bar.n); bar.set_postfix_str(f"{n:,} items, done")
                 made.append(_zip(name + ".jsonl"))
             except Stopped as e:

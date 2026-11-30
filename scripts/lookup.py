@@ -47,10 +47,23 @@ def private_dir(h):
     return d
 
 
+PULL_RE = r"(from socialscope import arctic|scripts[/\\]reddit_pull\.py|pull_user_histories|scripts[/\\]repull_run[/\\]pull\.py)"
+
+
 def other_pull_running():
-    r = subprocess.run(["pgrep", "-f", r"^(/usr/bin/)?python3 .*(from socialscope import arctic|scripts/reddit_pull.py|"
-                                       r"pull_user_histories|scripts/repull_run/pull.py)"], capture_output=True)
-    return r.returncode == 0
+    """True while another Arctic Shift pull runs on this machine. Linux: pgrep. Windows (the server since Nov 27 2026,
+    which has no pgrep): the command lines of python processes, read through PowerShell; this process is skipped."""
+    if os.name != "nt":
+        r = subprocess.run(["pgrep", "-f", r"^(/usr/bin/)?python3 .*" + PULL_RE], capture_output=True)
+        return r.returncode == 0
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+          f"Where-Object {{ $_.ProcessId -ne {os.getpid()} }} | ForEach-Object {{ $_.CommandLine }}")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=60,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(re.search(PULL_RE, line) for line in r.stdout.splitlines())
 
 
 def pull(user, d, cap):

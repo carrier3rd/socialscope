@@ -28,6 +28,15 @@ Version 3 (Nov 30 2026, night; owner-approved fixes after the September v2 look)
     in turn; all items go into one set of tables, strata stay within sub (no month term).
   * Seal: an item is out when [t - 28 d, t + 7 d) touches Oct 6-19 (its follow window or its replies' look-back),
     so no October 2026 item qualifies and October is not read at all until the seal opens.
+  * Matching (design 8.2 as of public b4d67bb): PRIMARY = mh_similar_sub, MH over groups of sub group x item type x
+    thread age x thread size, sub group = mention-rate bin (7.1) x activity band x topic group, from the 28 days
+    before the 14-day design window of the thread's first counted reply; interval by resampling whole subs;
+    minimum 300 visible / 150 invisible. CHECK = mh_matched (same sub), "not available" under 30 matched invisible
+    threads; low_confidence when its interval excludes the similar-sub estimate. Inputs: --topic-groups FILE
+    (+ --expect-topics-sha256; the table is private) and the index module's open_sub_activity(). The server's
+    activity source counts ACCOUNT-DAYS (distinct accounts posting in the sub that day), a labelled proxy for the
+    design's comment counts; it is also the mention-rate denominator. Threads whose look-back leaves the read
+    months are not placed (counted). --items-from/--items-to limit item days (pooled E3-W3).
 
 What it does, per name (8 targets, 4 placebo names):
   * Classifies each trigger item's own text (posts: title + selftext; comments: body) by Reddit-search visibility

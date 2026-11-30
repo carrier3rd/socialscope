@@ -338,7 +338,8 @@ class Finding9Freeze(M1Base):
     def test_headline_declared_and_fingerprints(self):
         res, _ = self.run_world(review_world(), StubIndex(lambda *a: False))
         self.assertEqual(res["dev_headline"]["table"], "post|hasan|s1")
-        self.assertEqual(res["dev_headline"]["value"], res["tables"]["post|hasan|s1"]["mh_matched"])
+        self.assertEqual(res["dev_headline"]["value"], res["tables"]["post|hasan|s1"]["mh_similar_sub"])
+        self.assertEqual(res["dev_headline"]["same_sub_check"], res["tables"]["post|hasan|s1"]["mh_matched"])
         self.assertEqual(len(self.info["cfg_sha256"]), 64)
         self.assertNotIn("lb14", json.dumps(res))                          # the second window is gone
 
@@ -553,6 +554,134 @@ class V3Pooling(M1Base):
             self.m.main(["--months", "2026-08,2026-08", "--private-terms", "missing.json"])
         with self.assertRaises(SystemExit):
             self.m.main(["--months", "2026-08,2026-09", "--base", "x", "--private-terms", "missing.json"])
+
+
+class StubActivity:
+    label = "stub activity (test)"
+
+    def __init__(self, per_sub):
+        self.per_sub = per_sub
+
+    def account_days(self, sub, lo, hi):
+        return self.per_sub.get(sub, 0)
+
+
+class V3SimilarSub(M1Base):
+    """[v3] design 8.2 (b4d67bb): primary M1b matching across similar subs; same-sub kept as a check."""
+    TOP = ({"a": "politics_news", "b": "politics_news", "c": "games"}, "f" * 64, "provisional (test)")
+
+    def world(self, inv_sub, n=40):
+        w = World()
+        out = set()
+        t0 = T0 + 22 * D                              # Sep 23: window W3 (Sep 22), look-back Aug 25-Sep 21
+        for k in range(n):
+            t = t0 + k * 60
+            p = w.post("a", "Hasan Piker clip", ["hasan.A_name"], t)
+            if k % 2 == 0:
+                out.add(f"v{k}")
+                w.reply("t3_" + p, "a", f"v{k}", t + 600)
+            q = w.post(inv_sub, "hasanabi clip", ["hasan.A_handle"], t)
+            if k % 4 == 0:
+                out.add(f"i{k}")
+                w.reply("t3_" + q, inv_sub, f"i{k}", t + 600)
+        return w, out
+
+    def run2(self, w, out, activity=None, topics=None):
+        aug = World()
+        aug.n = 10 ** 6
+        return self.m.run_months([("2026-08", aug.src, StubIndex(lambda *a: False)),
+                                  ("2026-09", w.src, StubIndex(lambda ah, sub, t: ah in out))],
+                                 self.cfg, self.anchors, nboot=200, log=lambda *_: None,
+                                 activity=activity, topics=topics)
+
+    def test_similar_subs_match_where_same_sub_cannot(self):
+        w, out = self.world("b")
+        res, _ = self.run2(w, out, StubActivity({"a": 5000, "b": 6000}), self.TOP)
+        row = res["tables"]["post|hasan|s1"]
+        self.assertEqual(row["mh_matched"]["strata"], 0)                       # different subs: no same-sub group
+        sim = row["mh_similar_sub"]
+        self.assertEqual(sim["strata"], 1)
+        self.assertAlmostEqual(sim["rr_mh"], 2.0, places=3)
+        self.assertEqual((sim["vis_threads"], sim["inv_threads"]), (40, 40))  # visible arm not sampled down
+        self.assertEqual(sim["minimum"], {"vis": 300, "inv": 150})
+        self.assertIn("PRIMARY", sim["note"])
+        self.assertIn("provisional (test)", sim["note"])
+        self.assertEqual(res["matching"]["primary"], "mh_similar_sub")
+        self.assertEqual(set(sim["by_topic_group"]), {"politics_news"})
+        self.assertTrue(row["mh_matched"]["note"].startswith("same-sub check"))
+
+    def test_different_topic_or_band_is_not_matched(self):
+        w, out = self.world("c")
+        res, _ = self.run2(w, out, StubActivity({"a": 5000, "c": 6000}), self.TOP)
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["strata"], 0)
+        w, out = self.world("b")
+        res, _ = self.run2(w, out, StubActivity({"a": 5000, "b": 60000}), self.TOP)
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["strata"], 0)
+
+    def test_mentions_set_the_bin(self):
+        # 200 tier-A posts in sub a in the look-back: 40 per 1,000 account-days, frequent; sub b stays rare
+        w, out = self.world("b")
+        for k in range(200):
+            w.post("a", "Hasan Piker news", ["hasan.A_name"], T0 + 5 * D + k * 60)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000, "b": 6000}), self.TOP)
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["strata"], 0)
+
+    def test_look_back_outside_read_months_is_not_placed(self):
+        w, out = self.world("b")
+        res, _ = self.run_world(w, StubIndex(lambda ah, sub, t: ah in out),
+                                activity=StubActivity({"a": 5000, "b": 6000}), topics=self.TOP)
+        sim = res["tables"]["post|hasan|s1"]["mh_similar_sub"]
+        self.assertEqual(sim["strata"], 0)
+        self.assertEqual(sim["threads_not_placed"], [40, 40])
+        self.assertIn("mention look-back outside the read months", res["matching"]["threads_not_placed_reasons"])
+
+    def test_without_topics_similar_sub_is_not_available(self):
+        w, out = self.world("b")
+        res, _ = self.run2(w, out, StubActivity({"a": 5000, "b": 6000}), None)
+        self.assertIn("not available", res["tables"]["post|hasan|s1"]["mh_similar_sub"]["note"])
+        self.assertTrue(res["matching"]["primary"].startswith("NONE"))
+
+    def test_same_sub_check_rules(self):
+        # same sub for both arms: the check is available (40 >= 30) and agrees, so no low-confidence flag
+        w, out = self.world("a")
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        row = res["tables"]["post|hasan|s1"]
+        self.assertEqual(row["mh_matched"]["check_status"], "available")
+        self.assertIs(row["mh_similar_sub"]["low_confidence_same_sub_interval_excludes_estimate"], False)
+        w, out = self.world("a", n=20)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        row = res["tables"]["post|hasan|s1"]
+        self.assertIn("not available", row["mh_matched"]["check_status"])
+        self.assertIsNone(row["mh_similar_sub"]["low_confidence_same_sub_interval_excludes_estimate"])
+
+    def test_helpers(self):
+        m = self.m
+        ts = lambda *a: int(datetime.datetime(*a, tzinfo=datetime.timezone.utc).timestamp())
+        self.assertEqual(m.window_start(ts(2026, 9, 23)), ts(2026, 9, 22))
+        self.assertEqual(m.window_start(ts(2026, 6, 30, 5)), ts(2026, 6, 30))
+        self.assertEqual([m.activity_band(x) for x in (999, 1000, 9999, 10000, 99999, 100000, None)],
+                         ["<1k", "1k-10k", "1k-10k", "10k-100k", "10k-100k", "100k+", None])
+        self.assertEqual(m.mention_bin(2, 500), "rare")
+        self.assertEqual(m.mention_bin(0, 50000), "rare")
+        self.assertEqual(m.mention_bin(50, 50000), "occasional")
+        self.assertEqual(m.mention_bin(500, 50000), "frequent")
+        self.assertIsNone(m.mention_bin(3, None))
+
+    def test_topic_table_loading_and_sha(self):
+        m = self.m
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "t.json")
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump({"status": "provisional", "groups": {"Politics": "politics_news"}}, fh)
+            g, sha, st = m.load_topics(f)
+            self.assertEqual((g, st, len(sha)), ({"politics": "politics_news"}, "provisional", 64))
+            with self.assertRaises(SystemExit):
+                m.main(["--month", "2026-09", "--base", "nowhere", "--private-terms", "missing.json",
+                        "--topic-groups", f, "--expect-topics-sha256", "0" * 64])
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump({"groups": {"x": "cooking"}}, fh)
+            with self.assertRaises(SystemExit):
+                m.load_topics(f)
 
 
 if __name__ == "__main__":

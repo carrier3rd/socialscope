@@ -138,10 +138,55 @@ ANCHOR_RAW = {
 }
 
 # [review 9] the single development headline, fixed before this version's output was read
-DEV_HEADLINE = {"table": "post|hasan|s1", "statistic": "mh_matched (vis_on over inv_on, threads with an outsider reply)",
-                "note": "declared Nov 30 2026 with the review fixes, before any output of this version was read. "
-                        "September 2026 output of the first version was read, so September is not a clean "
-                        "development month for this number; every other number is exploratory."}
+DEV_HEADLINE = {"table": "post|hasan|s1",
+                "statistic": "mh_similar_sub (vis_on over inv_on, threads with an outsider reply, matched across similar "
+                             "subs, design 8.2 as of b4d67bb); mh_matched (same sub) is the reported check",
+                "note": "declared Nov 30 2026 (night), before any similar-sub or pooled output was read. September 2026 "
+                        "same-sub output was read, so September is not clean for the same-sub check; every other "
+                        "number is exploratory."}
+
+# [v3] design 8.2 (b4d67bb): similar-sub matching groups for M1b
+WINDOW0 = 1780358400                # 2026-06-02 00:00 UTC, start of window E1; windows are 14 days (design calendar)
+WINDOW_S = 14 * 86400
+TOPICS = ("politics_news", "streamers_creators_drama", "games", "entertainment_sports_culture", "other")
+
+
+def window_start(t):
+    """Start of the 14-day design window holding t (UTC days; the design's US Eastern edges are not applied)."""
+    return WINDOW0 + (int(t) - WINDOW0) // WINDOW_S * WINDOW_S
+
+
+def mention_bin(mentions, activity):
+    """Design 7.1: tier A-C mentions per 1,000 comments in the 28 days before the window: rare < 1, occasional 1-10,
+    frequent >= 10. A sub under 1,000 (activity) is binned by count: rare if 2 mentions or fewer; otherwise by rate
+    (the design does not say; provisional). Here the denominator is the activity PROXY (account-days)."""
+    if activity is None:
+        return None
+    if activity < 1000 and mentions <= 2:
+        return "rare"
+    rate = 1000.0 * mentions / activity if activity else float("inf")
+    return "rare" if rate < 1 else "occasional" if rate < 10 else "frequent"
+
+
+def activity_band(n):
+    """Design 8.2 bands on the sub's 28-day count before the window: <1k, 1k-9,999, 10k-99,999, >=100k."""
+    if n is None:
+        return None
+    return "<1k" if n < 1000 else "1k-10k" if n < 10000 else "10k-100k" if n < 100000 else "100k+"
+
+
+def load_topics(path):
+    """Topic-group table {"status": ..., "groups": {sub: topic}}; -> (dict, sha256, status) or (None, None, None)."""
+    if not path or not os.path.exists(path):
+        return None, None, None
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    d = json.loads(raw.decode("utf-8"))
+    g = {k.lower(): v for k, v in d["groups"].items()}
+    bad = set(g.values()) - set(TOPICS)
+    if bad:
+        sys.exit(f"topic table: unknown groups {sorted(bad)}")
+    return g, sha256_bytes(raw), d.get("status", "unstated")
 
 TOKEN = re.compile(r"[A-Za-z0-9]+")
 URL = re.compile(r"\]\([^)]*\)|https?://\S+|www\.\S+", re.I)
@@ -393,6 +438,27 @@ def load_index(spec, month):
     return ix
 
 
+def load_activity(spec, sealed):
+    """Per-sub activity for similar-sub matching from the index module (open_sub_activity(months, sealed)), or None.
+    Returns a callable months -> object; each read month and the one before it are loaded (28-day look-backs)."""
+    if not spec or spec == "keyword-rows":
+        return None
+    sp = importlib.util.spec_from_file_location("kw_newtosub_index_activity", os.path.expanduser(spec))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    if not callable(getattr(mod, "open_sub_activity", None)):
+        return None
+
+    def prev(ym):
+        y, m = (int(x) for x in ym.split("-"))
+        return f"{y - (m == 1)}-{(m - 2) % 12 + 1:02d}"
+
+    def make(months):
+        ms = sorted(set(months) | {prev(m) for m in months})
+        return mod.open_sub_activity(ms, sealed=sealed)
+    return make
+
+
 # ---------------------------------------------------------------- month and input
 def month_bounds(month):
     y, m = (int(x) for x in month.split("-"))
@@ -466,13 +532,17 @@ def size_bin(n):
     return "0" if n == 0 else "1-9" if n < 10 else "10-49" if n < 50 else "50-199" if n < 200 else "200+"
 
 
-def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
+def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print, **kw):
     """One month. src(stream) -> iterable of row dicts for posts/trig, posts/threads, comments/trig,
     comments/parents, comments/replies. Returns (results, forms)."""
-    return run_months([(month, src, index)], cfg, anchors, botlist, nboot, log)
+    return run_months([(month, src, index)], cfg, anchors, botlist, nboot, log, **kw)
 
 
-def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
+def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activity=None, topics=None,
+               items_range=None):
+    """activity: object with account_days(sub, lo, hi) -> int | None and label (or a callable months -> such an
+    object, called after all months are read); topics: (groups dict, sha256, status) from load_topics; items_range:
+    (lo, hi) epoch limits on item times (e.g. the design's pooled E3-W3)."""
     """Several months pooled. parts: iterable of (month, src, index), consumed one month at a time (a caller can
     open each month's index lazily and let it go after). All months' items, threads and replies go into one set of
     tables; matching strata stay within sub with no month term, so threads are pooled across months."""
@@ -491,6 +561,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
     reply_drops = collections.defaultdict(collections.Counter)
     bit = {nm: 1 << i for i, nm in enumerate(names)}
     reps = {}
+    mentions = collections.Counter()               # (sub, name, UTC day index) -> tier A-C items (posts + comments)
+    mention_days = set()                           # UTC day indexes whose filter rows were read
 
     for month, src, index in parts:
         months.append(month)
@@ -511,7 +583,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
 
         def eligible_time(t, T0=T0, ITEM_END=ITEM_END):
             # items in the month whose 7-day follow window fits in the month and that are clear of the sealed window
+            if items_range and not (items_range[0] <= t < items_range[1]):
+                return False
             return T0 <= t < ITEM_END and not touches_seal(t)
+
+        mention_days.update(range(T0 // 86400, MONTH_END // 86400))
 
         # ------------------------------------------------ 1. thread posts and items
 
@@ -600,6 +676,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
                 if tr == "D" and nm in up:
                     it["per"][nm] = (cls, kinds, "C"); upgraded += 1
         log(f"{month} tier D -> C under a tier A post or parent: {upgraded:,}")
+        for key in new_keys:                         # design 7.1 numerator: tier A-C mentions per sub and day
+            it = items[key]
+            for nm, (cls, kinds, tr) in it["per"].items():
+                if tr in ("A", "C"):
+                    mentions[(it["sub"], nm, it["t"] // 86400)] += 1
         # only items with a full follow window clear of the seal are ever used; the rest are let go (memory)
         dropped = [k for k in new_keys if not items[k]["elig"]]
         for k in dropped:
@@ -752,7 +833,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
             post = posts[thread]
             age = age_bin(it, post["t"])
             proxy = "post" if it["unit"] == "post" else size_bin(post.get("nc"))
-            r = th[thread] = dict(sub=it["sub"], month=it["month"],
+            r = th[thread] = dict(sub=it["sub"], month=it["month"], t_item=it["t"], first_rep_t=None, depth=it["depth"],
+                                  age=age, size=size_bin(it["size"]),
                                   stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
                                   stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
                                   items=n_items, rep=0, out=0, unknown=0, comment_exposed_out=0,
@@ -764,6 +846,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
                         r["comment_exposed_out"] += 1
                     continue
                 r["rep"] += 1
+                if r["first_rep_t"] is None or t < r["first_rep_t"]:
+                    r["first_rep_t"] = t
                 if out is None:
                     r["unknown"] += 1; continue
                 if b is not None:
@@ -813,39 +897,61 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
              "top5_subs_share_of_threads": round(sum(c for _, c in subs.most_common(5)) / n, 4)}
         return s, boot_means(y, rng_for("crude|" + tag), nboot)
 
-    def mh_matched(thv, thu, tag, nboot, key="stratum"):
-        """[review 5] MH risk ratio of threads with an outsider reply, within strata of sub x item type x thread age
-        x thread size; sub-cluster bootstrap. key="stratum_size_proxy" swaps the size term for the size proxy."""
+    def mh_matched(thv, thu, tag, nboot, key="stratum", min_vis=30, min_inv=200, note=None):
+        """MH risk ratio of threads with an outsider reply within matching groups; interval by resampling whole subs
+        (design 8.2: threads in one sub are not independent). key: a record field, or a function record -> group
+        (None = the thread cannot be placed and is counted as unmatched). Every thread of both arms in a group that
+        holds both arms is used (no sampling down); a one-arm group adds nothing."""
+        kf = key if callable(key) else (lambda r: r[key])
         st = collections.defaultdict(lambda: [0, 0, 0, 0])
-        for r in thv.values():
-            s = st[r[key]]; s[0] += r["out"] > 0; s[1] += 1
-        for r in thu.values():
-            s = st[r[key]]; s[2] += r["out"] > 0; s[3] += 1
+        rec = []
+        unplaced = [0, 0]
+        for arm, th in ((0, thv), (1, thu)):
+            for r in th.values():
+                g = kf(r)
+                if g is None:
+                    unplaced[arm] += 1; continue
+                s = st[g]
+                if arm == 0:
+                    s[0] += r["out"] > 0; s[1] += 1
+                else:
+                    s[2] += r["out"] > 0; s[3] += 1
+                rec.append((arm, g, r["sub"], r["out"] > 0))
         both = {k: v for k, v in st.items() if v[1] and v[3]}
         if not both:
-            return {"strata": 0}, None
+            return {"strata": 0, "threads_not_placed": unplaced, "note": note}, None
         est, _, _ = mh_rr(both.values())
         per_sub = collections.defaultdict(lambda: [0.0, 0.0])
-        for k, (a, n1, b, n0) in both.items():
+        for arm, g, sub, y in rec:
+            if g not in both:
+                continue
+            a, n1, b, n0 = both[g]
             N = n1 + n0
-            per_sub[k[0]][0] += a * n0 / N; per_sub[k[0]][1] += b * n1 / N
+            if arm == 0:
+                per_sub[sub][0] += y * n0 / N
+            else:
+                per_sub[sub][1] += y * n1 / N
         arr = np.array(list(per_sub.values()))
         rng = rng_for("mh|" + tag)
         idx = rng.integers(0, len(arr), (nboot, len(arr)))
         draws = ratio_draws(arr[idx, 0].sum(axis=1), arr[idx, 1].sum(axis=1))
         S = np.array(list(both.values()))
-        out = {"strata": len(both), "subs": len(per_sub), "vis_threads": int(S[:, 1].sum()), "inv_threads": int(S[:, 3].sum()),
+        nv, nu = int(S[:, 1].sum()), int(S[:, 3].sum())
+        out = {"strata": len(both), "subs": len(per_sub), "vis_threads": nv, "inv_threads": nu,
                "vis_threads_with_outsider": int(S[:, 0].sum()), "inv_threads_with_outsider": int(S[:, 2].sum()),
-               "vis_threads_outside_matched_strata": len(thv) - int(S[:, 1].sum()),
-               "inv_threads_outside_matched_strata": len(thu) - int(S[:, 3].sum()),
+               "vis_threads_outside_matched_strata": len(thv) - nv,
+               "inv_threads_outside_matched_strata": len(thu) - nu,
+               "threads_not_placed": unplaced,
                "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci_ratio(draws),
-               # design 16: a comparison needs 30 units in each group; M1b needs 200 invisible threads after matching
-               "meets_design_minimum": bool(S[:, 1].sum() >= 30 and S[:, 3].sum() >= 200),
+               "minimum": {"vis": min_vis, "inv": min_inv},
+               "meets_design_minimum": bool(nv >= min_vis and nu >= min_inv),
                "thread_size_matching": (SIZE_PROXY_NOTE if key == "stratum_size_proxy" else
                                         "on (index thread_size_at)" if has_size and all(has_size) else
                                         "not available (no thread_size_at in the index)")}
+        if note:
+            out["note"] = note
         if est is None:
-            out["note"] = "no invisible-arm thread with an outsider reply in matched strata: no finite ratio"
+            out["note_ratio"] = "no invisible-arm thread with an outsider reply in matched strata: no finite ratio"
         return out, draws
 
     def ratio_row(sv, su, bv, bu):
@@ -859,7 +965,86 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
                         f"{su['zero_arm_upper_bound_3_over_n']} (3/n); no finite ratio"
         return r
 
+    # ------------------------------------------------ similar-sub groups (design 8.2, b4d67bb)
+    read = [m for m in months if isinstance(month_log.get(m), dict)]
+    act = (activity(read) if read else None) if callable(activity) and not hasattr(activity, "account_days") else activity
+    tgroups, tsha, tstatus = topics if topics else (None, None, None)
+    sim_ready = act is not None and tgroups is not None
+    sim_why = None if sim_ready else ("not available: " + ", ".join(
+        w for w, ok in (("no activity source", act is not None), ("no topic table", tgroups is not None)) if not ok))
+    sg_cache, sg_why = {}, collections.Counter()
+    topic_missing = set()
+
+    def sub_group(sub, group, t):
+        """(mention bin, activity band, topic) of the sub for this name group, from the 28 days before the window
+        of t; None if any part is unknown (look-back outside the read months or the activity source, or sealed)."""
+        ws = window_start(t)
+        k = (sub, tuple(group), ws)
+        if k in sg_cache:
+            return sg_cache[k]
+        lo_d, hi_d = (ws - 28 * 86400) // 86400, ws // 86400
+        g = None
+        if not all(d in mention_days for d in range(lo_d, hi_d)):
+            sg_why["mention look-back outside the read months"] += 1
+        else:
+            n_act = act.account_days(sub, lo_d * 86400, hi_d * 86400)
+            if n_act is None:
+                sg_why["activity look-back not covered"] += 1
+            else:
+                m = sum(mentions.get((sub, nm, d), 0) for nm in group for d in range(lo_d, hi_d))
+                topic = tgroups.get(sub)
+                if topic is None:
+                    topic_missing.add(sub); topic = "other"
+                g = (mention_bin(m, n_act), activity_band(n_act), topic)
+        sg_cache[k] = g
+        return g
+
+    def sim_key_for(group):
+        def f(r):
+            g = sub_group(r["sub"], group, r["first_rep_t"] if r["first_rep_t"] is not None else r["t_item"])
+            return None if g is None else (g, r["depth"], r["age"], r["size"])
+        return f
+
+    SIM_NOTE = ("PRIMARY for M1b (design 8.2, b4d67bb): matched across similar subs = mention-rate bin x activity "
+                "band x topic group, x item type x thread age x thread size. Activity = " +
+                (getattr(act, "label", "?") if act is not None else "none") + "; topic groups: " + str(tstatus) +
+                "; window = the 14-day design window of the thread's first counted reply (UTC days)")
+
+    def sim_and_check(thv, thu, tag, group):
+        """-> (similar-sub row, draws, same-sub row, draws), with the design's same-sub check rule."""
+        same, sd = mh_matched(thv, thu, tag, nboot, min_vis=30, min_inv=30,
+                              note="same-sub check (design 8.2): needs 30 matched invisible threads")
+        if same.get("inv_threads", 0) < 30:
+            same["check_status"] = "not available (under 30 matched invisible threads)"
+        else:
+            same["check_status"] = "available"
+        if not sim_ready:
+            return {"strata": 0, "note": "similar-sub matching " + sim_why}, None, same, sd
+        sim, dd = mh_matched(thv, thu, tag + "|sim", nboot, key=sim_key_for(group), min_vis=300, min_inv=150,
+                             note=SIM_NOTE)
+        lc = None
+        if same["check_status"] == "available" and sim.get("rr_mh") is not None:
+            ci = same["ci_subcluster"]
+            lo = ci["lo"] if ci["lo"] != "unbounded" else float("inf")
+            hi = ci["hi"] if ci["hi"] != "unbounded" else float("inf")
+            lc = not (lo <= sim["rr_mh"] <= hi)
+        sim["low_confidence_same_sub_interval_excludes_estimate"] = lc
+        # description: the ratio by topic group and by mention-rate bin
+        kf = sim_key_for(group)
+        for part, pos in (("by_topic_group", 2), ("by_mention_bin", 0)):
+            vals = sorted({kf(r)[0][pos] for th in (thv, thu) for r in th.values() if kf(r) is not None})
+            sim[part] = {}
+            for v in vals:
+                kv = (lambda r, v=v, pos=pos: (lambda g: g if g is not None and g[0][pos] == v else None)(kf(r)))
+                sub_row, _ = mh_matched(thv, thu, f"{tag}|sim|{part}|{v}", min(nboot, 500), key=kv, min_vis=300,
+                                        min_inv=150)
+                sim[part][v] = {k: sub_row.get(k) for k in ("rr_mh", "ci_subcluster", "strata", "vis_threads",
+                                                            "inv_threads", "vis_threads_with_outsider",
+                                                            "inv_threads_with_outsider")}
+        return sim, dd, same, sd
+
     results_tables, mh_store, crude_store = {}, {}, {}
+    sim_store = {}
     arm_drops = {}
     for unit in ("post", "comment"):
         groups = [(nm, [nm], ("s1", "feud8") if nm == "hasan" else ("feud8",)) for nm in names]
@@ -887,12 +1072,14 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
                     row["crude_ratio_vis_on_over_inv_other"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_other"],
                                                                          boots.get("vis_on"), boots.get("inv_other"))
                 if "vis_on" in ths and "inv_on" in ths:
-                    row["mh_matched"], mh_store[tag] = mh_matched(ths["vis_on"], ths["inv_on"], tag, nboot)
+                    row["mh_similar_sub"], sim_store[tag], row["mh_matched"], mh_store[tag] = sim_and_check(
+                        ths["vis_on"], ths["inv_on"], tag, group)
                     if unit == "comment":
                         row["mh_matched_size_proxy"], _ = mh_matched(ths["vis_on"], ths["inv_on"], tag + "|sizeproxy",
                                                                      nboot, key="stratum_size_proxy")
                 else:
                     row["mh_matched"] = {"strata": 0, "note": "an arm is empty"}
+                    row["mh_similar_sub"] = {"strata": 0, "note": "an arm is empty"}
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
                 results_tables[tag] = row
         # each target against the pooled placebo names
@@ -907,6 +1094,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
                     t["mh_matched_vs_placebo_pool"] = {
                         "est": round(te / pmh, 4) if (te is not None and pmh) else None,
                         "ci": ci_ratio(ratio_draws(mh_store[tag], mh_store[ptag]))}
+                se = t.get("mh_similar_sub", {}).get("rr_mh")
+                pse = results_tables[ptag].get("mh_similar_sub", {}).get("rr_mh")
+                if sim_store.get(tag) is not None and sim_store.get(ptag) is not None:
+                    t["mh_similar_sub_vs_placebo_pool"] = {
+                        "est": round(se / pse, 4) if (se is not None and pse) else None,
+                        "ci": ci_ratio(ratio_draws(sim_store[tag], sim_store[ptag]))}
         log(f"tables done: {unit}")
 
     # ------------------------------------------------ 4. where replies to visible mentions land (description)
@@ -963,7 +1156,16 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
         "outsider_flag": {"source": "; ".join(labels), "coverage_biased": biased,
                           "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
                                     if biased else "first-seen index"},
-        "dev_headline": dict(DEV_HEADLINE, value=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
+        "dev_headline": dict(DEV_HEADLINE, value=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_similar_sub"),
+                             same_sub_check=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
+        "matching": {"primary": "mh_similar_sub" if sim_ready else "NONE: similar-sub " + str(sim_why),
+                     "check": "mh_matched (same sub)",
+                     "activity_source": getattr(act, "label", None) if act is not None else None,
+                     "topic_table": {"sha256": tsha, "status": tstatus,
+                                     "subs_not_in_table_counted_as_other": len(topic_missing)},
+                     "threads_not_placed_reasons": dict(sg_why),
+                     "items_range_utc": [datetime.datetime.fromtimestamp(x, datetime.timezone.utc).isoformat()
+                                         for x in items_range] if items_range else None},
         "params": {"follow_hours": FOLLOW_H, "lookback_days": LOOKBACK_DAYS,
                    "items_created_utc_by_month": windows,
                    "seal_rule": "items out if [t - 28 d, t + 7 d) touches the sealed window",
@@ -1012,6 +1214,11 @@ def main(argv=None):
     ap.add_argument("--expect-cfg-sha256", default=os.environ.get("KW_EXPECT_CFG_SHA256"))
     ap.add_argument("--expect-bots-sha256", default=os.environ.get("KW_EXPECT_BOTS_SHA256"),
                     help="frozen sha256 of the utility-bot list; a missing or different file stops the run")
+    ap.add_argument("--topic-groups", default=os.environ.get("KW_TOPIC_GROUPS"),
+                    help="topic-group table for similar-sub matching (JSON {status, groups: {sub: topic}})")
+    ap.add_argument("--expect-topics-sha256", default=os.environ.get("KW_EXPECT_TOPICS_SHA256"))
+    ap.add_argument("--items-from", default=None, help="YYYY-MM-DD (UTC): first item day, e.g. 2026-06-30 for E3")
+    ap.add_argument("--items-to", default=None, help="YYYY-MM-DD (UTC): items before this day, e.g. 2026-10-06")
     ap.add_argument("--nboot", type=int, default=NBOOT)
     a = ap.parse_args(argv)
     months = [m.strip() for m in a.months.split(",") if m.strip()] if a.months else [a.month]
@@ -1033,6 +1240,13 @@ def main(argv=None):
     botlist, bot_sha = load_bot_list(a.utility_bots)
     if a.expect_bots_sha256 and bot_sha != a.expect_bots_sha256:
         sys.exit(f"utility-bot list sha256 {bot_sha} does not match the frozen {a.expect_bots_sha256}; stopping")
+    topics = load_topics(a.topic_groups)
+    if a.expect_topics_sha256 and topics[1] != a.expect_topics_sha256:
+        sys.exit(f"topic table sha256 {topics[1]} does not match the frozen {a.expect_topics_sha256}; stopping")
+
+    def day(x):
+        return int(datetime.datetime.strptime(x, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp())
+    items_range = (day(a.items_from) if a.items_from else 0, day(a.items_to) if a.items_to else NEVER)         if (a.items_from or a.items_to) else None
     for m in months:
         check_base(bases[m])
         if month_has_items(m) and not os.path.isdir(bases[m]):
@@ -1061,7 +1275,9 @@ def main(argv=None):
             yield m, file_source(bases[m]), ix
             del ix
 
-    results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log)
+    activity = load_activity(a.index, SEALED)
+    results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log, activity=activity,
+                                topics=topics if topics[0] is not None else None, items_range=items_range)
     with open(__file__, "rb") as fh:
         script_sha = sha256_bytes(fh.read())
     results["frozen"] = dict(info, script_sha256=script_sha,

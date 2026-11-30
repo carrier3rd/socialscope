@@ -816,7 +816,10 @@ Each is computed per target x direction x window, on hunting arrivals, against a
 - **Cross-check.** The same hashed table (account, thread, time) is run through CooRTweet, a published software
   package for "same action, N times, within a window" (its paper was not read; its manual describes no chance
   model, and its default filter always keeps some links). Agreement with it checks our code. It is not a second
-  test. Disagreement between it and the DCI pipeline is reported, not smoothed over.
+  test. Disagreement between it and the DCI pipeline is reported, not smoothed over. The version is pinned at
+  **CooRTweet 2.2.0** and written into the frozen file: 2.2 changed defaults that alter results
+  (`generate_coordinated_network()` now returns only edges above the `edge_weight` percentile, `subgraph = 1`;
+  `prep_data()` now drops incomplete and duplicate shares), so an upgrade would move the cross-check.
 - **Sweep synchrony.** Pairs of accounts whose sweeps start within 60 minutes of each other on 2 or more
   occasions, against the same shuffle. (One account's sweep shows a search; many accounts sweeping the same
   results in the same hours, repeatedly, is a multi-account pattern.)
@@ -840,6 +843,23 @@ from the fixed-totals model (the `backbone` package's SDSM, or the Saracco metho
 shuffles cannot give a p-value below about 0.001, far too coarse to correct over all pairs. The formula keeps
 totals on average and does not keep the day, so it is a second, slightly looser chance model and not a copy of
 the shuffle. The 1,000 shuffles are kept for the overall index (DCI).
+
+**How the per-pair step is run (adopted Nov 30 2026; section 22).** Both packages default to settings looser than
+the rule above, so three things are fixed in code and in the frozen file:
+1. **Benjamini-Yekutieli, not Benjamini-Hochberg.** `bicm`'s built-in false-discovery option is
+   Benjamini-Hochberg, so its raw p-values are taken and Benjamini-Yekutieli is applied separately
+   (`statsmodels` `multipletests(p, method="fdr_by")`). With `backbone`, BY is built in (`mtc = "BY"`).
+2. **All account pairs, not only pairs that share a thread.** Both tools by default return or test only pairs that
+   co-occur at least once, which makes the correction looser than registered. The number of tests is every pair of
+   accounts in the target, direction and window, n(n-1)/2; pairs with no shared thread enter with p = 1
+   (`backbone`: `missing_as_zero = TRUE`; `bicm`: pass the full test count). The count used is reported.
+3. **Package versions pinned** and written into the frozen file with the full call: `bicm` 3.5.0 (PyPI) with the
+   exact `poibin` tail, or 4.0.0 if it is on PyPI before the freeze (4.0.0 fixes wrong tails in the `normal` and
+   `rna` methods and `poibin` accuracy below 1e-15); `backbone` 3.0.4 (R), whose call since 3.0 is
+   `backbone_from_projection(B, model = "sdsm", alpha = 0.05, mtc = "BY", missing_as_zero = TRUE)` on the binary
+   account-by-thread table `B` (the old `sdsm()` no longer exists); CooRTweet 2.2.0 for the cross-check; and the
+   `statsmodels` version that applies BY. Whichever of `bicm` and `backbone` produces the p-values is named in the
+   frozen file; the other is run on one development month as a check that both give the same p-values.
 
 **Baseline for group counts.** The same pipeline, unchanged, is run on each shuffled dataset. The results report
 how many candidate groups, and the largest group, it finds there. That number, not zero, is the baseline for every
@@ -1039,8 +1059,10 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    exclusion sets.
 4. Every cut: lateness, off-context percentiles, hunter threshold, natural-bait exclusions, the trace span,
    claim-match cuts, the claim-mix cut, the M2 scoring rule and error level, the shuffle recipes (three chance
-   models) and seed, the four co-arrival windows and which is primary, the per-pair model and false-discovery
-   level, the three-kinds rule, the type rules, and the smallest ratio worth caring about (r0) for each ratio
+   models) and seed, the four co-arrival windows and which is primary, the per-pair model (package, pinned
+   version and full call, section 10.3), the false-discovery method (Benjamini-Yekutieli) and level, and the
+   number of tests (all account pairs), the CooRTweet version for the cross-check, the three-kinds rule, the type
+   rules, and the smallest ratio worth caring about (r0) for each ratio
    prediction.
 5. The written labelling rules (off-context, wrong-person replies, stance) and the confidence wording of 1.1.
 6. The claim index: a **public** version (claim ID, target, direction, broad type, counts) and the sha256 of the
@@ -1304,7 +1326,7 @@ source.
 | **Daily threads and megathreads** (the post has no topic) | The primary score uses the parent, not the post. |
 | **Pile-ons look like the pattern** | The dominant thing in the feasibility week. Pile-on threads go to the swarm rule; lone replies and multi-sub counts do the separating. |
 | **News shocks** | News days are defined mechanically (a target's home-sub mention volume above the 95th percentile of development days) and results are split by them; the Oct 20-26 week is in the rehearsal as the organic baseline. |
-| **Shared fandom looks like coordination** | Claim-mix cut set on home-sub regulars; DCI against three chance models (day, time of day, both) at four windows; links kept only under false-discovery control; group counts compared with what the same pipeline finds on shuffled data; traced bursts removed; repeated co-arrival; three kinds of evidence. |
+| **Shared fandom looks like coordination** | Claim-mix cut set on home-sub regulars; DCI against three chance models (day, time of day, both) at four windows; links kept only under false-discovery control (Benjamini-Yekutieli over all account pairs); group counts compared with what the same pipeline finds on shuffled data; traced bursts removed; repeated co-arrival; three kinds of evidence. |
 | **Coordination is not inauthenticity** | Claim labels; in published data automation and coordination are largely unrelated, and the most coordinated groups can be ordinary activists; nothing here is worded as "bots". |
 | **A new-account cluster may be new fans** | Compared with all first-time commenters in the same subs and weeks. |
 | **IDs may not rise with time** | Calibrated first, on 2026 records per month, comment IDs included; otherwise ID-space only or dropped. Comments are never dated or ordered by ID unless the fit passes. |
@@ -1369,7 +1391,8 @@ pod is $0.32 per hour (the Oct pilot's shape).
   comments, about 630 MB of memory). Long runs are sized from that.
 - Added by the literature-review changes, all on the server at no pod cost: 12 index runs per group (3 chance
   models x 4 windows); the coordination pipeline re-run on each shuffled dataset; the planted-group test (9 sizes
-  x 100 plants = 900 pipeline runs on development data); the per-pair formula model; the M1c loop over placebo
+  x 100 plants = 900 pipeline runs on development data); the per-pair formula model (pinned `bicm` or `backbone`,
+  section 10.3, plus a one-month check against the other); the M1c loop over placebo
   dates.
 - Every job runs as a scheduled task under the job watchdog with a time budget, a status file, a half-run log and
   a line in the jobs record, and needs no Claude session to keep going.
@@ -1596,6 +1619,7 @@ outcome, in place of "at least r times".
 | 1b (follow-up) | Q1, Q3, K4 scored like item 1 (lower limit of the ratio above 1; "undetermined"); one-sided 5%, not Holm-corrected | 15 (rows Q1, Q3, K4, intro), 16, 23 |
 | 17a (confirmed) | C1 wording "differs from ... expected higher; read two-sided" confirmed by the owner | 15 (row C1) |
 | 17a-h | C1 placebo wording; how the shuffle is drawn; base rate by month; "aimed at whom"; link before arrival; uneven floor; placebo fit table and pooled placebo rate; K8 baseline | 6.1, 8.1, 8.2, 9.2, 10.2, 10.3, 15 (rows C1, K3, K8), 18 |
+| Nov 30 2026 (cited-repos) | Nov 30 2026: owner adopted three chance-model fixes from the cited-repos note (private repo): Benjamini-Yekutieli applied in place of `bicm`'s built-in Benjamini-Hochberg; correction over all account pairs, not only pairs sharing a thread (`missing_as_zero = TRUE` / full test count, p = 1 for non-overlapping pairs); package versions pinned (`bicm` 3.5.0 or 4.0.0, `backbone` 3.0.4 with the 3.x call, CooRTweet 2.2.0, `statsmodels` as installed) | 10.3, 14, 18, 20 |
 
 ### Owner decisions, Nov 30 2026 (evening): co-text (same-claim text) edges
 

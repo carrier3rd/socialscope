@@ -1597,6 +1597,21 @@ outcome, in place of "at least r times".
 | 17a (confirmed) | C1 wording "differs from ... expected higher; read two-sided" confirmed by the owner | 15 (row C1) |
 | 17a-h | C1 placebo wording; how the shuffle is drawn; base rate by month; "aimed at whom"; link before arrival; uneven floor; placebo fit table and pooled placebo rate; K8 baseline | 6.1, 8.1, 8.2, 9.2, 10.2, 10.3, 15 (rows C1, K3, K8), 18 |
 
+### Owner decisions, Nov 30 2026 (evening): co-text (same-claim text) edges
+
+From the co-text research note (private repo). Not yet written into section 10.3; these set its direction.
+1. Co-text is a filter on co-arrival pairs (co-arrival where both comments make the same claim), not its own edge
+   type with its own chance model.
+2. A labelled calibration set of 300-500 pairs replaces the inherited 0.85 cutoff. Development data only; not the
+   sealed window, not Oct 20-Nov 2, not test windows. The labelling plan and predictions are committed before any
+   sheet exists.
+3. Second-stage stance judge: an offline NLI cross-encoder first. An LLM judge only if that fails on sarcasm, and
+   only with a priced go-ahead.
+4. The current embedding model is kept for calibration; a later switch means recalibrating.
+5. Chance models for text edges keep time of day (no uniform timestamp shuffle), as in change 4.
+Order of work: label, measure the current model, add the stance judge and measure again, fine-tune only if the
+numbers call for it. A sarcasm score, if used, is a review flag only.
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search

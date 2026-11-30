@@ -563,6 +563,19 @@ class TestCompleteness(unittest.TestCase):
             self.assertEqual(out["kinds"]["comments"]["duplicate_ids"], 0)
             self.assertNotIn("Person_", json.dumps(out))
 
+    def test_week_edges_are_eastern_midnights_and_clock_change_weeks_fit(self):
+        w = W.Week("2026-11-17", data="x")
+        self.assertEqual((w.t0, w.t1), (1794891600.0, 1795496400.0))          # Nov 17 and Nov 24, 05:00 UTC (EST)
+        self.assertEqual(round((W.Week("2027-03-09", data="x").t1 - W.Week("2027-03-09", data="x").t0) / 3600), 167)
+        with tempfile.TemporaryDirectory() as t:
+            week = make_week(t, "2027-03-09")              # the clocks go forward on Mar 14, 2027: a 167-hour week
+            out = completeness.check(week)
+            self.assertEqual((out["hours_in_week"], out["kinds"]["comments"]["outside_week"]), (167, 18))
+        with tempfile.TemporaryDirectory() as t:
+            out = completeness.check(make_week(t, "2026-11-24"))
+            self.assertEqual((out["first_record"], out["week_starts"]), ("2026-11-24 00:00 ET", "2026-11-24 00:00 ET"))
+            self.assertEqual(out["last_record"], "2026-11-30 23:17 ET")
+
     def test_missing_file_duplicates_and_leftovers(self):
         with tempfile.TemporaryDirectory() as t:
             week = make_week(t, "2026-11-24", drop=("ukraine", "posts"), dup=True)

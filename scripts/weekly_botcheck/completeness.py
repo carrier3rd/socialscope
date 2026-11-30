@@ -11,14 +11,17 @@ counted, and no text is read. No Bot Bouncer file is touched.
 
 "ok" is true when all 36 files (18 subs, posts and comments) are there as zips that pass their CRC check, no
 unfinished .jsonl is left, no record lies outside the week, and no hour of the week is without a comment.
+The week is Tuesday 00:00 to the next Tuesday 00:00 US Eastern as socialscope.arctic counts it (EST in winter), the
+boundary the panel pull itself uses; first_record and last_record show where the data really starts and ends.
 Exit code 0 when ok, 1 when not.
 """
 import glob, json, os, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wbc as W
+from socialscope import arctic  # noqa: E402
 
-HOURS = 168
+HOURS = 168          # a usual week; the two weeks a year with a clock change have 167 or 169 (see check)
 
 
 def _gaps(hist):
@@ -41,8 +44,11 @@ def check(week, subs=W.SUBS):
     out = {"week": week.label, "folder_found": os.path.isdir(d), "zips": len(have), "zips_expected": len(want),
            "missing": sorted(set(want) - set(have)), "unexpected": sorted(set(have) - set(want)),
            "unfinished_jsonl": len(glob.glob(os.path.join(d, "*.jsonl"))), "failed_crc": []}
+    HOURS = round((week.t1 - week.t0) / 3600)
+    out["hours_in_week"] = HOURS
     kinds = {k: {"records": 0, "duplicate_ids": 0, "outside_week": 0, "no_time": 0, "deleted_author": 0,
                  "hours": [0] * HOURS} for k in W.KINDS}
+    span = [None, None]
     ids = {k: set() for k in W.KINDS}
     per_sub = {}
     for name in have:
@@ -76,6 +82,8 @@ def check(week, subs=W.SUBS):
                             except (TypeError, ValueError):
                                 K["no_time"] += 1
                                 continue
+                            span[0] = t if span[0] is None or t < span[0] else span[0]
+                            span[1] = t if span[1] is None or t > span[1] else span[1]
                             if not week.t0 <= t < week.t1:
                                 K["outside_week"] += 1
                                 continue
@@ -90,9 +98,12 @@ def check(week, subs=W.SUBS):
         per_sub.setdefault(sub, {})[kind] = {"records": n, "empty_hours": empty, "longest_gap_hours": longest}
     for k, K in kinds.items():
         empty, longest = _gaps(K.pop("hours"))
-        K["empty_hours_of_168"], K["longest_gap_hours"] = empty, longest
+        K["empty_hours_of_168"], K["longest_gap_hours"] = empty, longest      # key name kept; see hours_in_week
         K["deleted_author_share"] = round(K["deleted_author"] / K["records"], 4) if K["records"] else None
     out["kinds"] = kinds
+    out["week_starts"], out["week_ends"] = arctic._fmt(week.t0) + " ET", arctic._fmt(week.t1) + " ET (exclusive)"
+    out["first_record"] = arctic._fmt(span[0]) + " ET" if span[0] is not None else None
+    out["last_record"] = arctic._fmt(span[1]) + " ET" if span[1] is not None else None
     out["per_sub"] = per_sub
     # a busy sub (5,000+ comments in the week) silent for 6+ hours in a row is worth a look; not part of "ok"
     out["busy_subs_with_a_6h_gap"] = sorted(s for s, v in per_sub.items()

@@ -571,7 +571,17 @@ reach only the visible. No published study was found that uses this, after two s
 - **Visible, on-topic:** the bare token S1 searches for, in threads about the target.
 - **Visible, wrong person:** the same token in threads about *other people who share the name* (tier X).
   Search-visible, topic-irrelevant.
-- **Invisible:** misspellings, dodge spellings and the name inside compound handles.
+- **Invisible**, in three groups fixed before any data is read, by how the spelling comes about:
+  - **near-miss**: the bare name with one or two letters added, dropped, swapped or changed (edit distance 1 or 2
+    from the visible token), and not on the dodge list. Mostly accidents, written by anyone.
+  - **dodge**: the listed altered spellings that one community uses on purpose (private keyword file, tagged by
+    pattern).
+  - **glued**: the name inside a longer unbroken token, such as a handle.
+
+  A spelling that fits two groups goes to the first that applies in this order: dodge, glued, near-miss. The list
+  of spellings in each group is frozen with the matcher. **M1b is scored on the three groups pooled.** Each group
+  is also reported separately, as description: a rate where the group has at least 30 matched threads, counts
+  only below that. No claim rests on a difference between groups.
 
 **Visibility is judged at reply time.** A reply is "exposed" if, the moment before it was written, the thread's
 title, body or an earlier comment contained the visible token, within the exposure window from step zero. A
@@ -591,10 +601,49 @@ labellers, blind, names masked, with jokes about the name mix-up coded separatel
 A reply that pushes claims about a streamer into a thread about a senator or a comedian is explained by a string
 match and by very little else. Expected to be rare.
 
-**M1b (secondary).** Outsider arrivals per thread, visible against invisible spelling, in on-topic threads matched
-on sub, thread age and size at reply time (tolerance in section 9.1). Because the visible arm is huge (a common first name), it is sampled
-down to the invisible arm's size and sub mix. Where one thread has both, replies before and after the visible
-token first appears are compared within the thread, which holds the community constant.
+**M1b (secondary).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
+threads. The two arms are compared only inside matching groups, and the comparisons are combined into one
+Mantel-Haenszel risk ratio: an average of the within-group comparisons in which a group that holds plenty of both
+arms counts for more.
+
+**Matching for M1b: similar subs (owner decision, Nov 30 2026, night).** Matching within the same sub left too
+few threads. In the September development month, for the first primary target's posts, only 21 subs held both
+spellings, so 31 of 313 invisible threads and 302 of 1,048 visible threads could be used. Threads are therefore
+matched across **similar subs**. A matching group is: sub group x item type x thread-age bin x thread-size bin
+(thread tolerance as in section 9.1). A **sub group** is the combination of three things, all fixed on development
+data before the freeze:
+1. **Mention-rate bin** of the sub for that target: rare, occasional or frequent (section 7.1). Three levels.
+2. **Activity band**: the sub's comment count in the 28 days before the window, from the same per-sub counts the
+   bins use: under 1,000; 1,000 to 9,999; 10,000 to 99,999; 100,000 or more. Four levels.
+3. **Topic group**, five levels: politics and news; streamers, creators and internet drama; games; other
+   entertainment, sports and culture; everything else, including names that do not say. Each sub is assigned by
+   hand from its **name only**, on a sheet that shows no arm, no count and no outcome, under a written rule. A
+   second labeller codes 20% and the agreement is reported. The assignment is finished before any M1b number for
+   the pooled development windows is computed, and the table is frozen by sha256. A sub first seen in a test
+   window is assigned the same way, before that window's outcome is computed. (September's same-sub numbers had
+   already been read when this rule was written; the sheet still shows nothing but names.)
+
+That gives at most 3 x 4 x 5 = 60 sub groups for each target; many will be empty. The bin and band are those of
+the window of the thread's first qualifying reply. Feud subs stay excluded as before. The rule uses only the
+filter output and dump fields. It uses nothing about accounts and no outside lookup.
+
+**How the ratio is computed.** In each matching group there are n1 visible and n0 invisible threads, of which a
+and b drew at least one outsider. The ratio is the sum over groups of a x n0 / (n1 + n0), divided by the sum over
+groups of b x n1 / (n1 + n0). Every visible thread in a group that also holds an invisible thread is used; the
+visible arm is no longer sampled down. A group with only one arm adds nothing, and its threads are counted as
+unmatched. The interval comes from resampling whole subs, because threads in one sub are not independent. The
+ratio is also shown by topic group and by mention-rate bin, as description.
+
+**Same-sub check.** The earlier version, with the sub itself as the group, is still computed and reported beside
+the similar-sub ratio. It needs at least 30 matched invisible threads; below that it is recorded as "not
+available". If its interval excludes the similar-sub estimate, M1b is marked low confidence whatever it shows.
+
+**What is given up.** Subs in one group are alike in size, topic and how much they mention the target. They are
+not the same community. The similar-sub ratio is a weaker control for sub differences, accepted to get a usable
+sample.
+
+Where one thread has both spellings, replies before and after the visible token first appears are compared
+within the thread, which holds the community constant.
 
 **M1c (development period, pre-specified, not a test prediction).** The before/after around the **Jul 20, 2026**
 spelling switch. The switch coincides with the July publicity of the search string, so a plain before/after mixes
@@ -619,6 +668,16 @@ can learn the dodge spellings too, so M1 is always worded as "searches for the b
 on stance where coded, and lean on the wrong-person arm, which has no tone difference. Wrong-person threads sit in
 other subs with their own base rates: compare within sub. Exposure is not a yes/no flag: results are capped and
 tilted to recent and popular items, so an old thread in a dead sub is reachable mainly by a New-sorted search.
+
+The three invisible groups are written by different people. Dodge spellings come from one side; glued handles are
+used mostly by the target's own community; near-miss typos are made by anyone. The near-miss group is the closest
+thing here to a spelling assigned by accident, so it is the cleanest comparison and usually the smallest. Search
+engines correct near-miss spellings more readily than the other two, so the near-miss group may still be reachable
+from outside Reddit; a smaller gap there is expected and is not evidence against the search channel.
+
+M1b now matches across similar subs, not within one sub (below). Subs in one group still differ in moderation,
+culture and how outsiders are treated, so sub differences are controlled less well than before. The same-sub
+version is kept as a check for that reason.
 
 **Data.** Already in the dump filter: broad matching keeps every spelling with its pattern tag. No extra cost.
 
@@ -679,6 +738,32 @@ time among threads whose comment count just before the reply differs by at most 
 comments, and by at most 20% above that. A thread with no comments is matched only to a thread with no comments.
 Balance on size, age and depth is reported as standardized differences. Threads with no match inside the
 tolerance are dropped and counted.
+
+**Placebo audit.** A placebo is a comparison where the thing being tested should be absent. It is informative
+only if it shares the main comparison's weaknesses and could have come out wrong. Each placebo here is one of
+three kinds: a placebo *treatment* (the cause is switched off), a placebo *outcome* (an effect that should not
+respond), or a placebo *population* (units that should not be affected). A placebo result is reported with its
+power: the expected count in the placebo arm, and whether a bias the size of the main effect would have shown. A
+placebo that could not have failed is reported as "no information", not as a pass. The power figures are filled
+in from the development counts before the freeze.
+
+| Placebo | Kind | Used by | If it comes out clean, it shows | It cannot show | Must be assumed |
+|---|---|---|---|---|---|
+| Placebo names (four) | population | K3, U1, C1, R1, M1a | late or out-of-place replies are not this common for any named streamer | that the targets' excess is hunting and not greater fame or controversy | the names share the targets' ambiguity, mention volume, sub mix and news exposure (fit table, section 6.1); none is itself hunted |
+| Salience-matched names | population | D1 | a home sub's flow toward a name is not explained by how often it discusses the name | that the flow was organized | mention rate is the right measure of interest; the candidate list was fixed first |
+| Search-invisible spellings (three groups) | treatment | M1b, M1d | topic interest alone does not bring the outsiders | which exact-match channel was used; who searched | invisible threads match visible ones in topic, tone, authors and exposure; similar subs are alike enough; other channels match as Reddit search does |
+| Wrong-person threads, invisible spelling | treatment | M1a | the string, not the sub or the subject, draws the off-topic reply | that a program did it | step zero's matching rules hold for the surface used; threads are comparable within sub |
+| Matched threads without the token | treatment | M1a, U1 | how often anyone raises the target unprompted, or replies late, in such threads | anything about threads that could not be matched | the matching tolerance captures exposure; search-engine traffic is equal in both |
+| Placebo exclusion sets | treatment | K6, Q1, Q2 | avoiding four subs of that size is not ordinary | why the real four are avoided (a ban and a boycott look the same) | the sets are comparable in size, mention volume and hostility to the target |
+| Placebo dates | treatment | M1c | a change of that size is unusual in time | that the spelling switch, not the same-day publicity, caused it | dates are comparable; overlapping windows are not independent |
+| Placebo and random words | population | M2 | the word score does not flag everything | that a flagged word is hunted | frequency-matched words face the same exposure |
+| Shuffled data (three chance models; group baseline) | treatment | C1, C2 | the test does not produce co-arrival or groups from volume and timing alone | that real excess is organized and not a swarm | the shuffle keeps everything innocent that matters (day, time of day, thread size) |
+| Planted groups | positive control | C1, C2 | the smallest group the pipeline can see | that such groups exist | planted groups behave like real ones |
+| Misspelled twin and no-keyword post | treatment | M3 | the string drew the reply | who replied or why | twin posts are otherwise identical and equally findable by browsing |
+
+Placebos with small expected counts have little power, and a clean result there is stated as such: the placebo
+name's wrong-person arm, placebo names in rare subs, the four names used as a ranking, and the placebo names'
+invisible arm (in the September development month the four names had 11 invisible post threads in all).
 
 ### 9.2 Link-traced against untraced arrivals
 
@@ -967,6 +1052,11 @@ kinds agree.
   deleted, and how. Compared with the deletion rate of the same accounts' non-target comments and of other
   outsiders' target comments. Moderator removal is kept apart from self-deletion. Deletions after 36 hours are
   not seen.
+  Posting and then deleting is a documented tactic in one published case (accounts that pushed a keyword and
+  deleted the posts at once), so a raised self-deletion rate is worth reporting. Two limits: a reply deleted
+  before the archive first collected it is never seen at all, so the fastest deleters are missing; and ordinary
+  users delete often, so the rate means nothing without its two baselines. No deletion threshold from any paper
+  is used as a rule.
 
 These are the only cheap signs that point at batch-made or repurposed accounts. They are weak alone. They are
 used only after the checks in section 13.
@@ -1126,7 +1216,9 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    been done by then, the limits in sections 8.2 and 8.3 are frozen with it.
 3. The keyword matcher, feud-sub and home-sub lists, bin rules, placebo names, salience-matched placebo names per
    home sub, and utility-bot list, each by sha256; the search strings with source, date and status; the placebo
-   exclusion sets.
+   exclusion sets. Also the three invisible-spelling groups with their spelling lists, and the
+   similar-sub rule for M1b: the activity bands, the five topic groups, the written rule for assigning them, and
+   the table that assigns every sub to a topic group (by sha256).
 4. Every cut: lateness, off-context percentiles, hunter threshold, natural-bait exclusions, the trace span,
    claim-match cuts, the claim-mix cut, the M2 scoring rule and error level, the shuffle recipes (three chance
    models) and seed, the four co-arrival windows and which is primary, the per-pair model (package, pinned
@@ -1140,7 +1232,8 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
 7. Tier precision tables, the off-context validation result, the calibration results of section 13, and the
    development numbers each prediction range came from. Also the planted-group result, the group counts the
    pipeline finds on shuffled data, and the power table for each ratio prediction. Also the result of the score-field check and
-   the data-derived co-arrival window.
+   the data-derived co-arrival window. Also the power column of the placebo audit (section 9.1) and the pooled
+   development numbers for M1 with their month-by-month counts.
 8. The no-data dates of section 3, and the list of which predictions fall back to panel-only.
 9. The scoring code, and the lock that refuses test-period records until items 1-8 are committed clean. The run
    records the commit and file hashes, as the weekly check does.
@@ -1182,11 +1275,32 @@ Notes:
   chat days from Nov 17 on. The loader refuses any record dated Nov 17 or later until the predictions file is
   committed with no uncommitted change. Keeping the raw November file does not break this: it is stored, not read.
 
+**Pooling development windows for M1.** Per-window counts in M1's invisible arm are too small to set a range. For
+M1a, M1b and M1d the development number is therefore taken from the development windows **pooled**, under these
+rules:
+1. **What is pooled.** E3 to W3 (Jun 30 to Oct 5, 2026). E1 and E2 are left out because new-to-sub needs a 28-day
+   history. The sealed reserve window (Oct 6-19) is never included. W5 (Oct 20 to Nov 2) stays the rehearsal: it
+   is scored once against the pooled number, and joins the pool only after that.
+2. **One thread, one count.** A thread is counted once, in the window of its first qualifying reply, whatever
+   months its replies span.
+3. **Before and after the spelling switch.** Counts are shown separately for before and after Jul 20, 2026,
+   because the mix of invisible spellings changes on that date. If the two rates differ by more than their
+   intervals allow, the range is set from the period after the switch only, and the file says so.
+4. **Width of the range.** From the interval of the pooled figure and the month-to-month spread, whichever is
+   wider, and then the rehearsal miss as before.
+5. **From pooled figure to a test window.** The predicted count for a test window is the pooled rate times that
+   window's exposure (threads in each arm). The power table (section 16) uses those expected counts.
+6. **Pooling does not change the matching.** M1b uses the similar-sub rule of section 8.2 in every window, with
+   the same-sub check beside it. Any further change to matching is a separate, dated decision made before test
+   data is read.
+7. The month-by-month counts are printed beside every pooled number.
+
 ## 15. Predictions to be written
 
 Forms only. Each range is set from the named development number: the centre from the development windows, the
 width from their spread and from the rehearsal miss, whichever is wider. **P** marks the seven primary predictions.
 Each is scored separately for T1, T2a and T2b. The claim label each result will carry is in the last column.
+For M1a, M1b and M1d the development number is the pooled one defined in section 14.
 
 Ratio predictions (primaries M1a, U1, K3; secondaries Q1, Q3, K4) are scored on the lower confidence limit of the ratio and have four outcomes: hit,
 miss, undetermined, unscorable (section 16). Count ranges in those rows are descriptive. The rare-count tests count
@@ -1197,7 +1311,7 @@ threads and accounts, not replies.
 | # | Form | Range set from | Label |
 |---|---|---|---|
 | **M1a P** | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
-| M1b | Outsider arrivals per thread are r1-r2 times higher under the visible spelling than the invisible, matched. | E3-W5 | search-driven |
+| M1b | The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), is between r1 and r2. Scored on the three invisible groups pooled; each group, and the same-sub version, are reported beside it as checks. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
 | **U1 P** | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
 | Q1 | For S1: x-y per 100,000 mentioning accounts meet the query-fit rule (descriptive), and the ratio of that rate to the rate under placebo exclusion sets, and to the rate for placebo names, each has a lower confidence limit above 1 (exact test, one-sided at 5%; secondary, so not Holm-corrected; outcomes hit, miss, undetermined or unscorable, section 16). **Scored only if step zero confirms the exclusion operator** (confirmed for post search; post triggers only until part 4 is done). (Was primary.) | E3-W5 | search-driven |
@@ -1298,7 +1412,17 @@ source.
     ratio, and T1, T2a and T2b are pooled (said in advance).
   - U1: at least 500 eligible dead threads with a target mention and 500 matched non-target ones (more matched
     threads are better: see the power note above).
-  - M1b: at least 200 threads in the invisible arm after matching.
+  - M1b: at least 150 invisible and 300 visible threads after similar-sub matching (it was 200 invisible under
+    same-sub matching, which one month cannot reach: 31 in September). If a single test window is short, T1, T2a
+    and T2b are pooled (said in advance). The same-sub check needs 30 matched invisible threads, otherwise "not
+    available". For orientation, from the September development month (first primary target, posts): 313
+    invisible and 1,048 visible threads before matching, about 40% of threads in each arm drawing an outsider.
+    That is a ceiling of about 190 invisible threads in a 14-day window and about 570 in the three test windows
+    pooled; the number that survives matching is lower and comes from the rerun. At a 40% base rate, the smallest
+    ratio detectable with 80% power (one-sided 5%) is about 1.28 with 200 invisible and 600 visible threads, about
+    1.33 with 150 and 450, and about 1.8 with the 31 and 302 that same-sub matching gave. Threads cluster within
+    subs, which widens all of these. So the lower minimum costs little power; the real cost of the change is the
+    weaker control for sub differences (section 8.2).
   - Query fit: 5 comments outside the excluded subs per account.
   - L1 and C8: chat coverage with gaps under 20% of stream hours.
   - D1: at least 30 arriving home-sub members and at least 3 placebo names that pass the salience match.
@@ -1388,7 +1512,8 @@ source.
 | **Other channels match differently** (search engines, alert tools) | M1 is worded as "the channel that matches the exact token". Natural bait is split by thread age. |
 | **Search-engine traffic to old threads** | Matched non-target late-reply base rate and placebo-name threads; it is controlled, not removed, and the results say so. |
 | **Inbox notifications and spam** | Repliers already in the thread and replies with links are dropped from natural bait. |
-| **Dodge spellings belong to one side** | Stance matching; within-thread before/after; the wrong-person arm as the headline. |
+| **Dodge spellings belong to one side** | Stance matching; within-thread before/after; the wrong-person arm as the headline; the invisible arm reported in three groups (near-miss, dodge, glued), the near-miss group being the least one-sided. |
+| **M1b matches across similar subs, not within one sub** (weaker control for sub differences) | Sub groups are fixed in advance (mention-rate bin x activity band x topic group, topic assigned blind from names only); the same-sub version is reported as a check, and a disagreement marks M1b low confidence; the ratio is shown by topic group and bin; M1a, the headline, still compares within sub. |
 | **The Jul 20 switch coincides with publicity** | Difference-in-differences against placebo names, placebo dates, a pre-trend plot (not relied on), a narrow window; reported as development-period, low confidence. |
 | **Name mix-up jokes in wrong-person threads** | Coded separately by two labellers and excluded from M1a. |
 | **Exposure** (popular threads draw outsiders whatever they say) | Match on thread size and age at reply time. The 36-hour score is used only as an exposure stratifier, never as a signal (the one exception is the reception measure R1, section 11.2), and with a warning: it is one fuzzed snapshot and partly reflects the outsiders themselves. |
@@ -1726,6 +1851,20 @@ otherwise. Item 4b (two-tailed "avoidance" links) was not adopted, as recommende
 | R2-4b | Two-tailed "avoidance" links: not adopted | 10.3 (noted) |
 | R2-5 | Corroboration table with wording rules: each sign separate, by direction, no "at least one sign" figure, no double counting | 11.1 |
 
+### Owner decisions, Nov 30 2026 (night): round-3 changes and M1b matching
+Nov 30 2026 (night): owner approved round-3 items 1 to 4 as recommended (source:
+keyword-bot-study-design-changes-proposed-3.md). For M1b's minimum, which same-sub matching cannot meet, the owner
+chose **option b**: match across similar subreddits instead of only within the same subreddit, keeping same-sub
+matching as a reported check. The similar-sub rule is in section 8.2.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R3-1 | M1's invisible arm reported in three pre-set groups (near-miss, dodge, glued); M1b scored on them pooled | 8.2, 14, 18 |
+| R3-2 | Placebo audit table: kind, what a clean result shows and cannot show, assumptions, power | 9.1, 14 |
+| R3-3 | Deletion as a corroboration sign: two sentences on why and on its limits; no threshold imported | 11.1 |
+| R3-4 | Written rule for pooling development windows E3 to W3 for M1; rehearsal and sealed window kept out | 14, 15 |
+| R3-b | M1b matched across similar subs (mention-rate bin x activity band x topic group; up to 60 sub groups); Mantel-Haenszel ratio over matching groups; same-sub check with its own minimum of 30; M1b minimum 150 invisible and 300 visible | 8.2, 9.1, 14, 15 (row M1b), 16, 18, 23 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -1745,3 +1884,6 @@ otherwise. Item 4b (two-tailed "avoidance" links) was not adopted, as recommende
    `created_utc` and `retrieved_on`, which is all the exact test needs. It does not keep the archive's re-read
    marker; if the documentation shows the rows carry one, add it to the kept fields before the next month is
    filtered. Months already filtered can be redone from the raw files that are kept.
+7. **Topic-group table for M1b (round 3, before the freeze).** Write the rule for the five topic groups, assign
+   every sub in either M1 arm from its name alone on a blind sheet, double-code 20%, and freeze the table. Then
+   rerun September with similar-sub matching to learn how many invisible threads survive matching.

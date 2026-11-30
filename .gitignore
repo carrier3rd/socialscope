@@ -22,3 +22,6 @@ out/
 *.parquet
 roska_bridge.csv
 bluesky/data/
+
+# transcript script debug output
+*.raw

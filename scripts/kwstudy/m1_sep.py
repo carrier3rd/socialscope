@@ -13,6 +13,22 @@ Writes aggregates only (no usernames, no texts, no per-account rows) to
 Revised Nov 30 2026 after an independent blind review of the first version (commit fa98581). What each finding
 changed is marked "[review N]" in the code. The September numbers made with the first version are superseded.
 
+Version 3 (Nov 30 2026, night; owner-approved fixes after the September v2 look):
+  * Comment unit: ONE counted item per thread (the thread's earliest item in the arm). v2 counted replies to every
+    trigger item in a thread, so a visible comment thread (~12 trigger comments) had ~10x the chances of an
+    invisible one (~1.1). Posts are unchanged. Other trigger items in the thread are description only.
+  * Thread size: the true size at item time is not in the filter output and the first-seen index has no thread
+    data, so the main stratum keeps size "na" unless an index provides thread_size_at. Comment tables add
+    mh_matched_size_proxy, a LABELLED sensitivity that uses the thread post's num_comments as stored in the dump
+    (collected after posting, lag unknown; can include replies to the counted item, so it is partly an outcome).
+    Counting earlier kept rows in the thread was rejected: the filter keeps keyword rows, so it is biased by arm.
+  * Utility bots: --utility-bots FILE (private JSON {"accounts": [...]}, socialscope-private
+    scripts/kwstudy/utility_bots.json) and --expect-bots-sha256. No bot names in this repo.
+  * Pooling: --months YYYY-MM,... reads each month's filter folder under --base-root and opens that month's index
+    in turn; all items go into one set of tables, strata stay within sub (no month term).
+  * Seal: an item is out when [t - 28 d, t + 7 d) touches Oct 6-19 (its follow window or its replies' look-back),
+    so no October 2026 item qualifies and October is not read at all until the seal opens.
+
 What it does, per name (8 targets, 4 placebo names):
   * Classifies each trigger item's own text (posts: title + selftext; comments: body) by Reddit-search visibility
     of the name's token, using the step-zero rules (Nov 30 2026, post search): case-insensitive, any
@@ -99,6 +115,9 @@ CFG_RAW = {
 # "other" (a different word for the same person) is insider vocabulary and is reported as its own arm.
 HEADLINE_KINDS = {"glued", "misspell", "dodge", "split"}
 NEVER = 1 << 62
+SIZE_PROXY_NOTE = ("PROXY, sensitivity only: the thread post's num_comments as stored in the monthly dump (collected "
+                   "some time after posting, lag unknown), not the size at item time; it can include replies to the "
+                   "counted item itself, so it is partly an outcome")
 
 # [review 8] anchors = the filter's tier-A patterns (runpod/kwstudy/kwfilter.py, private repo, tags NAME.A*),
 # minus private nicknames, used to ask whether a REPLY names the target unambiguously. No anchor contains its
@@ -231,11 +250,17 @@ def tier(name, tags):
 
 
 def load_bot_list(path):
+    """Frozen utility-bot list (design 4). The list itself is private (socialscope-private
+    scripts/kwstudy/utility_bots.json); only its sha256 is recorded. JSON {"accounts": [...]} or one name a line."""
     if not path or not os.path.exists(path):
         return None, None
     with open(path, "rb") as fh:
         raw = fh.read()
-    names = {ln.strip().lower() for ln in raw.decode("utf-8").splitlines() if ln.strip() and not ln.startswith("#")}
+    txt = raw.decode("utf-8")
+    if txt.lstrip().startswith("{"):
+        names = {str(a).strip().lower() for a in json.loads(txt).get("accounts", []) if str(a).strip()}
+    else:
+        names = {ln.strip().lower() for ln in txt.splitlines() if ln.strip() and not ln.startswith("#")}
     return names, sha256_bytes(raw)
 
 
@@ -377,6 +402,19 @@ def month_bounds(month):
     return t0, t1 - FOLLOW_H * 3600, t1           # items [t0, item_end); replies to month end
 
 
+def touches_seal(t):
+    """An item at t is out if its 7-day follow window OR the 28-day look-back of any of its replies touches the sealed
+    window: the replies' look-backs together cover [t - 28 d, t + 7 d)."""
+    return t - LOOKBACK_DAYS * 86400 < SEALED[1] and t + FOLLOW_H * 3600 >= SEALED[0]
+
+
+def month_has_items(month):
+    """False when every item time of the month touches the seal (October 2026 until the seal opens)."""
+    t0, item_end, _ = month_bounds(month)
+    lo, hi = SEALED[0] - FOLLOW_H * 3600, SEALED[1] + LOOKBACK_DAYS * 86400   # touches_seal(t) <=> lo <= t < hi
+    return t0 < min(item_end, lo) or max(t0, hi) < item_end
+
+
 def check_base(base):
     parts = {p.lower() for p in re.split(r"[\\/]+", os.path.abspath(base))}
     if parts & {"sealed", "_stage"}:
@@ -429,147 +467,187 @@ def size_bin(n):
 
 
 def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
-    """src(stream) -> iterable of row dicts for posts/trig, posts/threads, comments/trig, comments/parents,
-    comments/replies. Returns (results, forms)."""
-    T0, ITEM_END, MONTH_END = month_bounds(month)
+    """One month. src(stream) -> iterable of row dicts for posts/trig, posts/threads, comments/trig,
+    comments/parents, comments/replies. Returns (results, forms)."""
+    return run_months([(month, src, index)], cfg, anchors, botlist, nboot, log)
+
+
+def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print):
+    """Several months pooled. parts: iterable of (month, src, index), consumed one month at a time (a caller can
+    open each month's index lazily and let it go after). All months' items, threads and replies go into one set of
+    tables; matching strata stay within sub with no month term, so threads are pooled across months."""
     names = list(cfg)
-    observe = getattr(index, "observe", None)
-    thread_size_at = getattr(index, "thread_size_at", None)
-    baseline = getattr(index, "baseline_outsider_share", None)
     forms = collections.Counter()
     item_drops = collections.Counter()
-
-    def eligible_time(t):
-        # items in the month whose 7-day follow window fits in the month and does not touch the sealed window
-        return T0 <= t < ITEM_END and not (t < SEALED[1] and t + FOLLOW_H * 3600 >= SEALED[0])
-
-    # ------------------------------------------------ 1. thread posts and items
-    posts = {}                                     # "t3_<id>" -> dict(t, vis=set of names, a=set of names with A tag)
+    months, labels, month_log = [], [], {}
+    biased = False
+    has_size = []
+    baselines = []
+    posts = {}                                     # "t3_<id>" -> dict(t, vis, a, nc)
     items = {}
+    a_names_all = {}                               # comment key -> A-tag names (parents of later items)
     s1_check = collections.Counter()
-
-    def add_item(d, unit, tags, text, key, thread, parent):
-        sr = (d.get("subreddit") or "").lower()
-        per = {}
-        pre = name_prefixes(tags)
-        for nm in names:
-            if nm not in pre:
-                continue
-            cls, kinds = classify(cfg[nm], text)
-            if cls is None:
-                item_drops[f"{unit}|{nm}|name_tag_but_no_classifiable_form"] += 1
-                continue
-            per[nm] = (cls, tuple(sorted(kinds)), tier(nm, tags))
-            if cls == "invisible" and per[nm][2] in ("A", "C"):
-                c = cfg[nm]
-                for m in TOKEN.finditer(text):
-                    low = m.group(0).lower()
-                    if glued_ok(c, low):
-                        forms[(unit, nm, "glued", per[nm][2], low)] += 1
-                    for k in ("misspell", "dodge", "other"):
-                        if c.get(k) and c[k].search(low):
-                            forms[(unit, nm, k, per[nm][2], low)] += 1
-        hv = per.get("hasan", (None,))[0] == "visible"
-        s1_check[(unit, "mine_s1" if (hv and sr not in S1_EXCL) else "mine_not", "filter_s1" if d.get("s1") else "filter_not")] += 1
-        if not per:
-            return
-        a = d.get("author") or ""
-        items[key] = dict(unit=unit, sub=sr, t=int(d.get("created_utc") or 0), a=index.author_hash(a), thread=thread,
-                          parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
-                          per=per, vis=visible_names(cfg, text),
-                          a_names={t.split(".")[0] for t in tags if ".A" in t})
-
-    n = 0
-    for d in guarded(src, "posts/trig"):
-        n += 1
-        if observe: observe(d, "t3_")
-        tags = d.get("kw") or []
-        text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
-        key = "t3_" + d["id"]
-        posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text),
-                          a={t.split(".")[0] for t in tags if ".A" in t})
-        add_item(d, "post", tags, text, key, key, None)
-    log(f"posts/trig: {n:,} rows, {len(items):,} items carry a name")
-    n = 0
-    for d in guarded(src, "posts/threads"):
-        n += 1
-        if observe: observe(d, "t3_")
-        key = "t3_" + d["id"]
-        if key not in posts:
-            text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
-            posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text), a=set())
-    log(f"posts/threads: {n:,} rows; {len(posts):,} thread posts known")
-
     first_vis_comment = collections.defaultdict(dict)   # thread -> name -> earliest time of a visible comment
-    n = 0
-    for d in guarded(src, "comments/trig"):
-        n += 1
-        if observe: observe(d, "t1_")
-        tags = d.get("kw") or []
-        text = URL.sub(" ", d.get("body") or "")
-        th = d.get("link_id") or ""
-        t = int(d.get("created_utc") or 0)
-        for nm in visible_names(cfg, text):
-            if t < first_vis_comment[th].get(nm, NEVER):
-                first_vis_comment[th][nm] = t
-        add_item(d, "comment", tags, text, "t1_" + d["id"], th, d.get("parent_id"))
-    log(f"comments/trig: {n:,} rows; {len(items):,} items in all")
-    for d in guarded(src, "comments/parents"):
-        if observe: observe(d, "t1_")
-
-    # design 6.2 tier C also covers a bare form under a tier A post or parent
-    upgraded = 0
-    for it in items.values():
-        if it["unit"] != "comment":
-            continue
-        up = (posts.get(it["thread"]) or {}).get("a", set()) | (items.get(it["parent"]) or {}).get("a_names", set())
-        for nm, (cls, kinds, tr) in list(it["per"].items()):
-            if tr == "D" and nm in up:
-                it["per"][nm] = (cls, kinds, "C"); upgraded += 1
-    log(f"tier D -> C under a tier A post or parent: {upgraded:,}")
-
-    # ------------------------------------------------ 2. replies
-    replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
     reply_drops = collections.defaultdict(collections.Counter)
     bit = {nm: 1 << i for i, nm in enumerate(names)}
-    n = 0
-    for d in guarded(src, "comments/replies"):
-        n += 1
-        if observe: observe(d, "t1_")
-        it = items.get(d.get("parent_id"))
-        if it is None:
-            continue
-        t = int(d.get("created_utc") or 0)
-        if not (0 <= t - it["t"] <= FOLLOW_H * 3600):
-            continue
-        a = d.get("author") or ""
-        why = bot_reason(a, botlist)
-        if why is None and d.get("distinguished") == "moderator":
-            why = "mod_distinguished"
-        body = d.get("body") if d.get("full") else None   # kwfilter: full rows for every reply to a core item
-        if why is None and body in ("[removed]", "[deleted]"):
-            why = "removed_body"
-        ah = index.author_hash(a)
-        if why is None and ah == it["a"]:
-            why = "self_reply"
-        if why:
-            reply_drops[d["parent_id"]][why] += 1; continue
-        am = bm = 0
-        if body is not None:
-            vis = visible_names(cfg, URL.sub(" ", body))
-            for nm in it["per"]:
-                if anchors[nm].search(body):
-                    am |= bit[nm]
-                if nm in vis:
-                    bm |= bit[nm]
-        replies[d["parent_id"]].append((ah, (d.get("subreddit") or it["sub"]).lower(), t, am, bm, body is not None))
-    log(f"comments/replies: {n:,} rows; {sum(len(v) for v in replies.values()):,} eligible replies to items")
-
-    # outsider flag per reply: True / False / None (index has no answer)
     reps = {}
-    for key, lst in replies.items():
-        reps[key] = [(ah, index.new_to_sub(ah, sub, t), t, am, bm, hb, sub) for ah, sub, t, am, bm, hb in lst]
-    del replies
+
+    for month, src, index in parts:
+        months.append(month)
+        labels.append(f"{month}: {getattr(index, 'label', type(index).__name__)}")
+        biased = biased or bool(getattr(index, "coverage_biased", False))
+        if not month_has_items(month):
+            month_log[month] = "not read: every item time touches the sealed window (follow window or 28-day look-back)"
+            log(f"{month}: every item touches the sealed window; month not read")
+            continue
+        T0, ITEM_END, MONTH_END = month_bounds(month)
+        observe = getattr(index, "observe", None)
+        thread_size_at = getattr(index, "thread_size_at", None)
+        has_size.append(bool(thread_size_at))
+        baseline = getattr(index, "baseline_outsider_share", None)
+        if baseline:
+            baselines.append(month)
+        n_items_before = len(items)
+
+        def eligible_time(t, T0=T0, ITEM_END=ITEM_END):
+            # items in the month whose 7-day follow window fits in the month and that are clear of the sealed window
+            return T0 <= t < ITEM_END and not touches_seal(t)
+
+        # ------------------------------------------------ 1. thread posts and items
+
+        def add_item(d, unit, tags, text, key, thread, parent):
+            sr = (d.get("subreddit") or "").lower()
+            per = {}
+            pre = name_prefixes(tags)
+            for nm in names:
+                if nm not in pre:
+                    continue
+                cls, kinds = classify(cfg[nm], text)
+                if cls is None:
+                    item_drops[f"{unit}|{nm}|name_tag_but_no_classifiable_form"] += 1
+                    continue
+                per[nm] = (cls, tuple(sorted(kinds)), tier(nm, tags))
+                if cls == "invisible" and per[nm][2] in ("A", "C"):
+                    c = cfg[nm]
+                    for m in TOKEN.finditer(text):
+                        low = m.group(0).lower()
+                        if glued_ok(c, low):
+                            forms[(unit, nm, "glued", per[nm][2], low)] += 1
+                        for k in ("misspell", "dodge", "other"):
+                            if c.get(k) and c[k].search(low):
+                                forms[(unit, nm, k, per[nm][2], low)] += 1
+            hv = per.get("hasan", (None,))[0] == "visible"
+            s1_check[(unit, "mine_s1" if (hv and sr not in S1_EXCL) else "mine_not", "filter_s1" if d.get("s1") else "filter_not")] += 1
+            if not per:
+                return
+            a = d.get("author") or ""
+            t_item = int(d.get("created_utc") or 0)
+            items[key] = dict(unit=unit, sub=sr, t=t_item, a=index.author_hash(a), thread=thread, month=month,
+                              parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
+                              per=per, vis=visible_names(cfg, text), elig=eligible_time(t_item),
+                              size=(0 if unit == "post" else thread_size_at(thread, t_item)) if thread_size_at else None)
+            an = {t.split(".")[0] for t in tags if ".A" in t}
+            if an:
+                a_names_all[key] = an
+
+        n = 0
+        for d in guarded(src, "posts/trig"):
+            n += 1
+            if observe: observe(d, "t3_")
+            tags = d.get("kw") or []
+            text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
+            key = "t3_" + d["id"]
+            posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text),
+                              a={t.split(".")[0] for t in tags if ".A" in t}, nc=d.get("num_comments"))
+            add_item(d, "post", tags, text, key, key, None)
+        log(f"{month} posts/trig: {n:,} rows, {len(items):,} items carry a name")
+        n = 0
+        for d in guarded(src, "posts/threads"):
+            n += 1
+            if observe: observe(d, "t3_")
+            key = "t3_" + d["id"]
+            if key not in posts:
+                text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
+                posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text), a=set(),
+                                  nc=d.get("num_comments"))
+        log(f"{month} posts/threads: {n:,} rows; {len(posts):,} thread posts known")
+
+        n = 0
+        for d in guarded(src, "comments/trig"):
+            n += 1
+            if observe: observe(d, "t1_")
+            tags = d.get("kw") or []
+            text = URL.sub(" ", d.get("body") or "")
+            th = d.get("link_id") or ""
+            t = int(d.get("created_utc") or 0)
+            for nm in visible_names(cfg, text):
+                if t < first_vis_comment[th].get(nm, NEVER):
+                    first_vis_comment[th][nm] = t
+            add_item(d, "comment", tags, text, "t1_" + d["id"], th, d.get("parent_id"))
+        log(f"{month} comments/trig: {n:,} rows; {len(items):,} items in all")
+        for d in guarded(src, "comments/parents"):
+            if observe: observe(d, "t1_")
+
+        # design 6.2 tier C also covers a bare form under a tier A post or parent
+        upgraded = 0
+        new_keys = list(items)[n_items_before:]
+        for key in new_keys:
+            it = items[key]
+            if it["unit"] != "comment":
+                continue
+            up = (posts.get(it["thread"]) or {}).get("a", set()) | a_names_all.get(it["parent"], set())
+            for nm, (cls, kinds, tr) in list(it["per"].items()):
+                if tr == "D" and nm in up:
+                    it["per"][nm] = (cls, kinds, "C"); upgraded += 1
+        log(f"{month} tier D -> C under a tier A post or parent: {upgraded:,}")
+        # only items with a full follow window clear of the seal are ever used; the rest are let go (memory)
+        dropped = [k for k in new_keys if not items[k]["elig"]]
+        for k in dropped:
+            del items[k]
+        month_log[month] = {"items_kept": len(new_keys) - len(dropped), "items_outside_window_or_seal": len(dropped)}
+
+        # ------------------------------------------------ 2. replies
+        replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
+        n = 0
+        for d in guarded(src, "comments/replies"):
+            n += 1
+            if observe: observe(d, "t1_")
+            it = items.get(d.get("parent_id"))
+            if it is None:
+                continue
+            t = int(d.get("created_utc") or 0)
+            if not (0 <= t - it["t"] <= FOLLOW_H * 3600):
+                continue
+            a = d.get("author") or ""
+            why = bot_reason(a, botlist)
+            if why is None and d.get("distinguished") == "moderator":
+                why = "mod_distinguished"
+            body = d.get("body") if d.get("full") else None   # kwfilter: full rows for every reply to a core item
+            if why is None and body in ("[removed]", "[deleted]"):
+                why = "removed_body"
+            ah = index.author_hash(a)
+            if why is None and ah == it["a"]:
+                why = "self_reply"
+            if why:
+                reply_drops[d["parent_id"]][why] += 1; continue
+            am = bm = 0
+            if body is not None:
+                vis = visible_names(cfg, URL.sub(" ", body))
+                for nm in it["per"]:
+                    if anchors[nm].search(body):
+                        am |= bit[nm]
+                    if nm in vis:
+                        bm |= bit[nm]
+            replies[d["parent_id"]].append((ah, (d.get("subreddit") or it["sub"]).lower(), t, am, bm, body is not None))
+        log(f"{month} comments/replies: {n:,} rows; {sum(len(v) for v in replies.values()):,} eligible replies to items")
+
+        # outsider flag per reply: True / False / None (index has no answer)
+        for key, lst in replies.items():
+            reps[key] = [(ah, index.new_to_sub(ah, sub, t), t, am, bm, hb, sub,
+                          baseline(sub, datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"))
+                          if baseline else None)
+                         for ah, sub, t, am, bm, hb in lst]
+        del replies
 
     # ------------------------------------------------ 3. arms
     def exposure(nm, thread, t):
@@ -593,7 +671,7 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
         """group: list of names (one target, or the placebo pool). -> (arms: arm -> [keys], drops Counter)."""
         arms, drops = collections.defaultdict(list), collections.Counter()
         for key, it in items.items():
-            if it["unit"] != unit or not eligible_time(it["t"]):
+            if it["unit"] != unit or not it["elig"]:
                 continue
             ps = [(nm, it["per"][nm]) for nm in group if nm in it["per"]]
             if not ps:
@@ -647,41 +725,49 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
         return arms, drops
 
     def thread_records(keys, group, arm):
-        """Per thread: outcome and description. Invisible arms count only replies unexposed by any route; replies
-        exposed by an earlier comment are counted apart (comment search unconfirmed). inv_on_post_version counts
-        every reply (exposure by post only: valid if comment search turns out not to match)."""
+        """Per thread: outcome and description.
+        [v3, comment unit] ONE counted item per thread: the thread's earliest item in this arm. The outcome is
+        "at least one outsider reply to that item". The first version counted replies to every trigger item in the
+        thread, so a visible comment thread (about 12 trigger comments in September) had about 10 times the
+        chances of an invisible one (about 1.1): the arms were not comparable. Counting one item keeps the thread
+        as the unit (design 16), gives both arms one exposure each, and the age stratum belongs to the counted item.
+        Posts are unchanged (one item per thread). The other trigger items are reported as description only.
+        Invisible arms count only replies unexposed by any route; replies exposed by an earlier comment are counted
+        apart (comment search unconfirmed). inv_on_post_version counts every reply (exposure by post only)."""
         inv = arm.startswith("inv") and not arm.endswith("_post_version")
         gbits = sum(bit[nm] for nm in group)
-        th = {}
+        first = {}
         for key in keys:
             it = items[key]
-            r = th.get(it["thread"])
-            if r is None:
-                post_t = posts[it["thread"]]["t"]
-                size = thread_size_at(it["thread"], it["t"]) if thread_size_at else None
-                r = th[it["thread"]] = dict(sub=it["sub"], first_t=it["t"],
-                                            stratum=(it["sub"], it["depth"], age_bin(it, post_t), size_bin(size)),
-                                            items=0, rep=0, out=0, unknown=0, comment_exposed_out=0,
-                                            out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
-                                            base=[], drops=collections.Counter())
-            elif it["t"] < r["first_t"]:
-                post_t = posts[it["thread"]]["t"]
-                size = thread_size_at(it["thread"], it["t"]) if thread_size_at else None
-                r["first_t"] = it["t"]; r["stratum"] = (it["sub"], it["depth"], age_bin(it, post_t), size_bin(size))
-            r["items"] += 1
-            r["drops"].update(reply_drops.get(key, {}))
-            for ah, out, t, am, bm, hb, sub in reps.get(key, ()):
-                if inv and any(exposure(nm, it["thread"], t) != "none" for nm in group):
+            cur = first.get(it["thread"])
+            if cur is None:
+                first[it["thread"]] = [key, 1]
+            else:
+                cur[1] += 1
+                if (it["t"], key) < (items[cur[0]]["t"], cur[0]):
+                    cur[0] = key
+        th = {}
+        for thread, (key, n_items) in first.items():
+            it = items[key]
+            post = posts[thread]
+            age = age_bin(it, post["t"])
+            proxy = "post" if it["unit"] == "post" else size_bin(post.get("nc"))
+            r = th[thread] = dict(sub=it["sub"], month=it["month"],
+                                  stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
+                                  stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
+                                  items=n_items, rep=0, out=0, unknown=0, comment_exposed_out=0,
+                                  out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
+                                  base=[], drops=collections.Counter(reply_drops.get(key, {})))
+            for ah, out, t, am, bm, hb, sub, b in reps.get(key, ()):
+                if inv and any(exposure(nm, thread, t) != "none" for nm in group):
                     if out:
                         r["comment_exposed_out"] += 1
                     continue
                 r["rep"] += 1
                 if out is None:
                     r["unknown"] += 1; continue
-                if baseline:
-                    b = baseline(sub, datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"))
-                    if b is not None:
-                        r["base"].append(b)
+                if b is not None:
+                    r["base"].append(b)
                 if out:
                     r["out"] += 1; r["accounts"][ah] += 1
                     if hb:
@@ -705,6 +791,9 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
         subs = collections.Counter(r["sub"] for r in th.values())
         top_thread = max(r["out"] for r in th.values())
         s = {"threads": n, "items": sum(r["items"] for r in th.values()),
+             "items_note": "trigger items in these threads; one item per thread is counted (the earliest)",
+             "threads_by_month": dict(sorted(collections.Counter(r["month"] for r in th.values()).items())),
+             "size_proxy_bins": dict(sorted(collections.Counter(r["size_proxy"] for r in th.values()).items())),
              "threads_with_outsider_reply": wilson(k, n),
              "threads_with_outsider_reply_n": k,
              "zero_arm_upper_bound_3_over_n": round(3 / n, 5) if k == 0 else None,
@@ -724,14 +813,14 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
              "top5_subs_share_of_threads": round(sum(c for _, c in subs.most_common(5)) / n, 4)}
         return s, boot_means(y, rng_for("crude|" + tag), nboot)
 
-    def mh_matched(thv, thu, tag, nboot):
+    def mh_matched(thv, thu, tag, nboot, key="stratum"):
         """[review 5] MH risk ratio of threads with an outsider reply, within strata of sub x item type x thread age
-        x thread size; sub-cluster bootstrap."""
+        x thread size; sub-cluster bootstrap. key="stratum_size_proxy" swaps the size term for the size proxy."""
         st = collections.defaultdict(lambda: [0, 0, 0, 0])
         for r in thv.values():
-            s = st[r["stratum"]]; s[0] += r["out"] > 0; s[1] += 1
+            s = st[r[key]]; s[0] += r["out"] > 0; s[1] += 1
         for r in thu.values():
-            s = st[r["stratum"]]; s[2] += r["out"] > 0; s[3] += 1
+            s = st[r[key]]; s[2] += r["out"] > 0; s[3] += 1
         both = {k: v for k, v in st.items() if v[1] and v[3]}
         if not both:
             return {"strata": 0}, None
@@ -752,7 +841,9 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
                "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci_ratio(draws),
                # design 16: a comparison needs 30 units in each group; M1b needs 200 invisible threads after matching
                "meets_design_minimum": bool(S[:, 1].sum() >= 30 and S[:, 3].sum() >= 200),
-               "thread_size_matching": "on" if thread_size_at else "not available (no thread_size_at in the index)"}
+               "thread_size_matching": (SIZE_PROXY_NOTE if key == "stratum_size_proxy" else
+                                        "on (index thread_size_at)" if has_size and all(has_size) else
+                                        "not available (no thread_size_at in the index)")}
         if est is None:
             out["note"] = "no invisible-arm thread with an outsider reply in matched strata: no finite ratio"
         return out, draws
@@ -797,6 +888,9 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
                                                                          boots.get("vis_on"), boots.get("inv_other"))
                 if "vis_on" in ths and "inv_on" in ths:
                     row["mh_matched"], mh_store[tag] = mh_matched(ths["vis_on"], ths["inv_on"], tag, nboot)
+                    if unit == "comment":
+                        row["mh_matched_size_proxy"], _ = mh_matched(ths["vis_on"], ths["inv_on"], tag + "|sizeproxy",
+                                                                     nboot, key="stratum_size_proxy")
                 else:
                     row["mh_matched"] = {"strata": 0, "note": "an arm is empty"}
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
@@ -820,7 +914,7 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
         mention_in = mention_out = 0
         rep = collections.Counter()
         for key, it in items.items():
-            if it["unit"] != unit or not eligible_time(it["t"]):
+            if it["unit"] != unit or not it["elig"]:
                 continue
             if not any(nm in it["per"] and it["per"][nm][0] == "visible" for nm in group):
                 continue
@@ -855,17 +949,25 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
             by_day[day][2] += out is None
             if out is not None:
                 by_day[day][0] += int(out); by_day[day][1] += 1
-    biased = bool(getattr(index, "coverage_biased", False))
+    windows = []
+    for m in months:
+        a, b, _ = month_bounds(m)
+        windows.append([m, datetime.datetime.fromtimestamp(a, datetime.timezone.utc).isoformat(),
+                        datetime.datetime.fromtimestamp(b, datetime.timezone.utc).isoformat()])
     results = {
         "label": "DEVELOPMENT DATA - not a test of any registered prediction",
-        "month": month,
-        "outsider_flag": {"source": getattr(index, "label", type(index).__name__), "coverage_biased": biased,
+        "month": months[0] if len(months) == 1 else "pooled " + ",".join(months),
+        "months": months,
+        "months_read": month_log,
+        "unit_rule": "one counted item per thread (the earliest in the arm); see thread_records",
+        "outsider_flag": {"source": "; ".join(labels), "coverage_biased": biased,
                           "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
                                     if biased else "first-seen index"},
         "dev_headline": dict(DEV_HEADLINE, value=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
         "params": {"follow_hours": FOLLOW_H, "lookback_days": LOOKBACK_DAYS,
-                   "items_created_utc": [datetime.datetime.fromtimestamp(T0, datetime.timezone.utc).isoformat(),
-                                         datetime.datetime.fromtimestamp(ITEM_END, datetime.timezone.utc).isoformat()],
+                   "items_created_utc_by_month": windows,
+                   "seal_rule": "items out if [t - 28 d, t + 7 d) touches the sealed window",
+                   "baseline_share_months": baselines,
                    "sealed_window_utc": list(SEALED), "nboot": nboot, "seed": SEED,
                    "headline_invisible_kinds": sorted(HEADLINE_KINDS),
                    "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD),
@@ -896,7 +998,11 @@ def forms_table(forms):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="M1 literal-string contrast (development look)")
     ap.add_argument("--month", default=os.environ.get("KW_MONTH", "2026-09"), help="YYYY-MM")
-    ap.add_argument("--base", default=os.environ.get("KW_BASE"))
+    ap.add_argument("--months", default=os.environ.get("KW_MONTHS"),
+                    help="YYYY-MM,YYYY-MM,... pools several months in one run (overrides --month; uses --base-root)")
+    ap.add_argument("--base", default=os.environ.get("KW_BASE"), help="one month's filter folder (single month only)")
+    ap.add_argument("--base-root", default=os.environ.get("KW_BASE_ROOT", os.path.expanduser("~/socialscope_data/dumps/kwstudy")),
+                    help="folder holding <YYYY-MM> filter folders")
     ap.add_argument("--out", default=os.environ.get("KW_OUT"))
     ap.add_argument("--private-terms", default=os.environ.get("KW_PRIVATE_TERMS", os.path.expanduser("~/kwstudy/m1_private_terms.json")))
     ap.add_argument("--index", default=os.environ.get("KW_NEWTOSUB_INDEX"),
@@ -904,19 +1010,33 @@ def main(argv=None):
     ap.add_argument("--utility-bots", default=os.environ.get("KW_UTILITY_BOTS"), help="frozen utility-bot list, one per line")
     ap.add_argument("--expect-terms-sha256", default=os.environ.get("KW_EXPECT_TERMS_SHA256"))
     ap.add_argument("--expect-cfg-sha256", default=os.environ.get("KW_EXPECT_CFG_SHA256"))
+    ap.add_argument("--expect-bots-sha256", default=os.environ.get("KW_EXPECT_BOTS_SHA256"),
+                    help="frozen sha256 of the utility-bot list; a missing or different file stops the run")
     ap.add_argument("--nboot", type=int, default=NBOOT)
     a = ap.parse_args(argv)
-    if not re.fullmatch(r"\d{4}-\d{2}", a.month):
-        sys.exit("--month must be YYYY-MM")
-    base = a.base or os.path.expanduser(f"~/socialscope_data/dumps/kwstudy/{a.month}")
-    out = a.out or os.path.expanduser(f"~/socialscope_data/kwstudy_results/{a.month}/m1")
+    months = [m.strip() for m in a.months.split(",") if m.strip()] if a.months else [a.month]
+    for m in months:
+        if not re.fullmatch(r"\d{4}-\d{2}", m):
+            sys.exit("--month/--months must be YYYY-MM")
+    if len(set(months)) != len(months):
+        sys.exit("--months lists a month twice")
+    if a.base and len(months) > 1:
+        sys.exit("--base is for one month; use --base-root with --months")
+    bases = {m: (a.base if a.base else os.path.join(a.base_root, m)) for m in months}
+    out = a.out or os.path.expanduser(f"~/socialscope_data/kwstudy_results/{months[0]}/m1" if len(months) == 1
+                                      else "~/socialscope_data/kwstudy_results/pooled/m1")
     cfg, anchors, info = load_config(a.private_terms)
     for want, have, what in ((a.expect_terms_sha256, info["terms_file_sha256"], "private terms file"),
                              (a.expect_cfg_sha256, info["cfg_sha256"], "term configuration")):
         if want and want != have:
             sys.exit(f"{what} sha256 {have} does not match the frozen {want}; stopping")
     botlist, bot_sha = load_bot_list(a.utility_bots)
-    src = file_source(base)
+    if a.expect_bots_sha256 and bot_sha != a.expect_bots_sha256:
+        sys.exit(f"utility-bot list sha256 {bot_sha} does not match the frozen {a.expect_bots_sha256}; stopping")
+    for m in months:
+        check_base(bases[m])
+        if month_has_items(m) and not os.path.isdir(bases[m]):
+            sys.exit(f"no filter folder for {m}: {bases[m]}")
     os.makedirs(out, exist_ok=True)
     log_path = os.path.join(out, "run.log")
 
@@ -927,11 +1047,21 @@ def main(argv=None):
             fh.write(line + "\n")
 
     t_start = time.time()
-    log(f"m1 start, month {a.month} (development look; read-only on dumps)")
-    index = load_index(a.index, a.month)
-    if getattr(index, "coverage_biased", False):
-        log("WARNING: no first-seen index given; outsider flag from keyword rows: COVERAGE-BIASED, DO NOT READ")
-    results, forms = run(src, a.month, cfg, anchors, index, botlist, a.nboot, log)
+    log(f"m1 start, months {','.join(months)} (development look; read-only on dumps)")
+
+    def parts():
+        # one month at a time: its index is opened here and let go before the next month's
+        for m in months:
+            if not month_has_items(m):
+                yield m, None, type("Skipped", (), {"label": "not opened (month touches the seal)"})()
+                continue
+            ix = load_index(a.index, m)
+            if getattr(ix, "coverage_biased", False):
+                log("WARNING: no first-seen index given; outsider flag from keyword rows: COVERAGE-BIASED, DO NOT READ")
+            yield m, file_source(bases[m]), ix
+            del ix
+
+    results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log)
     with open(__file__, "rb") as fh:
         script_sha = sha256_bytes(fh.read())
     results["frozen"] = dict(info, script_sha256=script_sha,

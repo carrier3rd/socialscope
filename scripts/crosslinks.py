@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# CHANGELOG
+# 2026-11-30  RULE CHANGE: mobilized now means after > 1.6 x before (Kumar et al. 2018 exactly), replacing
+#             (after+1)/(before+1) > 1.6 x the link's own controls' ratio with >= 3 after. Flags more
+#             links, mostly small and mid-size ones; outputs made before this date will differ.
+#             The old rule's reasoning was never written down (file arrived in the Nov 19 2026 import).
+#             Owner approved this change on Nov 30 2026 (Kumar et al. 2018 rule). No registered prediction,
+#             forward test or brigade-alarm setting used the old rule (checked Nov 30 2026).
 """Cross-link mobilization test, after Kumar, Hamilton, Leskovec & Jurafsky (2018),
 "Community Interaction and Conflict on the Web".
 
@@ -7,8 +14,14 @@ For every post or comment in sub S that links a thread T in another sub H:
   - Count S-member comments in T in the window before the first link and the window after.
   - Do the same for matched control threads in H (created within +-6h, similar comment count
     before the link time, never linked from S).
-  - Mobilized when T's after/before ratio exceeds 1.6x the controls' ratio and T gets >= 3
-    S-member comments after the link (the paper's 1.6x criterion, simplified).
+  - Mobilized when T's after/before count rises by more than --ratio (1.6x), the paper's rule:
+    after > 1.6 x before, with no +1 and no minimum count. 1.6x is the average after-to-before
+    rise the paper measured on its matched control threads, so the controls are already in the
+    bar and are not used again per link. A link with 0 member comments before counts if any member
+    comments after (the rise is unbounded); before_zero marks these so they can be dropped.
+    The control threads are still found and their pooled ratio reported, for description only.
+    (Until Nov 30 2026 the rule was (after+1)/(before+1) > 1.6 x the link's own controls' ratio,
+    plus >= 3 member comments after, which flagged fewer links than the paper's rule.)
 Also reports how negative the arrivals were (VADER) against the thread's regulars, and the
 removal rate of each group.
 
@@ -22,12 +35,23 @@ from reddit_io import load_reddit, THREAD_LINK
 from vader.vaderSentiment import SentimentIntensityAnalyzer
 
 
+def kumar_rule(before, after, ratio=1.6):
+    """Kumar et al. 2018: mobilized when the after-to-before increase is more than ratio (1.6x).
+    Written as after > ratio * before so that before = 0 needs no division: 0 before and at
+    least 1 after counts; 0 and 0 does not."""
+    return after > ratio * before
+
+
+def ratio_or_blank(before, after):
+    return round(after / before, 2) if before else ""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("-o", "--out", default="crosslinks_out")
     ap.add_argument("--window-hours", type=float, default=12)
-    ap.add_argument("--min-member", type=int, default=3)
+    ap.add_argument("--min-member", type=int, default=3, help="this script's own member rule, not the paper's 30-day one")
     ap.add_argument("--ratio", type=float, default=1.6)
     ap.add_argument("--skip-authors", default="")
     a = ap.parse_args()
@@ -80,9 +104,7 @@ def main():
             if prior and not (0.5 * prior <= cprior <= 2 * prior + 5):
                 continue
             ctrl.append((cb, len(ca)))
-        t_ratio = (len(after) + 1) / (b + 1)
-        c_ratio = st.fmean([(ca + 1) / (cb + 1) for cb, ca in ctrl]) if ctrl else 1.0
-        mobilized = t_ratio > a.ratio * c_ratio and len(after) >= 3
+        mobilized = kumar_rule(b, len(after), a.ratio)
         regulars = [c for c in comments.get(t, []) if c["author"] not in mem and L <= c["created"] < L + W]
         tone = lambda cs: round(st.fmean(sia.polarity_scores(c["body"])["compound"] for c in cs), 3) if cs else ""
         negs = lambda cs: round(100 * sum(sia.polarity_scores(c["body"])["compound"] <= -0.05 for c in cs) / len(cs), 1) if cs else ""
@@ -91,7 +113,9 @@ def main():
             "from": src, "to": host, "thread": t, "title": threads[t]["title"][:120],
             "link_hours_after_post": round((L - threads[t]["created"]) / 3600, 1),
             "members_before": b, "members_after": len(after), "control_threads": len(ctrl),
-            "thread_ratio": round(t_ratio, 2), "control_ratio": round(c_ratio, 2), "mobilized": mobilized,
+            "thread_ratio": ratio_or_blank(b, len(after)), "before_zero": b == 0,
+            "control_ratio": ratio_or_blank(sum(cb for cb, _ in ctrl), sum(ca for _, ca in ctrl)),
+            "mobilized": mobilized,
             "arrival_tone": tone(after), "regular_tone": tone(regulars),
             "arrival_negative_pct": negs(after), "regular_negative_pct": negs(regulars),
             "arrival_removed_pct": rem(after), "regular_removed_pct": rem(regulars),
@@ -104,7 +128,8 @@ def main():
             w = csv.DictWriter(fh, fieldnames=list(results[0].keys())); w.writeheader(); w.writerows(results)
     mob = [r for r in results if r["mobilized"]]
     print(f"{len(results)} cross-links between subs in the data; {len(mob)} mobilized ({100 * len(mob) / max(1, len(results)):.0f}%; "
-          f"the 2018 study found about 16%)")
+          f"the 2018 study found about 16% with the same 1.6x bar; {sum(r['before_zero'] for r in mob)} of the "
+          f"mobilized had 0 member comments before)")
     for r in sorted(results, key=lambda r: -r["members_after"])[:12]:
         print(f"  {'MOBILIZED ' if r['mobilized'] else ''}r/{r['from']} -> r/{r['to']}: members {r['members_before']}->{r['members_after']} "
               f"(ratio {r['thread_ratio']} vs controls {r['control_ratio']}, n={r['control_threads']}) | tone arrivals {r['arrival_tone']} "

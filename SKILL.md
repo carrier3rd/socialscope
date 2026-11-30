@@ -93,7 +93,7 @@ Blind spots to mention in the write-up: humans running sockpuppets by hand evade
 
 **Predictions first.** Before running anything on a new cross-section, write down what you expect each test to show, then score the predictions against the results in the write-up.
 
-**Brigading claims → `scripts/crosslinks.py`.** The research method (Kumar, Hamilton, Leskovec & Jurafsky, 2018): find every post or comment in one sub that links a thread in another, count the linking sub's members commenting in that thread before and after the link, and compare with matched unlinked threads. A link counts as a mobilization when the thread's after/before ratio beats the controls by 1.6× and at least 3 members arrive. The study found about 16% of cross-links mobilized people and that attacked threads showed more anger and far more removals; the script reports arrival tone and removal rates beside regulars'. Read the arrivals' actual comments before calling anything a raid.
+**Brigading claims → `scripts/crosslinks.py`.** The research method (Kumar, Hamilton, Leskovec & Jurafsky, 2018): find every post or comment in one sub that links a thread in another, count the linking sub's members commenting in that thread before and after the link, and compare with matched unlinked threads. A link counts as a mobilization when members' comments after the link are more than 1.6× those before (the paper's rule: no minimum count, and 0 before with any after counts, flagged `before_zero`; until Nov 30 2026 the script used a stricter rule, see the CHANGELOG at the top of the script). The study found about 16% of cross-links mobilized people and that attacked threads showed more anger and far more removals; the script reports arrival tone and removal rates beside regulars'. Read the arrivals' actual comments before calling anything a raid.
 
 ```bash
 python3 scripts/crosslinks.py reddit/*.json -o out/crosslinks
@@ -257,7 +257,7 @@ Use the curveball null (`cooccur` does): accounts that talk politics hit many pa
 | `accounts.csv` | Per-account platform, metrics, tier, evidence text |
 | `coordination.graphml` | Account sync network for Gephi or a graph view |
 | `.salt` | Hash salt; reuse it so hashed IDs stay stable across runs |
-| `crosslinks/crosslinks.csv` | Every cross-link, before/after member counts, control ratio, mobilized flag, arrival tone and removals |
+| `crosslinks/crosslinks.csv` | Every cross-link, before/after member counts, `before_zero`, control ratio (description only), mobilized flag, arrival tone and removals |
 | `<target>/sentiment_summary.csv`, `sentiment_sample.csv` | Tone per sub with intervals (tone only) |
 | `stance_sheet.csv`, `stance_key.csv`, `codes.csv`, `stance_tally.md` | Blind coding sheet, the hidden key, the coder's codes, and the final stance table (per sub, or per sub × subject) |
 | `topics.csv`, `names.csv`, `topics.md` | Topic clusters with shares and top terms, and most-mentioned names, per sub |

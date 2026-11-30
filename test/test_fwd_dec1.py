@@ -156,5 +156,19 @@ class TestPullRetry(unittest.TestCase):
             self._run([(422, '{"error":"bad parameter"}')])
 
 
+class TestFwd1Spellings(unittest.TestCase):
+    def test_lowercase_list_joins_through_history_spelling(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "h.jsonl")
+            recs = [{"author": "MixedCase_1", "created_utc": S1.CUTOFF - 5}, {"author": "lower_2", "created_utc": S1.CUTOFF},
+                    {"author": "Late_3", "created_utc": S1.CUTOFF + 1}, {"author": "Stranger", "created_utc": 1}]
+            open(p, "w").write("".join(json.dumps(r) + "\n" for r in recs))
+            sp = S1.spellings(["mixedcase_1", "lower_2", "late_3"], [p])
+            self.assertEqual(sp, {"mixedcase_1": "MixedCase_1", "lower_2": "lower_2"})   # after the cutoff: not used
+            open(p, "a").write(json.dumps({"author": "MIXEDcase_1", "created_utc": 1}) + "\n")
+            with self.assertRaises(SystemExit):
+                S1.spellings(["mixedcase_1"], [p])
+
+
 if __name__ == "__main__":
     unittest.main()

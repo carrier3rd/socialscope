@@ -40,9 +40,11 @@ class World:
         self.n += 1
         return f"x{self.n}"
 
-    def post(self, sub, title, tags, t, author=None, trig=True):
+    def post(self, sub, title, tags, t, author=None, trig=True, nc=None):
         i = self.nid()
         row = dict(id=i, subreddit=sub, author=author or "op" + i, created_utc=t, title=title, selftext="")
+        if nc is not None:
+            row["num_comments"] = nc
         if trig:
             row["kw"] = tags
         self.s["posts/trig" if trig else "posts/threads"].append(row)
@@ -399,22 +401,158 @@ class MonthAndSeal(M1Base):
         self.assertEqual(datetime.datetime.fromtimestamp(t1, datetime.timezone.utc).month, 10)
 
     def test_items_near_the_sealed_window_are_left_out(self):
+        m = self.m
+        oct1 = int(datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc).timestamp())
+        self.assertTrue(m.touches_seal(oct1 + D))          # Oct 2: follow window reaches Oct 6-9
+        self.assertTrue(m.touches_seal(oct1 + 20 * D))     # Oct 21: its replies' 28-day look-back reaches the window
+        self.assertTrue(m.touches_seal(m.SEALED[1] + 27 * D))
+        self.assertFalse(m.touches_seal(m.SEALED[1] + 28 * D + 1))
+        self.assertFalse(m.touches_seal(m.SEALED[0] - m.FOLLOW_H * H - 1))
+        self.assertFalse(m.month_has_items("2026-10"))     # no October item is clear of the seal
+        self.assertTrue(m.month_has_items("2026-09"))
+        self.assertTrue(m.month_has_items("2026-11"))      # items from Nov 17 on
+
+    def test_october_is_not_read(self):
         w = World()
         oct1 = int(datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc).timestamp())
-        w.post("s", "Hasan Piker clip", ["hasan.A_name"], oct1 + D)        # Oct 2: follow window reaches Oct 6-9
-        w.post("s", "Hasan Piker clip", ["hasan.A_name"], oct1 + 20 * D)   # Oct 21: after the window
-        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
-        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"]["items"], 1)
+        w.post("s", "Hasan Piker clip", ["hasan.A_name"], oct1 + 20 * D)
+        w.s["posts/trig"].append(dict(id="sealed", subreddit="s", author="z", created_utc=self.m.SEALED[0] + 5,
+                                      title="Hasan Piker", selftext="", kw=["hasan.A_name"]))
+        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")   # would raise if read
+        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"], {"threads": 0})
+        self.assertIn("not read", res["months_read"]["2026-10"])
 
     def test_a_sealed_row_stops_the_run(self):
         w = World()
-        w.post("s", "Hasan Piker clip", ["hasan.A_name"], self.m.SEALED[0] + 10)
+        w.post("s", "Hasan Piker clip", ["hasan.A_name"], self.m.SEALED[0] + 10)   # a stray row in a month that is read
         with self.assertRaises(self.m.SealedRowError):
-            self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
+            self.run_world(w, StubIndex(lambda *a: False), month="2026-09")
 
     def test_sealed_folder_refused(self):
         with self.assertRaises(SystemExit):
             self.m.check_base(os.path.join("data", "2026-10", "sealed", "posts"))
+
+
+class V3CommentUnit(M1Base):
+    """[v3] one counted item per thread, so a busy visible thread does not get more chances than an invisible one."""
+
+    def test_one_counted_item_per_thread(self):
+        w = World()
+        p = w.post("s", "Hasan Piker stream", ["hasan.A_name"], T0 + D)
+        cs = [w.comment("s", "hasan clip", ["hasan.bare", "co.context"], T0 + D + k * H, p) for k in (1, 2, 3)]
+        w.reply("t1_" + cs[1], "s", "out1", T0 + D + 2 * H + 60)       # outsider reply to a LATER item only
+        w.reply("t1_" + cs[0], "s", "reg", T0 + D + H + 60)
+        res, _ = self.run_world(w, StubIndex(lambda ah, sub, t: ah.startswith("out")))
+        vis = res["tables"]["comment|hasan|s1"]["arms"]["vis_on"]
+        self.assertEqual((vis["threads"], vis["items"], vis["threads_with_outsider_reply_n"]), (1, 3, 0))
+        self.assertEqual(vis["replies"], 1)
+
+    def test_busy_visible_threads_no_longer_inflate_the_ratio(self):
+        w = World()
+        out = set()
+        for k in range(40):
+            t = T0 + D + k * 600
+            # visible: 10 trigger comments; the first gets an outsider in half the threads, later ones always do
+            p = w.post("s", "Hasan Piker clip", ["hasan.A_name"], t)
+            for j in range(10):
+                c = w.comment("s", "hasan clip on stream", ["hasan.bare", "co.context"], t + H + j * 60, p)
+                if (j == 0 and k % 2 == 0) or j > 0:
+                    a = f"v{k}_{j}"
+                    out.add(a)
+                    w.reply("t1_" + c, "s", a, t + 2 * H + j * 60)
+            # invisible: one trigger comment, outsider in half the threads
+            q = w.post("s", "a clip", [], t, trig=False)
+            c = w.comment("s", "hasanabi clip", ["hasan.A_handle"], t + H, q)
+            if k % 2 == 0:
+                a = f"i{k}"
+                out.add(a)
+                w.reply("t1_" + c, "s", a, t + 2 * H)
+        res, _ = self.run_world(w, StubIndex(lambda ah, sub, t: ah in out))
+        row = res["tables"]["comment|hasan|s1"]
+        self.assertAlmostEqual(row["crude_ratio_vis_on_over_inv_on"]["est"], 1.0, places=3)   # was 2.0 before v3
+        self.assertAlmostEqual(row["mh_matched"]["rr_mh"], 1.0, places=3)
+
+
+class V3ThreadSize(M1Base):
+    def test_index_thread_size_enters_the_stratum(self):
+        w = World()
+        big = set()
+        for k in range(4):
+            p = w.post("s", "Hasan Piker clip", ["hasan.A_name"], T0 + D + k * H)
+            w.comment("s", "hasan clip", ["hasan.bare", "co.context"], T0 + D + k * H + 600, p)
+            q = w.post("s", "a clip", [], T0 + D + k * H, trig=False)
+            w.comment("s", "hasanabi clip", ["hasan.A_handle"], T0 + D + k * H + 600, q)
+            big.add("t3_" + p)                       # visible threads big, invisible small: no overlap
+        res, _ = self.run_world(w, StubIndex(lambda *a: False, size=lambda th, t: 120 if th in big else 5))
+        mh = res["tables"]["comment|hasan|s1"]["mh_matched"]
+        self.assertEqual(mh["strata"], 0)
+        res2, _ = self.run_world(w, StubIndex(lambda *a: False, size=lambda th, t: 5))
+        mh2 = res2["tables"]["comment|hasan|s1"]["mh_matched"]
+        self.assertEqual(mh2["strata"], 1)
+        self.assertTrue(mh2["thread_size_matching"].startswith("on"))
+
+    def test_size_proxy_is_a_labelled_sensitivity(self):
+        w = World()
+        for k in range(4):
+            p = w.post("s", "Hasan Piker clip", ["hasan.A_name"], T0 + D + k * H, nc=300)
+            w.comment("s", "hasan clip", ["hasan.bare", "co.context"], T0 + D + k * H + 600, p)
+            q = w.post("s", "a clip", [], T0 + D + k * H, trig=False, nc=3)
+            w.comment("s", "hasanabi clip", ["hasan.A_handle"], T0 + D + k * H + 600, q)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False))
+        row = res["tables"]["comment|hasan|s1"]
+        self.assertEqual(row["mh_matched"]["strata"], 1)                 # same sub, depth and age: matched
+        self.assertEqual(row["mh_matched_size_proxy"]["strata"], 0)      # different size bins: not matched
+        self.assertEqual(row["arms"]["vis_on"]["size_proxy_bins"], {"200+": 4})
+        self.assertIn("not available", row["mh_matched"]["thread_size_matching"])
+        self.assertNotIn("mh_matched_size_proxy", res["tables"]["post|hasan|s1"])
+
+
+class V3BotList(M1Base):
+    def test_json_list_and_frozen_sha(self):
+        m = self.m
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "bots.json")
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump({"rule": "x", "accounts": ["ExampleHelperBot", "templ8"]}, fh)
+            names, sha = m.load_bot_list(f)
+            self.assertEqual(names, {"examplehelperbot", "templ8"})
+            self.assertEqual(len(sha), 64)
+            self.assertEqual(m.bot_reason("Templ8", names), "utility_bot")
+            self.assertIsNone(m.bot_reason("Abbot", names))
+            with self.assertRaises(SystemExit):
+                m.main(["--month", "2026-09", "--base", "nowhere", "--private-terms", "missing.json",
+                        "--utility-bots", f, "--expect-bots-sha256", "0" * 64])
+        with self.assertRaises(SystemExit):        # a frozen sha with no file also stops
+            m.main(["--month", "2026-09", "--base", "nowhere", "--private-terms", "missing.json",
+                    "--utility-bots", "missing-bots.json", "--expect-bots-sha256", "0" * 64])
+
+
+class V3Pooling(M1Base):
+    def test_two_months_pool_into_one_table_and_match_within_sub(self):
+        m = self.m
+        aug1 = int(datetime.datetime(2026, 8, 1, tzinfo=datetime.timezone.utc).timestamp())
+        wa, ws = World(), World()
+        wa.n = 1000                                  # distinct ids across months
+        for k in range(3):
+            p = wa.post("s", "Hasan Piker clip", ["hasan.A_name"], aug1 + D + k * H)     # visible, August
+            wa.reply("t3_" + p, "s", "out", aug1 + D + k * H + 600)
+            q = ws.post("s", "hasanabi clip", ["hasan.A_handle"], T0 + D + k * H)        # invisible, September
+            ws.reply("t3_" + q, "s", "out" if k == 0 else "reg", T0 + D + k * H + 600)
+        stub = StubIndex(lambda ah, sub, t: ah == "out")
+        res, _ = m.run_months([("2026-08", wa.src, stub), ("2026-09", ws.src, stub)], self.cfg, self.anchors,
+                              nboot=200, log=lambda *_: None)
+        row = res["tables"]["post|hasan|s1"]
+        self.assertEqual(res["months"], ["2026-08", "2026-09"])
+        self.assertEqual(row["arms"]["vis_on"]["threads_by_month"], {"2026-08": 3})
+        self.assertEqual(row["arms"]["inv_on"]["threads_by_month"], {"2026-09": 3})
+        self.assertEqual(row["mh_matched"]["strata"], 1)                 # same sub across months: one stratum
+        self.assertAlmostEqual(row["mh_matched"]["rr_mh"], 3.0, places=3)
+
+    def test_months_option_checks(self):
+        with self.assertRaises(SystemExit):
+            self.m.main(["--months", "2026-08,2026-08", "--private-terms", "missing.json"])
+        with self.assertRaises(SystemExit):
+            self.m.main(["--months", "2026-08,2026-09", "--base", "x", "--private-terms", "missing.json"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # socialscope
 
-Tools and a working method for studying bots, coordination, misinformation and opinion spread in Reddit communities. They were built and tested on six streamer and drama subreddits (r/LivestreamFail, r/h3h3productions, r/Destiny, r/Hasan_Piker, r/atrioc, r/h3snark) in October 2026. Everything runs on free tools: Arctic Shift for data, Google Colab for pulling, and plain Python for analysis.
+Tools and a working method for studying bots, coordination, misinformation and opinion spread in Reddit communities. They were built and first tested on six streamer and drama subreddits (r/LivestreamFail, r/h3h3productions, r/Destiny, r/Hasan_Piker, r/atrioc, r/h3snark) in October 2026; later work uses a weekly panel of 18 streamer, drama and political subreddits (corrected Nov 30 2026). Everything runs on free tools: Arctic Shift for data, Google Colab for pulling, and plain Python for analysis.
 
 It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Claude can run every step below for you.
 
@@ -31,7 +31,7 @@ It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Cl
 4. AI-written text lowers authenticity but never makes an account a bot by itself.
 5. No identity work: don't link accounts to real people or across platforms.
 6. Lawful data only. No scraping Reddit or X directly.
-7. Name an account only if Bot Bouncer confirmed it, or it reached the highest tier with evidence attached.
+7. Name an account only if Bot Bouncer has banned it (rechecked shortly before publishing), attributed as "listed as a bot by Bot Bouncer". Detector flags and high scores, including the highest rule tier, are leads for review and stay hashed. (Corrected Nov 30 2026; the rule changed on Nov 10 2026.)
 
 ## Step-by-step guide
 
@@ -99,9 +99,17 @@ Install the skill from this repo (zip the folder with `SKILL.md` at the top leve
 
 ## What it found
 
+**Since October (corrected Nov 30 2026).** The October summary below is kept as it was, but its first point is out of date. Later recorded results:
+
+- **A classifier beats account age on past data.** A gradient-boosting model trained on Bot Bouncer bans of accounts active in the panel subs (the re-pull model, called "v7.1" in later files) catches 62% (55-69%) of held-out banned accounts at 1.7% false alarms on random controls, AUC 0.931. Like for like with the first published method it is 57%; the first published 67% (AUC 0.97) was inflated by how the histories were downloaded (the 1,000-item cap). Source: `docs/repull-results.md`; plain-language version in `docs/repull-explained.md`.
+- **The hijack signature.** Most bans of accounts active in these subs are aged accounts that suddenly turn to new subreddits and NSFW solicitation. The solicit_broad rule fires for 75% (66-82%) of aged in-sub bans at 6.0% of controls (`docs/insub-training-predictions.md`).
+- **On a live week the model did much worse.** In the Nov 10-16 bot check it flagged 20.7% (17 of 82) of known bots at the strict line and 2.7% of random controls; the predicted range was 45-75% for bots. The known bots that week were mostly old accounts (`docs/nov10-botcheck-results.md`).
+- **Predicting future bans is not yet shown.** The first forward test's frozen scores were lost; see `docs/forward-test-recovery.md` and `docs/forward-test-deviation-2026-11-28.md` for how it is scored now. A second forward test is registered in `docs/forward-test-2-predictions.md`.
+- Account age (the rule tier, below) still catches about a fifth to a third of later-banned bots at 3-7% of ordinary accounts (`reports/socialscope-findings-2026-11-19.md`).
+
 October 2026, six subreddits, about 2.4 million records. Details are in `docs/`.
 
-- **Account age is the one strong bot signal.** Accounts whose history starts under 90 days before the check caught 41% of confirmed bots and 4% of ordinary accounts on a fresh week. That still means most flagged accounts are people.
+- **Account age is the one strong bot signal** (October; see the update above). Accounts whose history starts under 90 days before the check caught 41% of confirmed bots and 4% of ordinary accounts on a fresh week. That still means most flagged accounts are people.
 - **Behavior-only rules mostly failed.** Timing, repetition and writing-style rules separated few bots. The drama-sub bots are days-old accounts with a handful of comments, unlike the aged, bought accounts government reports describe.
 - **Misinformation came from ordinary users, one claim at a time.** Of 27 checked claims, 8 were false or misleading. Asserts and disputes were about even, and no account repeated false claims. Across 1.2 million comments, one clearly asserted a documented Kremlin narrative.
 - **Opinions cluster into three political bundles** (anti-Trump mainstream, anti-Hasan liberal, pro-Palestine). The h3 drama sits apart from politics. 93–99% of each subreddit's comments come from its own regulars. What crosses between subs is mostly anti-Hasan opinion, from r/Destiny into r/LivestreamFail.
@@ -109,6 +117,8 @@ October 2026, six subreddits, about 2.4 million records. Details are in `docs/`.
 ## Write-ups
 
 - `docs/bot-calibration-study.md`: every pre-registered round, predictions and results.
+- `reports/socialscope-findings-2026-11-19.md`: every result to Nov 19, 2026, with its source file.
+- `docs/repull-results.md` and `docs/repull-explained.md`: the corrected classifier figures.
 - `docs/claim-check-oct13-19.md`: misinformation rating for one week.
 - `docs/foreign-influence-reports.md`: what EU, French, Taiwanese, UK, Meta and OpenAI reports describe, and what was borrowed from them.
 

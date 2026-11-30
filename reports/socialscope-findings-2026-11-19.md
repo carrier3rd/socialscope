@@ -529,3 +529,16 @@ downloading. Two checks:
 | ukraine | 517 / 9,000 | 411 / 6,163 | 460 / 8,959 | 391 / 6,633 | 573 / 13,666 | – | – / 11,528 | – | 479 / 7,384 | – | 463 / 7,337 | – | – | – | – | – |
 | worldnews | – | – | – | – | – | – | – | – | – | – | – | – | 4,659 / – | 5,128 / – | 4,979 / – | 251 / – |
 | youtubedrama | – | – | – | – | – | – | – | – | – | – | – | – | 408 / 5,671 | 433 / 7,599 | 422 / 7,196 | 23 / 239 |
+
+## Corrections since publication (added Nov 30, 2026; the body above is unchanged)
+
+- **Bluesky window.** The body gives the test window as Nov 20-Dec 11. The window was set on Nov 26, before any
+  window data existed, as **Nov 27 to Dec 17, 2026 (UTC), 21 days**; Nov 27-Dec 3 is the baseline week and
+  everything before Nov 27 is development data (`docs/bluesky-politics-predictions.md`, addendum of Nov 26).
+- **Forward test (Nov 2 model).** The body lists its scores as frozen (`ecc58ed`) and predictions 1, 2, 3 and 5 as
+  pending for Dec 1. The frozen scores file and its model were later found to be lost: they were written in a
+  temporary cloud container on Nov 2-3 and never copied out (`docs/forward-test-recovery.md`). On Nov 28 the owner
+  decided that prediction 1 is scored as registered, prediction 4 stands as recorded (22 flagged, 1.1%), and
+  predictions 2, 3 and 5 are unscorable as registered; they are also scored on a rebuilt file as labelled
+  deviations that never count as hits or misses (`docs/forward-test-deviation-2026-11-28.md`). A second forward
+  test is registered in `docs/forward-test-2-predictions.md`.

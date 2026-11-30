@@ -675,3 +675,25 @@ Details: docs/insub-training-predictions.md. On fresh bans of accounts active in
 This is the first result that clearly beats account age at a low false-alarm rate on honest data. The hijack signature,
 an established account turning to new subs and NSFW solicitation shortly before listing, drives it. Forward test still
 needed.
+
+## Addendum, Nov 30 2026: later recorded figures (corrected Nov 30 2026; nothing above is changed)
+
+The section above was the last entry in this file, so its headline is out of date. The figures that replace it:
+
+- **The 67% / AUC 0.97 / "about 40% precision" headline was inflated.** On re-pulled histories cut at the listing
+  date, the in-sub classifier reaches 62% recall (55-69%) at 1.7% false alarms on test controls (8 of 478), AUC
+  0.931 (0.908-0.952). Like for like with the threshold method used for the 67%, it is 57% (50-64%). Source:
+  `docs/repull-results.md` (scored Nov 10, reproduced by a second run). Plain-language version:
+  `docs/repull-explained.md`. Precision at an assumed 1% bot share is given as 27% (bootstrap 18-58%) in
+  `reports/socialscope-findings-2026-11-19.md`.
+- **On a live week the model caught far less.** The Nov 10-16 bot check flagged 20.7% (17 of 82) of known bots at
+  the strict line, against a predicted 45-75%, and 2.7% of random controls (`docs/nov10-botcheck-results.md`).
+- **The forward test of the Nov 2 model lost its frozen scores** (`docs/forward-test-recovery.md`); how it is scored
+  now is in `docs/forward-test-deviation-2026-11-28.md`.
+
+**Two meanings of "v7.1".** In this file "v7.1" is the account-age rule tier (the primary tier: young_account,
+young_account_true, posts_only, tourist). Files from Nov 9 on (the bot checks, forward test 2, the Lookup tab) use
+"v7.1" for the re-pull gradient-boosting model. The "v7.1 primary tier" above is always the age-rule tier.
+
+**Round 4 sub count.** The round 4 entry says 14 subs but names 13; the tier 1 pulls hold 13 subs
+(`reports/socialscope-findings-2026-11-19.md`, section 2.1), and the entry notes h3snark was on break.

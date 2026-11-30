@@ -174,6 +174,13 @@ def pull(kind, sub, start, end, path, fields, pause):
     return count
 
 
+def day_bounds(start_day, end_day, utc_offset=-4):
+    """Epoch seconds of start_day 00:00 and end_day 00:00 (exclusive) at the given offset from UTC."""
+    tz = timezone(timedelta(hours=utc_offset))
+    return (datetime.fromisoformat(start_day).replace(tzinfo=tz).timestamp(),
+            datetime.fromisoformat(end_day).replace(tzinfo=tz).timestamp())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--subs", nargs="+", required=True, help="subreddit names without r/")
@@ -184,10 +191,14 @@ def main():
     ap.add_argument("--all-fields", action="store_true", help="keep every field (files get much bigger)")
     ap.add_argument("--pause", type=float, default=0.5, help="seconds between requests, to be polite to the API")
     ap.add_argument("--keep-jsonl", action="store_true", help="keep the unzipped .jsonl next to each zip")
+    # Added Nov 30, 2026: ET above is fixed at UTC-4 (summer time), so from Nov 2 to mid-March every day boundary
+    # is an hour early (--end 2026-12-01 stopped at Nov 30 23:00 EST). Pass --utc-offset -5 for winter dates.
+    # The default keeps every existing caller (weekly pulls) exactly as before.
+    ap.add_argument("--utc-offset", type=float, default=-4,
+                    help="hours from UTC for the --start/--end day boundaries (default -4, EDT; use -5 Nov-Mar)")
     a = ap.parse_args()
 
-    start = datetime.fromisoformat(a.start).replace(tzinfo=ET).timestamp()
-    end = datetime.fromisoformat(a.end).replace(tzinfo=ET).timestamp()
+    start, end = day_bounds(a.start, a.end, a.utc_offset)
     last_day = (datetime.fromisoformat(a.end) - timedelta(days=1)).date().isoformat()
     label = f"{a.start}_to_{last_day}"
     base = a.out

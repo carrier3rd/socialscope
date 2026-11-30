@@ -20,7 +20,7 @@ and prints the sha256 of scores_frozen.csv. Prints no username.
 
 Usage: python -I scripts/fwd2/score_fwd2.py [--out DIR] [--users FILE --hist DIR --no-exclusion-file (tests only)]
 """
-import argparse, csv, json, os, platform, sys
+import argparse, csv, json, os, platform, sys, tempfile, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fwd2 as F
@@ -28,6 +28,64 @@ C = F.C
 from socialscope import lookup_core as LC  # noqa: E402
 
 COLS = ["account", "score", "strict", "line2", "line5", "solicit_handle", "solicit_broad", "gate", "n_items", "age_days"]
+
+
+def _lines(path):
+    """(raw line, record) for every readable line of a .zip (every member) or .jsonl, like common.iter_jsonl."""
+    def read(fh):
+        for line in fh:
+            try:
+                yield line, json.loads(line)
+            except json.JSONDecodeError:
+                continue
+    if path.endswith(".zip"):
+        z = zipfile.ZipFile(path)
+        for n in z.namelist():
+            with z.open(n) as fh:
+                yield from read(fh)
+    else:
+        with open(path, "rb") as fh:
+            yield from read(fh)
+
+
+def spill_by_account(files, users, tmp_dir, flush_bytes=64 << 20):
+    """Fixed Nov 30, 2026 (Dec 1 rehearsal): this step used to keep every drawn account's raw records in one dict.
+    The 2,100 histories are 1.7 million records, 4.1 GB of JSON, about 14 GB as Python objects, on a 7.2 GB server.
+    Now the files are read once and each record's raw line is appended to <tmp_dir>/<draw index>.jsonl (no
+    username in a file name), and records_of(u) parses one account's lines back. Same records, same order (posts
+    file, then comments file, file order), same cutoff rule, so analyze() sees exactly what it saw before.
+    Returns (records dropped at or after the data cutoff, records_of)."""
+    index = {u: i for i, u in enumerate(users)}
+    buf, size, late = {}, 0, 0
+
+    def flush():
+        for i, chunk in buf.items():
+            with open(os.path.join(tmp_dir, f"{i}.jsonl"), "ab") as fh:
+                fh.writelines(chunk)
+        buf.clear()
+
+    for f in files:
+        for line, r in _lines(f):
+            u = r.get("author") if isinstance(r, dict) else None
+            if u not in index:
+                continue
+            if float(r.get("created_utc") or 0) >= F.DATA_CUTOFF:
+                late += 1
+                continue
+            buf.setdefault(index[u], []).append(line if line.endswith(b"\n") else line + b"\n")
+            size += len(line)
+            if size >= flush_bytes:
+                flush()
+                size = 0
+    flush()
+
+    def records_of(u):
+        p = os.path.join(tmp_dir, f"{index[u]}.jsonl")
+        if not os.path.exists(p):
+            return []
+        with open(p, "rb") as fh:
+            return [json.loads(line) for line in fh]
+    return late, records_of
 
 
 def main():
@@ -52,16 +110,8 @@ def main():
     oldest = json.load(open(paths["oldest.json"]))
     parts = os.path.join(a.hist, "_parts")
     done = lambda u: u in oldest and all(os.path.exists(os.path.join(parts, f"{u}_{k}.jsonl.done")) for k in ("posts", "comments"))
-    wanted = set(users)
-    by, late = {}, 0
-    for k in ("posts.zip", "comments.zip"):
-        for r in C.iter_jsonl(paths[k]):
-            u = r.get("author")
-            if u in wanted:
-                if float(r.get("created_utc") or 0) >= F.DATA_CUTOFF:
-                    late += 1
-                    continue
-                by.setdefault(u, []).append(r)
+    tmp = tempfile.TemporaryDirectory(prefix="score_fwd2_")   # private: raw lines per account, deleted at exit
+    late, records_of = spill_by_account([paths["posts.zip"], paths["comments.zip"]], users, tmp.name)
     counts = {"drawn": len(users), "listed_before_dec1": 0, "pull_not_finished": 0, "no_items": 0,
               "items_at_or_after_cutoff_dropped": late}
     rows, cohort = [], []
@@ -74,7 +124,7 @@ def main():
         if not a.no_exclusion_file and not done(u):
             counts["pull_not_finished"] += 1
             continue
-        R = LC.analyze(u, by.get(u, []), oldest.get(u), M)
+        R = LC.analyze(u, records_of(u), oldest.get(u), M)
         if "error" in R:
             counts["no_items"] += 1
             continue
@@ -87,6 +137,7 @@ def main():
         cohort.append(u)
         if len(cohort) % 100 == 0:
             print(f"scored {len(cohort)}", flush=True)
+    tmp.cleanup()
     os.makedirs(a.out, exist_ok=True)
     sf = os.path.join(a.out, "scores_frozen.csv")
     with open(sf, "w", newline="", encoding="utf-8") as fh:

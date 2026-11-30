@@ -126,5 +126,35 @@ class TestSums(unittest.TestCase):
             self.assertEqual(sums.check(d), 1)
 
 
+class TestPullRetry(unittest.TestCase):
+    def _run(self, errors):
+        import io, urllib.error
+        from unittest import mock
+        calls = []
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake(req, timeout=None):
+            calls.append(1)
+            if errors:
+                code, body = errors.pop(0)
+                raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body.encode()))
+            return Resp(json.dumps({"data": [{"id": "a"}]}).encode())
+        with mock.patch.object(reddit_pull.urllib.request, "urlopen", fake), mock.patch.object(reddit_pull.time, "sleep"):
+            return reddit_pull._get("http://x"), len(calls)
+
+    def test_busy_422_is_retried(self):
+        self.assertEqual(self._run([(422, '{"error":"Timeout. Maybe slow down a bit"}')]), ([{"id": "a"}], 2))
+
+    def test_other_422_still_stops(self):
+        with self.assertRaises(reddit_pull.BadRequest):
+            self._run([(422, '{"error":"bad parameter"}')])
+
+
 if __name__ == "__main__":
     unittest.main()

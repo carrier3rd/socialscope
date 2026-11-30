@@ -79,6 +79,14 @@ def _variants(kind, sub, after, before, fields):
                 yield (dates, lim, use_fields), q
 
 
+def _busy(body):
+    """Fixed Nov 30, 2026: Arctic Shift answers an overloaded query with 422 "Timeout. Maybe slow down a bit".
+    That was treated as a bad request and ended the pull; it is now retried with back-off, as socialscope/arctic.py
+    already does."""
+    b = body.lower()
+    return "timeout" in b or "slow down" in b
+
+
 def _get(url, tries=6):
     delay = 2
     for attempt in range(tries):
@@ -87,11 +95,16 @@ def _get(url, tries=6):
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = json.loads(r.read().decode("utf-8"))
             if isinstance(data, dict) and data.get("error"):
+                if _busy(str(data["error"])) and attempt < tries - 1:
+                    print(f"    server busy, retrying in {delay}s ({str(data['error'])[:80]})", flush=True)
+                    time.sleep(delay)
+                    delay = min(delay * 2, 60)
+                    continue
                 raise BadRequest(str(data["error"]))
             return data.get("data", data) if isinstance(data, dict) else data
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")[:300]
-            if e.code in (400, 404, 422):
+            if e.code in (400, 404, 422) and not _busy(body):
                 raise BadRequest(f"{e.code}: {body}")
             if attempt == tries - 1:
                 raise

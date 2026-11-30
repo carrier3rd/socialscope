@@ -1,61 +1,91 @@
-"""M1 literal-string contrast, September 2026 sitewide dump: DEVELOPMENT look, not a registered test.
+"""M1 literal-string contrast on one month of the sitewide keyword filter output: DEVELOPMENT look, not a
+registered test. (The file keeps its first name; the month is now a parameter, --month YYYY-MM.)
 
-Runs on the server against the kwfilter output (read-only):
-    ~/socialscope_data/dumps/kwstudy/2026-09/  (or $KW_BASE)
+Reads the kwfilter output for the month (read-only):
+    ~/socialscope_data/dumps/kwstudy/<month>/          (or --base / $KW_BASE)
 Writes aggregates only (no usernames, no texts, no per-account rows) to
-    ~/socialscope_data/kwstudy_results/2026-09/m1/  (or $KW_OUT)
+    ~/socialscope_data/kwstudy_results/<month>/m1/     (or --out / $KW_OUT)
+    m1_results.json        aggregates. PRIVATE AS IS: it names subs and carries small counts; quote from it only
+                           after checking each number, never commit it whole to the public repo.
+    m1_forms_PRIVATE.json  the raw invisible word forms seen (dodge spellings, glued handles; a glued handle can be
+                           an account name). Never commit or quote it publicly.
+
+Revised Nov 30 2026 after an independent blind review of the first version (commit fa98581). What each finding
+changed is marked "[review N]" in the code. The September numbers made with the first version are superseded.
 
 What it does, per name (8 targets, 4 placebo names):
-  * Classifies every kept trigger item (posts: title+selftext; comments: body) by Reddit-search visibility of the
-    name's assumed search token, using the step-zero rules (Nov 30 2026, post search): case-insensitive, splits on
-    any non-alphanumeric character (so possessives, `_` and `-` split), no fuzzy, no substring. Forms not settled
-    by step zero (plural `name+s`, camelCase glue) are AMBIGUOUS and left out of both arms.
-      visible   = the token appears as a whole word
-      invisible = only glued handles / misspellings / dodge spellings / other words for the same person
-  * Sub exclusion: Hasan uses S1's four excluded subs; every other name uses the eight feud subs (design 6.3:
-    "generic query, feud subs excluded").
-  * Topic tier (design 6.2, simplified): on-topic = an anchor tag of the name, or a bare form plus a streamer
-    context word with no lookalike flag. Wrong-person proxy = visible bare form with a lookalike flag (tier X).
-  * Outcome: direct replies (posts: top-level comments; comments: direct replies) within 7 days, by other
-    accounts, minus [deleted], AutoModerator, mod-distinguished and *bot-suffixed accounts. An OUTSIDER reply is
-    one whose author has no earlier row of any kind in that sub anywhere in this filtered September data.
-  * Rates with 95% intervals (item bootstrap; Wilson for proportions), reachable/unreachable ratios, the ratio
-    against the pooled placebo names, a within-sub Mantel-Haenszel ratio (sub-cluster bootstrap), and the S1
-    avoidance pattern (where replies land vs where mentions are, plus an account-level permutation check).
+  * Classifies each trigger item's own text (posts: title + selftext; comments: body) by Reddit-search visibility
+    of the name's token, using the step-zero rules (Nov 30 2026, post search): case-insensitive, any
+    non-alphanumeric character splits words (possessives, `_` and `-` split), no fuzzy, no substring. Forms step
+    zero did not test (plural name+s, camelCase glue) are AMBIGUOUS and left out of every arm.
+  * Exposure is judged per reply, at reply time, on the thread [review 4]: exposed by the post (the thread's post
+    names the token; post search, confirmed by step zero), exposed by an earlier comment only (comment search,
+    UNCONFIRMED until step zero part 4), or unexposed.
+  * Arms (design 8.2), on-topic = tier A or C (C includes a bare form under a tier A post or parent):
+      vis_on               own text visible, thread post visible (post-exposed; the confirmed version)
+      vis_on_comment_only  own text visible, post not visible (UNCONFIRMED: rests on comment search)
+      vis_X / vis_D        wrong-person (lookalike flag) / bare form alone, same exposure split
+      inv_on               HEADLINE invisible arm: glued handles, misspellings, dodge spellings (and the split
+                           form "loner box") only [review 3]; post not visible; not visible for any other name in
+                           the item or its post [review 6]. Only replies unexposed by any route count.
+      inv_other            "other words for the same person" (surname, community name, brand), its own arm
+  * Outcome unit: the THREAD with at least one outsider reply (design 16) [review 7]; items, replies and accounts
+    are reported as description. Replies: direct replies within 7 days, by other accounts; dropped and counted
+    per arm: [deleted], AutoModerator, a utility-bot list, mod-distinguished, removed bodies, self-replies.
+  * OUTSIDER = new to the sub: no post or comment in that sub in the 28 days before the reply (design 7.1). The
+    answer comes from a pluggable index [review 1]: --index FILE.py, a module with
+        open_index(month, lookback_days, sealed) -> object with
+            author_hash(author) -> hashable          (the index's own salted hash)
+            new_to_sub(author_hash, sub, t) -> bool | None   (None = not covered; such replies are left out)
+            label (str), coverage_biased (bool)
+            optional: thread_size_at(thread_id, t) -> int | None     (comment count before t; matching)
+                      baseline_outsider_share(sub, day) -> float|None (all replies in that sub and UTC day)
+    Without --index the old keyword-row version is used as a LABELLED FALLBACK: it sees an account's activity
+    only next to keyword items, so it calls regulars of keyword-sparse subs "new" (the review's synthetic world:
+    57% "outsiders" in sparse subs, 0% in a dense one, with no real outsiders). Every output made with it is
+    marked "coverage-biased, do not read".
+  * Ratios: crude thread-level ratio (thread bootstrap) and a matched Mantel-Haenszel ratio within strata of
+    sub x item type x thread age x thread size [review 5] (sub-cluster bootstrap). When more than 2.5% of draws
+    are not finite the upper limit is "unbounded"; a zero arm reports its 3/n upper bound [review 7].
+  * One development headline, declared here before this version's output was read [review 9]: the matched MH
+    ratio, post unit, Hasan, S1 exclusions, vis_on over inv_on. Everything else is exploratory.
 
-Usernames exist only in memory (as Python hashes) and are never written.
+Sealed window: Oct 6-19 2026 (US Eastern) is never read. The script refuses a base path inside a sealed/ or
+_stage/ folder, stops if any input row falls in the window, and leaves out items whose 7-day follow window
+touches it. Usernames exist only in memory, hashed, and are never written.
 """
-import collections, datetime, glob, io, json, math, os, re, sys, time
+import argparse, bisect, collections, datetime, glob, hashlib, importlib.util, io, json, math, os, re, secrets, sys
+import time, zlib
 import numpy as np
-import zstandard
 
-BASE = os.environ.get("KW_BASE", os.path.expanduser("~/socialscope_data/dumps/kwstudy/2026-09"))
-OUT = os.environ.get("KW_OUT", os.path.expanduser("~/socialscope_data/kwstudy_results/2026-09/m1"))
 SEED = 20260930
 NBOOT = 2000
 FOLLOW_H = 168                      # replies counted within 7 days of the item
-T0 = int(datetime.datetime(2026, 9, 1, tzinfo=datetime.timezone.utc).timestamp())
-ITEM_END = int(datetime.datetime(2026, 9, 24, tzinfo=datetime.timezone.utc).timestamp())   # items Sep 1-23 (UTC)
-LB14_START = int(datetime.datetime(2026, 9, 15, tzinfo=datetime.timezone.utc).timestamp())  # look-back >= 14 days
+LOOKBACK_DAYS = 28                  # design 7.1 "new to sub"
+# sealed reserve window (owner decision Nov 30 2026): 2026-10-06 00:00 to 2026-10-20 00:00 US Eastern (EDT, UTC-4),
+# the same epoch bounds as the filter's 2026-10 run
+SEALED = (1791259200, 1792468800)
 
 S1_EXCL = {"destiny", "asmongold", "livestreamfail", "h3h3productions"}
 FEUD = S1_EXCL | {"hasan_piker", "leftoversh3", "dggsnark", "fearand"}
 
 TARGETS = ["hasan", "destiny", "ethan", "pakman", "profdave", "asmon", "hutch", "lonerbox"]
 PLACEBOS = ["ludwig", "xqc", "pokimane", "atrioc"]
+NAMES = TARGETS + PLACEBOS
 
-# name -> visible token, regexes on the lower-cased alnum token for each invisible kind, glued-exception regex
-#   glued  : token contains the visible token but is not it (and is not an ambiguous plural/camelCase form)
+# name -> visible token and regexes on the lower-cased alnum token for each invisible kind
+#   glued  : token contains the visible token but is not it (and is not an ambiguous plural/camelCase form);
+#            glue_any: anywhere in the token; glued_re: only tokens matching this regex; glued_skip: never these
 #   other kinds: token (or, for "phrase", the whole text) matches
-#   Dodge spellings / nicknames are NOT in this public file (some are insults; design 6.1 keeps them in the private
-#   keyword file). They are loaded at run time from PRIVATE_TERMS: {"dodge": {name: regex}, "anchor_extra": {name: regex}}.
-PRIVATE_TERMS = os.environ.get("KW_PRIVATE_TERMS", os.path.expanduser("~/kwstudy/m1_private_terms.json"))
-CFG = {
+#   Dodge spellings / nicknames are NOT in this public file (design 6.1 keeps them in the private keyword file).
+#   They are loaded at run time from the private terms file: {"dodge": {name: regex}, "anchor_extra": {name: regex}}.
+CFG_RAW = {
     "hasan":    dict(v="hasan", misspell=r"^(?:hass+an|hasaan|hassaan)$", other=r"^(?:piker|pikers|pikerchu)$"),
     "destiny":  dict(v="destiny", other=r"^(?:dgg|bonnell?|omniliberal)$"),
     "ethan":    dict(v="ethan", other=r"^(?:h3h3\w*|h3pod\w*|teddyfresh)$"),
     "pakman":   dict(v="pakman", glue_any=True),
-    "profdave": dict(v="dave", other=r"^farina$", glue_any=True),
+    # [review 12] "dave" glued anywhere caught ordinary words (Davenport); only the handle forms count as glued
+    "profdave": dict(v="dave", other=r"^farina$", glued_re=r"^(?:prof|professor)dave\w*$|^davefarina\w*$"),
     "asmon":    dict(v="asmongold", other=r"^(?:asmon|asmons|asmond|asmondgold|zackrawrr)$"),
     "hutch":    dict(v="hutch", glued_skip=r"^hutchins"),
     "lonerbox": dict(v="lonerbox", misspell=r"^lonrbox$", phrase=r"\blone?r\s+box\b"),
@@ -64,23 +94,17 @@ CFG = {
     "pokimane": dict(v="pokimane", other=r"^(?:poki|imane)$"),
     "atrioc":   dict(v="atrioc"),
 }
-if os.path.exists(PRIVATE_TERMS):
-    with open(PRIVATE_TERMS, encoding="utf-8") as _fh:
-        _P = json.load(_fh)
-else:
-    _P = {"dodge": {}, "anchor_extra": {}}
-    print("WARNING: private terms file missing; dodge arms will be empty", file=sys.stderr)
-for _n, _rx in _P.get("dodge", {}).items():
-    CFG[_n]["dodge"] = _rx
-for c in CFG.values():
-    for k in ("misspell", "dodge", "other", "glued_skip", "phrase"):
-        if k in c:
-            c[k] = re.compile(c[k])
+# [review 3] the headline invisible arm: spellings of the name the bare-token search cannot find (design 8.2 and
+# the step-zero consequence in section 22). "split" is lonerbox's "loner box", a spelling of the same handle.
+# "other" (a different word for the same person) is insider vocabulary and is reported as its own arm.
+HEADLINE_KINDS = {"glued", "misspell", "dodge", "split"}
+NEVER = 1 << 62
 
-# anchor regexes (from kwfilter.py PATTERNS, tags NAME.A*, minus private nicknames), used to ask whether a REPLY
-# names the target. Note: the Hasan entry includes the bare token, so it cannot separate the target from namesakes.
-ANCHOR = {
-    "hasan": r"\bhasan[\s_-]*(?:piker|abi)\b|\bhasanabi\w*|\bpiker\b|\bpikerchu\b|\bhasan\b",
+# [review 8] anchors = the filter's tier-A patterns (runpod/kwstudy/kwfilter.py, private repo, tags NAME.A*),
+# minus private nicknames, used to ask whether a REPLY names the target unambiguously. No anchor contains its
+# name's bare token (the first version's Hasan entry did); bare-token mentions are recorded in a separate bit.
+ANCHOR_RAW = {
+    "hasan": r"\bhasan[\s_-]*(?:piker|abi)\b|\bhasanabi\w*|\bhasanthehun\b|\bpiker\b|\bpikerchu\b",
     "destiny": r"\bdgg\b|\bdestiny\.?\s?gg\b|\bbonnell?\b|\bomni\s?liberal\b|\bdestinyhq\w*",
     "ethan": r"\bethan\s+klein\b|\bh3h3\w*|\bh3\s*pod(?:cast)?\b|\bhila\s+klein\b|\bteddy\s*fresh\b",
     "pakman": r"pakman",
@@ -88,57 +112,79 @@ ANCHOR = {
     "asmon": r"\basmon\w*|\bzackrawrr\b",
     "hutch": r"\bhutchpol\b",
     "lonerbox": r"\blone?r\s?box\b",
-    "ludwig": r"\bahgren\b|\bludwig\b",
+    "ludwig": r"\bahgren\b",
     "xqc": r"\bxqc\w*|\bfelix\s+lengyel\b",
     "pokimane": r"\bpokimane\b|\bimane\s+anys\b",
     "atrioc": r"\batrioc\w*|\bbrandon\s+ewing\b",
 }
-for _n, _rx in _P.get("anchor_extra", {}).items():
-    ANCHOR[_n] = ANCHOR[_n] + "|" + _rx
-ANCHOR = {k: re.compile(v, re.I) for k, v in ANCHOR.items()}
+
+# [review 9] the single development headline, fixed before this version's output was read
+DEV_HEADLINE = {"table": "post|hasan|s1", "statistic": "mh_matched (vis_on over inv_on, threads with an outsider reply)",
+                "note": "declared Nov 30 2026 with the review fixes, before any output of this version was read. "
+                        "September 2026 output of the first version was read, so September is not a clean "
+                        "development month for this number; every other number is exploratory."}
 
 TOKEN = re.compile(r"[A-Za-z0-9]+")
 URL = re.compile(r"\]\([^)]*\)|https?://\S+|www\.\S+", re.I)
+CAMEL = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
 
+# ---------------------------------------------------------------- configuration
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def load_config(private_terms=None):
+    """-> (cfg with compiled regexes, anchors, info dict with sha256 of the terms file and of the config)."""
+    raw_terms = b""
+    if private_terms and os.path.exists(private_terms):
+        with open(private_terms, "rb") as fh:
+            raw_terms = fh.read()
+        P = json.loads(raw_terms.decode("utf-8"))
+    else:
+        P = {"dodge": {}, "anchor_extra": {}}
+        print("WARNING: private terms file missing; dodge arms will be empty", file=sys.stderr)
+    raw = {k: dict(v) for k, v in CFG_RAW.items()}
+    for n, rx in P.get("dodge", {}).items():
+        raw[n]["dodge"] = rx
+    anchors = dict(ANCHOR_RAW)
+    for n, rx in P.get("anchor_extra", {}).items():
+        anchors[n] = anchors[n] + "|" + rx
+    # [review 9] fingerprints, so a later month can be held to the same terms (--expect-*-sha256)
+    info = {"terms_file_sha256": sha256_bytes(raw_terms) if raw_terms else None,
+            "cfg_sha256": sha256_bytes(json.dumps({"cfg": raw, "anchors": anchors, "headline_kinds": sorted(HEADLINE_KINDS)},
+                                                  sort_keys=True).encode())}
+    cfg = {}
+    for n, c in raw.items():
+        c = dict(c)
+        for k in ("misspell", "dodge", "other", "glued_skip", "glued_re", "phrase"):
+            if k in c:
+                c[k] = re.compile(c[k])
+        cfg[n] = c
+    return cfg, {k: re.compile(v, re.I) for k, v in anchors.items()}, info
+
+
+# ---------------------------------------------------------------- classification
 def glued_ok(c, low):
-    """A glued handle: alphabetic, contains the token, starts with it (or anywhere for names whose handle ends with it)."""
+    """A glued handle: alphabetic, contains the token and is not it; starts with it unless glue_any/glued_re."""
     v = c["v"]
     if not low.isalpha() or v not in low or low == v:
         return False
     if c.get("glued_skip") and c["glued_skip"].search(low):
         return False
-    return c.get("glue_any") or low.startswith(v)
-CAMEL = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
-
-LOG_PATH = os.path.join(OUT, "run.log")
-FORMS = collections.Counter()
+    if c.get("glued_re"):
+        return bool(c["glued_re"].search(low))
+    return bool(c.get("glue_any")) or low.startswith(v)
 
 
-def log(msg):
-    line = f"{datetime.datetime.now().strftime('%H:%M:%S')} {msg}"
-    print(line, flush=True)
-    with open(LOG_PATH, "a", encoding="utf-8") as fh:
-        fh.write(line + "\n")
-
-
-def rows(sub):
-    for f in sorted(glob.glob(os.path.join(BASE, sub, "*.jsonl.zst"))):
-        with open(f, "rb") as fh:   # read-only
-            r = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(fh), encoding="utf-8")
-            for line in r:
-                if line.strip():
-                    yield json.loads(line)
-
-
-def classify(name, text):
-    """-> ('visible'|'ambiguous'|'invisible'|None, set of invisible kinds)."""
-    c = CFG[name]; v = c["v"]
-    vis = amb = False; kinds = set()
+def classify(c, text):
+    """-> ('visible'|'ambiguous'|'invisible'|None, set of invisible kinds). c = one name's config."""
+    v = c["v"]
+    amb = False; kinds = set()
     for m in TOKEN.finditer(text):
         raw = m.group(0); low = raw.lower()
         if low == v:
-            vis = True; break
+            return "visible", set()
         if glued_ok(c, low):
             if low in (v + "s", v + "es"):
                 amb = True; continue                       # plural: untested in step zero
@@ -149,8 +195,6 @@ def classify(name, text):
         for k in ("misspell", "dodge", "other"):
             if c.get(k) and c[k].search(low):
                 kinds.add(k)
-    if vis:
-        return "visible", set()
     if c.get("phrase") and c["phrase"].search(text):
         kinds.add("split")
     if amb:
@@ -160,29 +204,68 @@ def classify(name, text):
     return None, set()
 
 
+def visible_names(cfg, text):
+    """Names whose search token appears as a whole word (step-zero rules)."""
+    toks = {m.group(0).lower() for m in TOKEN.finditer(text)}
+    return {n for n, c in cfg.items() if c["v"] in toks}
+
+
+def name_prefixes(tags):
+    """[review 2] every name tag counts, lookalike (x_) flags included. (In kwfilter.py an x_ flag is only ever
+    added next to the name's bare tag, so no x_-only item exists in the filter output; this is a safeguard.)"""
+    return {t.split(".")[0] for t in tags if not t.startswith(("co.", "phr."))}
+
+
 def tier(name, tags):
-    """A/C = on-topic; X = lookalike-flagged bare form; D = bare form alone."""
+    """A/C = on-topic; X = lookalike-flagged bare form; D = bare form alone.
+    [review 2] A is checked before X. That is right for the filter as written: no NAME.A* pattern in kwfilter.py
+    matches a bare first name (hasan.A_* need piker/abi/hasanabi/hasanthehun/piker or a nickname), so an A tag
+    always means an unambiguous form is present."""
     if any(t.startswith(name + ".A") for t in tags):
         return "A"
-    xflag = any(t.startswith(name + ".x_") for t in tags)
-    if xflag:
+    if any(t.startswith(name + ".x_") for t in tags):
         return "X"
     if "co.context" in tags:
         return "C"
     return "D"
 
 
-def is_bot(a):
+def load_bot_list(path):
+    if not path or not os.path.exists(path):
+        return None, None
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    names = {ln.strip().lower() for ln in raw.decode("utf-8").splitlines() if ln.strip() and not ln.startswith("#")}
+    return names, sha256_bytes(raw)
+
+
+def bot_reason(a, botlist):
+    """[review 12] design 4: [deleted], AutoModerator and a frozen list of utility bots. Without a list file the
+    old suffix rule is used as a labelled fallback (it also drops ordinary names ending in "bot")."""
     al = a.lower()
-    return al in ("[deleted]", "automoderator") or al.endswith("bot") or al.endswith("_bot") or al.endswith("-bot")
+    if al in ("", "[deleted]"):
+        return "deleted"
+    if al == "automoderator":
+        return "automoderator"
+    if botlist is not None:
+        return "utility_bot" if al in botlist else None
+    if al.endswith("bot"):
+        return "bot_suffix_fallback"
+    return None
 
 
+# ---------------------------------------------------------------- statistics
 def wilson(k, n, z=1.96):
     if n == 0:
         return [None, None, None]
     p = k / n; d = 1 + z * z / n
     c = (p + z * z / (2 * n)) / d; h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
     return [round(p, 5), round(max(0, c - h), 5), round(min(1, c + h), 5)]
+
+
+def rng_for(name):
+    """[review 12] one generator per table, seeded from a stable key, so tables do not shift each other."""
+    return np.random.default_rng([SEED, zlib.crc32(name.encode())])
 
 
 def boot_means(x, rng, nboot=NBOOT):
@@ -197,430 +280,671 @@ def boot_means(x, rng, nboot=NBOOT):
     return out
 
 
-def ci(arr):
-    a = np.asarray(arr); a = a[np.isfinite(a)]
-    if len(a) == 0:
-        return [None, None]
-    return [round(float(np.percentile(a, 2.5)), 4), round(float(np.percentile(a, 97.5)), 4)]
-
-
-def safe_ratio(a, b):
+def ratio_draws(a, b):
+    """a / b per draw; a zero denominator gives +inf (0/0 too: no finite ratio)."""
+    a = np.asarray(a, dtype=float); b = np.asarray(b, dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
-        r = np.asarray(a, dtype=float) / np.asarray(b, dtype=float)
-    r[~np.isfinite(r)] = np.nan
+        r = a / b
+    r[~np.isfinite(r)] = np.inf
     return r
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    t_start = time.time()
-    log("m1_sep start (development look; read-only on dumps)")
-    names = TARGETS + PLACEBOS
+def ci_ratio(draws):
+    """[review 7] 95% percentile interval that keeps the non-finite draws (as +inf) instead of dropping them: when
+    more than 2.5% of draws are not finite the upper limit is "unbounded"."""
+    d = np.asarray(draws, dtype=float)
+    if len(d) == 0:
+        return {"lo": None, "hi": None, "nonfinite_share": None}
+    d = np.where(np.isfinite(d), d, np.inf)
+    lo = float(np.quantile(d, 0.025, method="inverted_cdf"))
+    hi = float(np.quantile(d, 0.975, method="inverted_cdf"))
+    return {"lo": round(lo, 4) if math.isfinite(lo) else "unbounded",
+            "hi": round(hi, 4) if math.isfinite(hi) else "unbounded",
+            "nonfinite_share": round(float(np.mean(~np.isfinite(d))), 4)}
 
-    # ---------------------------------------------------------------- 1. items
-    # items[key] = dict(sub, t, a(hash), unit, per-name info)
-    items = {}
-    s1_check = collections.Counter()
-    for unit, sub in (("post", "posts/trig"), ("comment", "comments/trig")):
-        n = 0
-        for d in rows(sub):
-            n += 1
-            tags = d.get("kw") or []
-            prefixes = {t.split(".")[0] for t in tags if not t.startswith(("co.", "phr.")) and ".x_" not in t}
-            if unit == "post":
-                text = (d.get("title") or "") + "\n" + (d.get("selftext") or "")
-                key = "t3_" + d["id"]
-            else:
-                text = d.get("body") or ""
-                key = "t1_" + d["id"]
-            sr = (d.get("subreddit") or "").lower()
-            text = URL.sub(" ", text)                  # link targets and bare URLs are not classified
-            per = {}
-            for nm in names:
-                if nm not in prefixes:
-                    continue                           # only items the matcher kept for this name
-                cls, kinds = classify(nm, text)
-                if cls is None:
-                    continue
-                per[nm] = (cls, tuple(sorted(kinds)), tier(nm, tags))
-                if cls == "invisible" and per[nm][2] in ("A", "C"):
-                    c = CFG[nm]
-                    for m in TOKEN.finditer(text):
-                        low = m.group(0).lower()
-                        if glued_ok(c, low):
-                            FORMS[(unit, nm, "glued", per[nm][2], low)] += 1
-                        for k in ("misspell", "dodge", "other"):
-                            if c.get(k) and c[k].search(low):
-                                FORMS[(unit, nm, k, per[nm][2], low)] += 1
-            # S1 cross-check against the filter's own flag (\bhasan\b outside the four subs)
-            hv = per.get("hasan", (None,))[0] == "visible"
-            s1_check[(unit, "mine_s1" if (hv and sr not in S1_EXCL) else "mine_not", "filter_s1" if d.get("s1") else "filter_not")] += 1
-            if not per:
-                continue
-            items[key] = dict(sub=sr, t=int(d.get("created_utc") or 0), a=hash(d.get("author") or ""),
-                              unit=unit, per=per, dist=d.get("distinguished"))
-        log(f"items {unit}: {n:,} rows read, {sum(1 for v in items.values() if v['unit'] == unit):,} carry a name")
 
-    # ---------------------------------------------------------------- 2. activity index + replies
-    first = {}                                         # hash((author, sub)) -> earliest created_utc in the data
-    seen_ids = set()
+def mh_rr(strata):
+    """Mantel-Haenszel risk ratio. strata: iterable of (a, n1, b, n0) = (vis events, vis units, inv events, inv
+    units). -> (estimate or None, num, den)."""
+    num = den = 0.0
+    for a, n1, b, n0 in strata:
+        N = n1 + n0
+        if n1 == 0 or n0 == 0:
+            continue
+        num += a * n0 / N; den += b * n1 / N
+    return (num / den if den > 0 else None), num, den
 
-    def act(d, prefix):
+
+# ---------------------------------------------------------------- the new-to-sub index
+class KeywordRowIndex:
+    """FALLBACK ONLY, coverage-biased: built from the filtered keyword rows, so an account's activity in a sub is
+    seen only where it sits next to a keyword item. Regulars of keyword-sparse subs look new. Do not read
+    anything made with it."""
+    label = "keyword-row fallback (filtered keyword rows only): COVERAGE-BIASED, DO NOT READ"
+    coverage_biased = True
+
+    def __init__(self, lookback_days=LOOKBACK_DAYS):
+        self.lookback = lookback_days * 86400
+        self._salt = secrets.token_bytes(16)       # per run; hashes never leave memory
+        self.times = collections.defaultdict(list)
+        self.seen = set()
+        self._dirty = False
+
+    def author_hash(self, author):
+        return hashlib.blake2b((author or "").encode(), key=self._salt, digest_size=12).digest()
+
+    def observe(self, d, prefix):
         fid = prefix + str(d.get("id"))
-        if fid in seen_ids:
+        if fid in self.seen:
             return
-        seen_ids.add(fid)
+        self.seen.add(fid)
         a = d.get("author")
         if not a or a == "[deleted]":
             return
-        k = hash((a, (d.get("subreddit") or "").lower()))
-        t = int(d.get("created_utc") or 0)
-        if k not in first or t < first[k]:
-            first[k] = t
+        self.times[(self.author_hash(a), (d.get("subreddit") or "").lower())].append(int(d.get("created_utc") or 0))
+        self._dirty = True
 
-    for sub, pre in (("posts/trig", "t3_"), ("posts/threads", "t3_"), ("comments/trig", "t1_"), ("comments/parents", "t1_")):
-        n = 0
-        for d in rows(sub):
-            act(d, pre); n += 1
-        log(f"activity {sub}: {n:,} rows; index {len(first):,} account-sub pairs")
+    def new_to_sub(self, author_hash, sub, t):
+        if self._dirty:
+            for v in self.times.values():
+                v.sort()
+            self._dirty = False
+        ts = self.times.get((author_hash, sub), ())
+        i = bisect.bisect_left(ts, t - self.lookback)
+        return not (i < len(ts) and ts[i] < t)
 
-    replies = []                                       # (item_key, author_hash, sub, t, mentions-bitmask or -1)
-    drop = collections.Counter()
+
+def load_index(spec, month):
+    """[review 1] the pluggable first-seen index; None/"keyword-rows" = the labelled fallback."""
+    if not spec or spec == "keyword-rows":
+        return KeywordRowIndex()
+    sp = importlib.util.spec_from_file_location("kw_newtosub_index", os.path.expanduser(spec))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    ix = mod.open_index(month=month, lookback_days=LOOKBACK_DAYS, sealed=SEALED)
+    for need in ("author_hash", "new_to_sub"):
+        if not callable(getattr(ix, need, None)):
+            sys.exit(f"index {spec}: missing {need}()")
+    return ix
+
+
+# ---------------------------------------------------------------- month and input
+def month_bounds(month):
+    y, m = (int(x) for x in month.split("-"))
+    t0 = datetime.datetime(y, m, 1, tzinfo=datetime.timezone.utc)
+    t1 = datetime.datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=datetime.timezone.utc)
+    t0, t1 = int(t0.timestamp()), int(t1.timestamp())
+    return t0, t1 - FOLLOW_H * 3600, t1           # items [t0, item_end); replies to month end
+
+
+def check_base(base):
+    parts = {p.lower() for p in re.split(r"[\\/]+", os.path.abspath(base))}
+    if parts & {"sealed", "_stage"}:
+        sys.exit(f"refusing to read {base}: sealed or staging folder")
+
+
+def file_source(base):
+    check_base(base)
+    import zstandard   # only needed for real files
+
+    def rows(stream):
+        for f in sorted(glob.glob(os.path.join(base, stream, "*.jsonl.zst"))):
+            with open(f, "rb") as fh:   # read-only
+                r = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(fh), encoding="utf-8")
+                for line in r:
+                    if line.strip():
+                        yield json.loads(line)
+    return rows
+
+
+class SealedRowError(RuntimeError):
+    pass
+
+
+def guarded(src, stream):
+    """Stop at once if a row from the sealed window appears (it would mean the filter's routing failed)."""
+    for d in src(stream):
+        try:
+            t = int(float(d.get("created_utc") or 0))
+        except (TypeError, ValueError):
+            t = 0
+        if SEALED[0] <= t < SEALED[1]:
+            raise SealedRowError(f"a row in {stream} falls in the sealed window; stopped without counting. "
+                                 "Check the filter's seal routing before running again.")
+        yield d
+
+
+# ---------------------------------------------------------------- the analysis
+def age_bin(item, post_t):
+    if item["unit"] == "post":
+        return "post"
+    h = (item["t"] - post_t) / 3600
+    return "<1h" if h < 1 else "1-6h" if h < 6 else "6-24h" if h < 24 else "1-3d" if h < 72 else "3d+"
+
+
+def size_bin(n):
+    if n is None:
+        return "na"
+    return "0" if n == 0 else "1-9" if n < 10 else "10-49" if n < 50 else "50-199" if n < 200 else "200+"
+
+
+def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print):
+    """src(stream) -> iterable of row dicts for posts/trig, posts/threads, comments/trig, comments/parents,
+    comments/replies. Returns (results, forms)."""
+    T0, ITEM_END, MONTH_END = month_bounds(month)
+    names = list(cfg)
+    observe = getattr(index, "observe", None)
+    thread_size_at = getattr(index, "thread_size_at", None)
+    baseline = getattr(index, "baseline_outsider_share", None)
+    forms = collections.Counter()
+    item_drops = collections.Counter()
+
+    def eligible_time(t):
+        # items in the month whose 7-day follow window fits in the month and does not touch the sealed window
+        return T0 <= t < ITEM_END and not (t < SEALED[1] and t + FOLLOW_H * 3600 >= SEALED[0])
+
+    # ------------------------------------------------ 1. thread posts and items
+    posts = {}                                     # "t3_<id>" -> dict(t, vis=set of names, a=set of names with A tag)
+    items = {}
+    s1_check = collections.Counter()
+
+    def add_item(d, unit, tags, text, key, thread, parent):
+        sr = (d.get("subreddit") or "").lower()
+        per = {}
+        pre = name_prefixes(tags)
+        for nm in names:
+            if nm not in pre:
+                continue
+            cls, kinds = classify(cfg[nm], text)
+            if cls is None:
+                item_drops[f"{unit}|{nm}|name_tag_but_no_classifiable_form"] += 1
+                continue
+            per[nm] = (cls, tuple(sorted(kinds)), tier(nm, tags))
+            if cls == "invisible" and per[nm][2] in ("A", "C"):
+                c = cfg[nm]
+                for m in TOKEN.finditer(text):
+                    low = m.group(0).lower()
+                    if glued_ok(c, low):
+                        forms[(unit, nm, "glued", per[nm][2], low)] += 1
+                    for k in ("misspell", "dodge", "other"):
+                        if c.get(k) and c[k].search(low):
+                            forms[(unit, nm, k, per[nm][2], low)] += 1
+        hv = per.get("hasan", (None,))[0] == "visible"
+        s1_check[(unit, "mine_s1" if (hv and sr not in S1_EXCL) else "mine_not", "filter_s1" if d.get("s1") else "filter_not")] += 1
+        if not per:
+            return
+        a = d.get("author") or ""
+        items[key] = dict(unit=unit, sub=sr, t=int(d.get("created_utc") or 0), a=index.author_hash(a), thread=thread,
+                          parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
+                          per=per, vis=visible_names(cfg, text),
+                          a_names={t.split(".")[0] for t in tags if ".A" in t})
+
     n = 0
-    for d in rows("comments/replies"):
+    for d in guarded(src, "posts/trig"):
         n += 1
-        act(d, "t1_")
+        if observe: observe(d, "t3_")
+        tags = d.get("kw") or []
+        text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
+        key = "t3_" + d["id"]
+        posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text),
+                          a={t.split(".")[0] for t in tags if ".A" in t})
+        add_item(d, "post", tags, text, key, key, None)
+    log(f"posts/trig: {n:,} rows, {len(items):,} items carry a name")
+    n = 0
+    for d in guarded(src, "posts/threads"):
+        n += 1
+        if observe: observe(d, "t3_")
+        key = "t3_" + d["id"]
+        if key not in posts:
+            text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
+            posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text), a=set())
+    log(f"posts/threads: {n:,} rows; {len(posts):,} thread posts known")
+
+    first_vis_comment = collections.defaultdict(dict)   # thread -> name -> earliest time of a visible comment
+    n = 0
+    for d in guarded(src, "comments/trig"):
+        n += 1
+        if observe: observe(d, "t1_")
+        tags = d.get("kw") or []
+        text = URL.sub(" ", d.get("body") or "")
+        th = d.get("link_id") or ""
+        t = int(d.get("created_utc") or 0)
+        for nm in visible_names(cfg, text):
+            if t < first_vis_comment[th].get(nm, NEVER):
+                first_vis_comment[th][nm] = t
+        add_item(d, "comment", tags, text, "t1_" + d["id"], th, d.get("parent_id"))
+    log(f"comments/trig: {n:,} rows; {len(items):,} items in all")
+    for d in guarded(src, "comments/parents"):
+        if observe: observe(d, "t1_")
+
+    # design 6.2 tier C also covers a bare form under a tier A post or parent
+    upgraded = 0
+    for it in items.values():
+        if it["unit"] != "comment":
+            continue
+        up = (posts.get(it["thread"]) or {}).get("a", set()) | (items.get(it["parent"]) or {}).get("a_names", set())
+        for nm, (cls, kinds, tr) in list(it["per"].items()):
+            if tr == "D" and nm in up:
+                it["per"][nm] = (cls, kinds, "C"); upgraded += 1
+    log(f"tier D -> C under a tier A post or parent: {upgraded:,}")
+
+    # ------------------------------------------------ 2. replies
+    replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
+    reply_drops = collections.defaultdict(collections.Counter)
+    bit = {nm: 1 << i for i, nm in enumerate(names)}
+    n = 0
+    for d in guarded(src, "comments/replies"):
+        n += 1
+        if observe: observe(d, "t1_")
         it = items.get(d.get("parent_id"))
         if it is None:
             continue
+        t = int(d.get("created_utc") or 0)
+        if not (0 <= t - it["t"] <= FOLLOW_H * 3600):
+            continue
         a = d.get("author") or ""
-        if is_bot(a):
-            drop["bot_or_deleted"] += 1; continue
-        if d.get("distinguished") == "moderator":
-            drop["mod_distinguished"] += 1; continue
-        if hash(a) == it["a"]:
-            drop["self_reply"] += 1; continue
-        body = d.get("body") if d.get("full") else None
-        mask = -1
+        why = bot_reason(a, botlist)
+        if why is None and d.get("distinguished") == "moderator":
+            why = "mod_distinguished"
+        body = d.get("body") if d.get("full") else None   # kwfilter: full rows for every reply to a core item
+        if why is None and body in ("[removed]", "[deleted]"):
+            why = "removed_body"
+        ah = index.author_hash(a)
+        if why is None and ah == it["a"]:
+            why = "self_reply"
+        if why:
+            reply_drops[d["parent_id"]][why] += 1; continue
+        am = bm = 0
         if body is not None:
-            mask = 0
-            for i, nm in enumerate(names):
-                if nm in it["per"] and ANCHOR[nm].search(body):
-                    mask |= 1 << i
-        replies.append((d["parent_id"], hash(a), hash((a, (d.get("subreddit") or "").lower())),
-                        int(d.get("created_utc") or 0), mask))
-        if n % 500000 == 0:
-            log(f"replies: {n:,} read, {len(replies):,} kept")
-    log(f"replies: {n:,} read, {len(replies):,} eligible replies to name-carrying items; dropped {dict(drop)}")
-    del seen_ids
+            vis = visible_names(cfg, URL.sub(" ", body))
+            for nm in it["per"]:
+                if anchors[nm].search(body):
+                    am |= bit[nm]
+                if nm in vis:
+                    bm |= bit[nm]
+        replies[d["parent_id"]].append((ah, (d.get("subreddit") or it["sub"]).lower(), t, am, bm, body is not None))
+    log(f"comments/replies: {n:,} rows; {sum(len(v) for v in replies.values()):,} eligible replies to items")
 
-    # per item: list of reply records with outsider flag
-    per_item = collections.defaultdict(list)
-    for key, ah, ask, t, mask in replies:
-        it = items[key]
-        dt = t - it["t"]
-        out = first.get(ask, t) >= t                  # no earlier row by this account in this sub
-        per_item[key].append((ah, out, dt, mask))
+    # outsider flag per reply: True / False / None (index has no answer)
+    reps = {}
+    for key, lst in replies.items():
+        reps[key] = [(ah, index.new_to_sub(ah, sub, t), t, am, bm, hb, sub) for ah, sub, t, am, bm, hb in lst]
     del replies
 
-    # ---------------------------------------------------------------- 3. arm statistics
-    rng = np.random.default_rng(SEED)
-    results = {"label": "DEVELOPMENT DATA - not a test of any registered prediction",
-               "generated": datetime.datetime.now().isoformat(timespec="seconds"),
-               "params": {"follow_hours": FOLLOW_H, "items_created": "2026-09-01..2026-09-23 UTC",
-                          "lb14_items_created": "2026-09-15..2026-09-23 UTC", "nboot": NBOOT, "seed": SEED,
-                          "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD)},
-               "s1_crosscheck": {"|".join(k): v for k, v in s1_check.items()},
-               "drops": dict(drop)}
+    # ------------------------------------------------ 3. arms
+    def exposure(nm, thread, t):
+        """'post' | 'comment' | 'none' for a reply at time t, for name nm."""
+        p = posts.get(thread)
+        if p is not None and nm in p["vis"]:
+            return "post"
+        if first_vis_comment.get(thread, {}).get(nm, NEVER) < t:
+            return "comment"
+        return "none"
 
-    def excluded(nm, sub, mode):
-        if mode == "s1":
-            return sub in S1_EXCL
-        return sub in FEUD
+    def visible_other(it, group):
+        """[review 6] the item or its thread post is visible for a name outside the group."""
+        pv = (posts.get(it["thread"]) or {}).get("vis", set())
+        return bool((it["vis"] | pv) - set(group))
 
-    def arm_members(nm, unit, window, mode):
-        """Return dict arm -> list of item keys. Arms: vis_on (A/C), vis_D, vis_X, vis_excl_on, inv_on,
-        inv_on:<kind> (items whose only invisible kinds include kind), amb."""
-        lo = LB14_START if window == "lb14" else T0
-        arms = collections.defaultdict(list)
+    def excluded(sub, mode):
+        return sub in (S1_EXCL if mode == "s1" else FEUD)
+
+    def arm_members(group, unit, mode):
+        """group: list of names (one target, or the placebo pool). -> (arms: arm -> [keys], drops Counter)."""
+        arms, drops = collections.defaultdict(list), collections.Counter()
         for key, it in items.items():
-            if it["unit"] != unit or not (lo <= it["t"] < ITEM_END):
+            if it["unit"] != unit or not eligible_time(it["t"]):
                 continue
-            p = it["per"].get(nm)
-            if p is None:
+            ps = [(nm, it["per"][nm]) for nm in group if nm in it["per"]]
+            if not ps:
                 continue
-            cls, kinds, tr = p
-            on = tr in ("A", "C")
-            ex = excluded(nm, it["sub"], mode)
-            if cls == "ambiguous":
-                arms["ambiguous"].append(key); continue
-            if ex:
-                if cls == "visible" and on:
-                    arms["excluded_sub_visible_on"].append(key)
-                elif cls == "invisible" and on:
-                    arms["excluded_sub_invisible_on"].append(key)
-                continue
-            if cls == "visible":
-                arms["vis_on" if on else ("vis_X" if tr == "X" else "vis_D")].append(key)
-                if tr == "A":
+            if any(c == "ambiguous" for _, (c, _, _) in ps):
+                drops["ambiguous"] += 1; continue
+            post = posts.get(it["thread"])
+            if post is None:
+                drops["thread_post_not_in_data"] += 1; continue
+            vis_on = [nm for nm, (c, _, t) in ps if c == "visible" and t in ("A", "C")]
+            vis_any = [nm for nm, (c, _, _) in ps if c == "visible"]
+            inv_on = [(nm, k) for nm, (c, k, t) in ps if c == "invisible" and t in ("A", "C")]
+            ex = excluded(it["sub"], mode)
+            if vis_any:
+                pv = any(nm in post["vis"] for nm in vis_any)
+                if vis_on:
+                    arm = "vis_on"
+                elif any(t == "X" for _, (c, _, t) in ps if c == "visible"):
+                    arm = "vis_X"
+                else:
+                    arm = "vis_D"
+                if ex:
+                    arm = "excluded_sub_" + arm
+                arms[arm if pv else arm + "_comment_only"].append(key)
+                if arm == "vis_on" and pv and any(it["per"][nm][2] == "A" for nm in vis_on):
                     arms["vis_A"].append(key)
-            elif on:
+                continue
+            if not inv_on:
+                continue
+            if ex:
+                arms["excluded_sub_inv_on"].append(key); continue
+            if any(nm in post["vis"] for nm in group):
+                drops["invisible_item_in_post_exposed_thread"] += 1; continue
+            if visible_other(it, group):
+                drops["invisible_item_visible_for_another_name"] += 1; continue
+            kinds = set().union(*(set(k) for _, k in inv_on))
+            if kinds & HEADLINE_KINDS:
+                arms["inv_on_post_version"].append(key)
+            # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
+            # out of the strict arms, kept in the post-only version
+            if any(first_vis_comment.get(it["thread"], {}).get(nm, NEVER) < it["t"] for nm in group):
+                drops["invisible_item_in_comment_exposed_thread"] += 1; continue
+            if kinds & HEADLINE_KINDS:
                 arms["inv_on"].append(key)
-                for k in kinds:
-                    arms["inv_on:" + k].append(key)
-                if tr == "A":
+                if any(it["per"][nm][2] == "A" for nm, _ in inv_on):
                     arms["inv_A"].append(key)
-        return arms
+            else:
+                arms["inv_other"].append(key)
+            for k in kinds:
+                arms["inv_on:" + k].append(key)
+        return arms, drops
 
-    def item_vecs(keys, nm_bit=None):
-        """per item: n replies, n outsider replies, n late (>=24h) outsider replies, n outsider replies naming."""
-        nrep, nout, nlate, nname, nbody = [], [], [], [], []
-        acc_out = collections.Counter(); acc_all = set()
-        sub_of = []
+    def thread_records(keys, group, arm):
+        """Per thread: outcome and description. Invisible arms count only replies unexposed by any route; replies
+        exposed by an earlier comment are counted apart (comment search unconfirmed). inv_on_post_version counts
+        every reply (exposure by post only: valid if comment search turns out not to match)."""
+        inv = arm.startswith("inv") and not arm.endswith("_post_version")
+        gbits = sum(bit[nm] for nm in group)
+        th = {}
         for key in keys:
-            r = [x for x in per_item.get(key, ()) if 0 <= x[2] <= FOLLOW_H * 3600]
-            o = [x for x in r if x[1]]
-            nrep.append(len(r)); nout.append(len(o))
-            nlate.append(sum(1 for x in o if x[2] >= 24 * 3600))
-            if nm_bit is not None:
-                nb = [x for x in o if x[3] >= 0]
-                nbody.append(len(nb)); nname.append(sum(1 for x in nb if x[3] & nm_bit))
-            for x in r:
-                acc_all.add(x[0])
-            for x in o:
-                acc_out[x[0]] += 1
-            sub_of.append(items[key]["sub"])
-        return dict(nrep=np.array(nrep), nout=np.array(nout), nlate=np.array(nlate),
-                    nname=np.array(nname), nbody=np.array(nbody), acc_out=acc_out, acc_all=acc_all, subs=sub_of)
+            it = items[key]
+            r = th.get(it["thread"])
+            if r is None:
+                post_t = posts[it["thread"]]["t"]
+                size = thread_size_at(it["thread"], it["t"]) if thread_size_at else None
+                r = th[it["thread"]] = dict(sub=it["sub"], first_t=it["t"],
+                                            stratum=(it["sub"], it["depth"], age_bin(it, post_t), size_bin(size)),
+                                            items=0, rep=0, out=0, unknown=0, comment_exposed_out=0,
+                                            out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
+                                            base=[], drops=collections.Counter())
+            elif it["t"] < r["first_t"]:
+                post_t = posts[it["thread"]]["t"]
+                size = thread_size_at(it["thread"], it["t"]) if thread_size_at else None
+                r["first_t"] = it["t"]; r["stratum"] = (it["sub"], it["depth"], age_bin(it, post_t), size_bin(size))
+            r["items"] += 1
+            r["drops"].update(reply_drops.get(key, {}))
+            for ah, out, t, am, bm, hb, sub in reps.get(key, ()):
+                if inv and any(exposure(nm, it["thread"], t) != "none" for nm in group):
+                    if out:
+                        r["comment_exposed_out"] += 1
+                    continue
+                r["rep"] += 1
+                if out is None:
+                    r["unknown"] += 1; continue
+                if baseline:
+                    b = baseline(sub, datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"))
+                    if b is not None:
+                        r["base"].append(b)
+                if out:
+                    r["out"] += 1; r["accounts"][ah] += 1
+                    if hb:
+                        r["out_body"] += 1
+                        if am & gbits:
+                            r["out_anchor"] += 1
+                        elif bm & gbits:
+                            r["out_bare_only"] += 1
+        return th
 
-    def summarize(v, boots_store=None, tag=None):
-        n = len(v["nrep"])
+    def summarize(th, tag, nboot):
+        n = len(th)
         if n == 0:
-            return {"items": 0}
-        bo = boot_means(v["nout"], rng)
-        if boots_store is not None:
-            boots_store[tag] = bo
-        tot_out = int(v["nout"].sum()); tot_rep = int(v["nrep"].sum())
-        top10 = sum(c for _, c in v["acc_out"].most_common(10))
-        s = {"items": n, "items_with_reply": int((v["nrep"] > 0).sum()),
-             "replies": tot_rep, "reply_accounts": len(v["acc_all"]),
-             "outsider_replies": tot_out, "outsider_accounts": len(v["acc_out"]),
-             "outsider_accounts_2plus_replies": sum(1 for c in v["acc_out"].values() if c >= 2),
-             "outsider_per_100_items": round(100 * tot_out / n, 3),
-             "outsider_per_100_items_ci": [None if x is None else round(100 * x, 3) for x in ci(bo)],
-             "items_with_outsider_reply": wilson(int((v["nout"] > 0).sum()), n),
-             "outsider_share_of_replies": wilson(tot_out, tot_rep),
-             "outsider_accounts_per_100_items": round(100 * len(v["acc_out"]) / n, 3),
-             "late_outsider_replies_24h_plus": int(v["nlate"].sum()),
-             "top10_accounts_share_of_outsider_replies": round(top10 / tot_out, 4) if tot_out else None,
-             "subs": len(set(v["subs"])),
-             "usable": bool(n >= 30 and tot_out >= 20),
-             "top5_subs_share_of_items": round(sum(c for _, c in collections.Counter(v["subs"]).most_common(5)) / n, 4),
-             "top5_subs": collections.Counter(v["subs"]).most_common(5)}
-        if len(v["nbody"]):
-            s["outsider_replies_with_body"] = int(v["nbody"].sum())
-            s["outsider_replies_naming_target"] = int(v["nname"].sum())
-        return s
+            return {"threads": 0}, None
+        y = np.array([1.0 if r["out"] > 0 else 0.0 for r in th.values()])
+        acc = collections.Counter(); drops = collections.Counter(); base = []
+        for r in th.values():
+            acc.update(r["accounts"]); drops.update(r["drops"]); base += r["base"]
+        tot_out = sum(r["out"] for r in th.values())
+        k = int(y.sum())
+        subs = collections.Counter(r["sub"] for r in th.values())
+        top_thread = max(r["out"] for r in th.values())
+        s = {"threads": n, "items": sum(r["items"] for r in th.values()),
+             "threads_with_outsider_reply": wilson(k, n),
+             "threads_with_outsider_reply_n": k,
+             "zero_arm_upper_bound_3_over_n": round(3 / n, 5) if k == 0 else None,
+             "outsider_accounts": len(acc),
+             "top_account_share_of_outsider_replies": round(acc.most_common(1)[0][1] / tot_out, 4) if tot_out else None,
+             "top10_accounts_share_of_outsider_replies": round(sum(c for _, c in acc.most_common(10)) / tot_out, 4) if tot_out else None,
+             "top_thread_share_of_outsider_replies": round(top_thread / tot_out, 4) if tot_out else None,
+             "replies": sum(r["rep"] for r in th.values()), "outsider_replies": tot_out,
+             "replies_outsider_unknown": sum(r["unknown"] for r in th.values()),
+             "outsider_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_out"] for r in th.values()),
+             "outsider_replies_with_body": sum(r["out_body"] for r in th.values()),
+             "outsider_replies_naming_target_unambiguous": sum(r["out_anchor"] for r in th.values()),
+             "outsider_replies_bare_token_only": sum(r["out_bare_only"] for r in th.values()),
+             "reply_drops": dict(drops),
+             "baseline_outsider_share_same_subs_days": round(float(np.mean(base)), 4) if base else None,
+             "subs": len(subs), "top5_subs": subs.most_common(5),
+             "top5_subs_share_of_threads": round(sum(c for _, c in subs.most_common(5)) / n, 4)}
+        return s, boot_means(y, rng_for("crude|" + tag), nboot)
 
-    def mh(vv, vu, store=None):
-        """Mantel-Haenszel rate ratio over subs that have items in both arms; sub-cluster bootstrap."""
-        st = collections.defaultdict(lambda: [0, 0, 0, 0])   # a (vis outsider), n1, b (inv outsider), n0
-        for s, o in zip(vv["subs"], vv["nout"]):
-            st[s][0] += int(o); st[s][1] += 1
-        for s, o in zip(vu["subs"], vu["nout"]):
-            st[s][2] += int(o); st[s][3] += 1
-        S = [x for x in st.values() if x[1] > 0 and x[3] > 0]
-        if not S:
-            return {"strata": 0}
-        S = np.array(S, dtype=float); N = S[:, 1] + S[:, 3]
-        num = S[:, 0] * S[:, 3] / N; den = S[:, 2] * S[:, 1] / N
-        est = num.sum() / den.sum() if den.sum() > 0 else None
-        bs = []
-        for _ in range(NBOOT):
-            i = rng.integers(0, len(S), len(S))
-            d = den[i].sum()
-            bs.append(num[i].sum() / d if d > 0 else np.nan)
-        if store is not None:
-            store.append(np.array(bs))
-        return {"strata": len(S), "vis_items": int(S[:, 1].sum()), "inv_items": int(S[:, 3].sum()),
-                "usable": bool(len(S) >= 10 and S[:, 0].sum() >= 20 and S[:, 2].sum() >= 20),
-                "vis_outsider": int(S[:, 0].sum()), "inv_outsider": int(S[:, 2].sum()),
-                "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci(bs)}
+    def mh_matched(thv, thu, tag, nboot):
+        """[review 5] MH risk ratio of threads with an outsider reply, within strata of sub x item type x thread age
+        x thread size; sub-cluster bootstrap."""
+        st = collections.defaultdict(lambda: [0, 0, 0, 0])
+        for r in thv.values():
+            s = st[r["stratum"]]; s[0] += r["out"] > 0; s[1] += 1
+        for r in thu.values():
+            s = st[r["stratum"]]; s[2] += r["out"] > 0; s[3] += 1
+        both = {k: v for k, v in st.items() if v[1] and v[3]}
+        if not both:
+            return {"strata": 0}, None
+        est, _, _ = mh_rr(both.values())
+        per_sub = collections.defaultdict(lambda: [0.0, 0.0])
+        for k, (a, n1, b, n0) in both.items():
+            N = n1 + n0
+            per_sub[k[0]][0] += a * n0 / N; per_sub[k[0]][1] += b * n1 / N
+        arr = np.array(list(per_sub.values()))
+        rng = rng_for("mh|" + tag)
+        idx = rng.integers(0, len(arr), (nboot, len(arr)))
+        draws = ratio_draws(arr[idx, 0].sum(axis=1), arr[idx, 1].sum(axis=1))
+        S = np.array(list(both.values()))
+        out = {"strata": len(both), "subs": len(per_sub), "vis_threads": int(S[:, 1].sum()), "inv_threads": int(S[:, 3].sum()),
+               "vis_threads_with_outsider": int(S[:, 0].sum()), "inv_threads_with_outsider": int(S[:, 2].sum()),
+               "vis_threads_outside_matched_strata": len(thv) - int(S[:, 1].sum()),
+               "inv_threads_outside_matched_strata": len(thu) - int(S[:, 3].sum()),
+               "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci_ratio(draws),
+               # design 16: a comparison needs 30 units in each group; M1b needs 200 invisible threads after matching
+               "meets_design_minimum": bool(S[:, 1].sum() >= 30 and S[:, 3].sum() >= 200),
+               "thread_size_matching": "on" if thread_size_at else "not available (no thread_size_at in the index)"}
+        if est is None:
+            out["note"] = "no invisible-arm thread with an outsider reply in matched strata: no finite ratio"
+        return out, draws
 
-    bit = {nm: 1 << i for i, nm in enumerate(names)}
-    tables = {}
-    boots = {}
-    mh_boots = {}
-    for window in ("main", "lb14"):
-        for unit in ("post", "comment"):
-            for nm in names:
-                for mode in (("s1", "feud8") if nm == "hasan" else ("feud8",)):
-                    arms = arm_members(nm, unit, window, mode)
-                    row = {"arms": {}}
-                    vecs = {}
-                    for arm, keys in sorted(arms.items()):
-                        vecs[arm] = item_vecs(keys, bit[nm])
-                        row["arms"][arm] = summarize(vecs[arm], boots, (window, unit, nm, mode, arm))
-                    bv, bu = boots.get((window, unit, nm, mode, "vis_on")), boots.get((window, unit, nm, mode, "inv_on"))
-                    if bv is not None and bu is not None:
-                        r = safe_ratio(bv, bu)
-                        sv, su = row["arms"]["vis_on"], row["arms"]["inv_on"]
-                        pt = (sv["outsider_replies"] / sv["items"]) / (su["outsider_replies"] / su["items"]) \
-                            if su["outsider_replies"] else None
-                        row["ratio_vis_on_over_inv_on"] = {"est": None if pt is None else round(pt, 4), "ci": ci(r)}
-                        if "vis_A" in vecs and "inv_A" in vecs:
-                            sA, uA = row["arms"]["vis_A"], row["arms"]["inv_A"]
-                            ba, bb = boots[(window, unit, nm, mode, "vis_A")], boots[(window, unit, nm, mode, "inv_A")]
-                            pA = (sA["outsider_replies"] / sA["items"]) / (uA["outsider_replies"] / uA["items"]) \
-                                if uA["outsider_replies"] else None
-                            row["ratio_tierA_only"] = {"est": None if pA is None else round(pA, 4), "ci": ci(safe_ratio(ba, bb))}
-                            row["mh_within_sub_tierA_only"] = mh(vecs["vis_A"], vecs["inv_A"])
-                        mhb = []
-                        row["mh_within_sub"] = mh(vecs["vis_on"], vecs["inv_on"], mhb)
-                        if mhb:
-                            mh_boots[(window, unit, nm, mode)] = mhb[0]
-                        for arm in arms:
-                            if arm.startswith("inv_on:"):
-                                ba = boots[(window, unit, nm, mode, arm)]
-                                sa = row["arms"][arm]
-                                pa = (sv["outsider_replies"] / sv["items"]) / (sa["outsider_replies"] / sa["items"]) \
-                                    if sa.get("outsider_replies") else None
-                                row["ratio_vis_on_over_" + arm] = {"est": None if pa is None else round(pa, 4),
-                                                                   "ci": ci(safe_ratio(bv, ba))}
-                    tables["|".join((window, unit, nm, mode))] = row
-            # pooled placebo arms (an item visible for any placebo goes to visible)
-            pv, pu = [], []
-            for key, it in items.items():
-                if it["unit"] != unit or not ((LB14_START if window == "lb14" else T0) <= it["t"] < ITEM_END):
-                    continue
-                if it["sub"] in FEUD:
-                    continue
-                ps = [it["per"][p] for p in PLACEBOS if p in it["per"]]
-                if not ps:
-                    continue
-                if any(c == "ambiguous" for c, _, _ in ps):
-                    continue
-                if any(c == "visible" and t in ("A", "C") for c, _, t in ps):
-                    pv.append(key)
-                elif any(c == "invisible" and t in ("A", "C") for c, _, t in ps) and not any(c == "visible" for c, _, _ in ps):
-                    pu.append(key)
-            vpv, vpu = item_vecs(pv), item_vecs(pu)
-            row = {"arms": {"vis_on": summarize(vpv, boots, (window, unit, "placebo_pool", "feud8", "vis_on")),
-                            "inv_on": summarize(vpu, boots, (window, unit, "placebo_pool", "feud8", "inv_on"))}}
-            bv, bu = boots[(window, unit, "placebo_pool", "feud8", "vis_on")], boots[(window, unit, "placebo_pool", "feud8", "inv_on")]
-            sv, su = row["arms"]["vis_on"], row["arms"]["inv_on"]
-            pr = (sv["outsider_replies"] / sv["items"]) / (su["outsider_replies"] / su["items"]) \
-                if su.get("outsider_replies") else None
-            row["ratio_vis_on_over_inv_on"] = {"est": None if pr is None else round(pr, 4), "ci": ci(safe_ratio(bv, bu))}
-            mhb = []
-            row["mh_within_sub"] = mh(vpv, vpu, mhb)
-            pmh = mhb[0] if mhb else None
-            pmh_est = row["mh_within_sub"].get("rr_mh")
-            tables["|".join((window, unit, "placebo_pool", "feud8"))] = row
-            for nm in TARGETS:
-                for mode in (("s1", "feud8") if nm == "hasan" else ("feud8",)):
-                    k = (window, unit, nm, mode)
-                    t = tables.get("|".join(k), {})
-                    te = t.get("mh_within_sub", {}).get("rr_mh")
-                    if k in mh_boots and pmh is not None and te is not None and pmh_est:
-                        t["mh_ratio_vs_placebo_pool_mh"] = {"est": round(te / pmh_est, 4),
-                                                            "ci": ci(safe_ratio(mh_boots[k], pmh))}
-            # ratio of ratios: each target against the pooled placebo ratio
-            rp = safe_ratio(bv, bu)
-            for nm in TARGETS:
-                for mode in (("s1", "feud8") if nm == "hasan" else ("feud8",)):
-                    k = (window, unit, nm, mode)
-                    if (k + ("vis_on",)) in boots and (k + ("inv_on",)) in boots:
-                        rt = safe_ratio(boots[k + ("vis_on",)], boots[k + ("inv_on",)])
-                        t = tables["|".join(k)]
-                        est = t.get("ratio_vis_on_over_inv_on", {}).get("est")
-                        t["ratio_of_ratios_vs_placebo_pool"] = {
-                            "est": None if (est is None or pr is None) else round(est / pr, 4),
-                            "ci": ci(safe_ratio(rt, rp))}
-            log(f"tables done: {window} {unit}")
-    results["tables"] = tables
+    def ratio_row(sv, su, bv, bu):
+        if bv is None or bu is None:
+            return {"est": None, "ci": None, "note": "an arm is empty"}
+        pv, pu = sv["threads_with_outsider_reply"][0], su["threads_with_outsider_reply"][0]
+        est = round(pv / pu, 4) if pu else None
+        r = {"est": est, "ci": ci_ratio(ratio_draws(bv, bu))}
+        if est is None:
+            r["note"] = f"invisible arm has 0 threads with an outsider reply in {su['threads']}: its rate is under " \
+                        f"{su['zero_arm_upper_bound_3_over_n']} (3/n); no finite ratio"
+        return r
 
-    # ---------------------------------------------------------------- 4. S1 avoidance
-    def avoidance(nm_list, unit):
-        """Where visible mentions are vs where (outsider / regular) replies to them land, S1's four subs."""
+    results_tables, mh_store, crude_store = {}, {}, {}
+    arm_drops = {}
+    for unit in ("post", "comment"):
+        groups = [(nm, [nm], ("s1", "feud8") if nm == "hasan" else ("feud8",)) for nm in names]
+        groups.append(("placebo_pool", PLACEBOS, ("feud8",)))
+        for label, group, modes in groups:
+            for mode in modes:
+                tag = "|".join((unit, label, mode))
+                arms, drops = arm_members(group, unit, mode)
+                arm_drops[tag] = dict(drops)
+                row = {"arms": {}, "item_drops": dict(drops)}
+                ths, boots = {}, {}
+                for arm in sorted(arms):
+                    ths[arm] = thread_records(arms[arm], group, arm)
+                    row["arms"][arm], boots[arm] = summarize(ths[arm], tag + "|" + arm, nboot)
+                    if arm.endswith("_comment_only"):
+                        row["arms"][arm]["label"] = "comment search unconfirmed (step zero part 4)"
+                    if arm.endswith("_post_version"):
+                        row["arms"][arm]["label"] = ("exposure by post only; counts comment-exposed items and replies "
+                                                     "as unexposed (valid only if comment search does not match)")
+                for arm in ("vis_on", "inv_on"):
+                    row["arms"].setdefault(arm, {"threads": 0})   # [review 11] an empty arm is reported, not a crash
+                row["crude_ratio_vis_on_over_inv_on"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_on"],
+                                                                  boots.get("vis_on"), boots.get("inv_on"))
+                if "inv_other" in ths:
+                    row["crude_ratio_vis_on_over_inv_other"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_other"],
+                                                                         boots.get("vis_on"), boots.get("inv_other"))
+                if "vis_on" in ths and "inv_on" in ths:
+                    row["mh_matched"], mh_store[tag] = mh_matched(ths["vis_on"], ths["inv_on"], tag, nboot)
+                else:
+                    row["mh_matched"] = {"strata": 0, "note": "an arm is empty"}
+                crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
+                results_tables[tag] = row
+        # each target against the pooled placebo names
+        ptag = f"{unit}|placebo_pool|feud8"
+        pmh = results_tables[ptag]["mh_matched"].get("rr_mh")
+        for nm in TARGETS:
+            for mode in (("s1", "feud8") if nm == "hasan" else ("feud8",)):
+                tag = f"{unit}|{nm}|{mode}"
+                t = results_tables[tag]
+                te = t["mh_matched"].get("rr_mh")
+                if mh_store.get(tag) is not None and mh_store.get(ptag) is not None:
+                    t["mh_matched_vs_placebo_pool"] = {
+                        "est": round(te / pmh, 4) if (te is not None and pmh) else None,
+                        "ci": ci_ratio(ratio_draws(mh_store[tag], mh_store[ptag]))}
+        log(f"tables done: {unit}")
+
+    # ------------------------------------------------ 4. where replies to visible mentions land (description)
+    def avoidance(group, unit):
         mention_in = mention_out = 0
         rep = collections.Counter()
-        acc = collections.defaultdict(lambda: [0, 0])          # account -> [in excl, outside]
         for key, it in items.items():
-            if it["unit"] != unit or not (T0 <= it["t"] < ITEM_END):
+            if it["unit"] != unit or not eligible_time(it["t"]):
                 continue
-            if not any(nm in it["per"] and it["per"][nm][0] == "visible" for nm in nm_list):
+            if not any(nm in it["per"] and it["per"][nm][0] == "visible" for nm in group):
                 continue
             ex = it["sub"] in S1_EXCL
-            if ex:
-                mention_in += 1
-            else:
-                mention_out += 1
-            for ah, out, dt, _ in per_item.get(key, ()):
-                if not (0 <= dt <= FOLLOW_H * 3600):
-                    continue
-                rep[("out" if out else "reg", "in" if ex else "outside")] += 1
-                if out:
-                    acc[ah][0 if ex else 1] += 1
+            mention_in += ex; mention_out += not ex
+            for ah, out, t, *_ in reps.get(key, ()):
+                if out is not None:
+                    rep[("out" if out else "reg", "in" if ex else "outside")] += 1
         r = {"visible_items_in_s1_subs": wilson(mention_in, mention_in + mention_out)}
         for g in ("out", "reg"):
-            r[f"{'outsider' if g == 'out' else 'regular'}_replies_in_s1_subs"] = wilson(rep[(g, "in")], rep[(g, "in")] + rep[(g, "outside")])
-        # account level: accounts with >= 3 outsider replies; how many have none in the four subs, vs permutation
-        ks = [(a, b) for a, b in acc.values() if a + b >= 3]
-        tot_in = sum(a for a, b in acc.values()); tot = sum(a + b for a, b in acc.values())
-        obs = sum(1 for a, b in ks if a == 0)
-        if ks and tot:
-            pool = np.array([1] * tot_in + [0] * (tot - tot_in))
-            sims = []
-            sizes = [a + b for a, b in ks]
-            for _ in range(500):
-                rng.shuffle(pool)
-                pos = 0; c = 0
-                for sz in sizes:
-                    if pool[pos:pos + sz].sum() == 0:
-                        c += 1
-                    pos += sz
-                sims.append(c)
-            r["accounts_3plus_outsider_replies"] = len(ks)
-            r["of_them_none_in_s1_subs"] = obs
-            r["expected_none_if_location_random"] = round(float(np.mean(sims)), 2)
-            r["expected_ci"] = [float(np.percentile(sims, 2.5)), float(np.percentile(sims, 97.5))]
-        else:
-            r["accounts_3plus_outsider_replies"] = len(ks)
+            r[f"{'outsider' if g == 'out' else 'regular'}_replies_in_s1_subs"] = \
+                wilson(rep[(g, "in")], rep[(g, "in")] + rep[(g, "outside")])
+        # the first version's account-level permutation is gone [review 1]: it conditioned on the suppressed
+        # quantity and its null ignored each account's own sub mix
         return r
 
     av = {}
     for unit in ("post", "comment"):
-        for label, lst in (("hasan", ["hasan"]), ("destiny", ["destiny"]), ("placebo_pool", PLACEBOS),
-                           ("ludwig", ["ludwig"]), ("xqc", ["xqc"]), ("pokimane", ["pokimane"]), ("atrioc", ["atrioc"])):
+        for label, lst in (("hasan", ["hasan"]), ("destiny", ["destiny"]), ("placebo_pool", PLACEBOS)):
             av[f"{unit}|{label}"] = avoidance(lst, unit)
-    results["s1_avoidance"] = av
-    log("avoidance done")
 
-    # ---------------------------------------------------------------- 5. descriptives
     desc = collections.Counter()
     for it in items.values():
         for nm, (cls, kinds, tr) in it["per"].items():
             desc[f"{it['unit']}|{nm}|{cls}|{tr}"] += 1
             for k in kinds:
                 desc[f"{it['unit']}|{nm}|{cls}|kind:{k}"] += 1
-    results["item_classes_all_september"] = dict(sorted(desc.items()))
-    # invisible token forms on on-topic items (word forms only; top 12 per unit/name/kind/tier)
+    by_day = collections.defaultdict(lambda: [0, 0, 0])
+    for key, lst in reps.items():
+        for ah, out, t, *_ in lst:
+            day = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d")
+            by_day[day][2] += out is None
+            if out is not None:
+                by_day[day][0] += int(out); by_day[day][1] += 1
+    biased = bool(getattr(index, "coverage_biased", False))
+    results = {
+        "label": "DEVELOPMENT DATA - not a test of any registered prediction",
+        "month": month,
+        "outsider_flag": {"source": getattr(index, "label", type(index).__name__), "coverage_biased": biased,
+                          "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
+                                    if biased else "first-seen index"},
+        "dev_headline": dict(DEV_HEADLINE, value=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
+        "params": {"follow_hours": FOLLOW_H, "lookback_days": LOOKBACK_DAYS,
+                   "items_created_utc": [datetime.datetime.fromtimestamp(T0, datetime.timezone.utc).isoformat(),
+                                         datetime.datetime.fromtimestamp(ITEM_END, datetime.timezone.utc).isoformat()],
+                   "sealed_window_utc": list(SEALED), "nboot": nboot, "seed": SEED,
+                   "headline_invisible_kinds": sorted(HEADLINE_KINDS),
+                   "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD),
+                   "dates": "items and replies dated in UTC; the design's US Eastern week edges are not applied here"},
+        "s1_crosscheck": {"|".join(k): v for k, v in s1_check.items()},
+        "item_drops_by_name": dict(item_drops),
+        "tables": results_tables,
+        "s1_avoidance": av,
+        "item_classes": dict(sorted(desc.items())),
+        "outsider_share_by_reply_day": {d: {"share": round(a / b, 4) if b else None, "unknown": u}
+                                        for d, (a, b, u) in sorted(by_day.items())},
+    }
+    if biased:
+        for t in results_tables.values():
+            t["outsider_flag_warning"] = "coverage-biased, do not read"
+        for v in av.values():
+            v["outsider_flag_warning"] = "coverage-biased, do not read"
+    return results, forms
+
+
+def forms_table(forms):
     grp = collections.defaultdict(list)
-    for (unit, nm, k, tr, low), c in FORMS.items():
+    for (unit, nm, k, tr, low), c in forms.items():
         grp[f"{unit}|{nm}|{k}|tier{tr}"].append((low, c))
-    results["invisible_forms_on_topic"] = {g: sorted(v, key=lambda x: -x[1])[:12] for g, v in sorted(grp.items())}
-    # how weak is "outsider": share of all eligible replies (any item) flagged outsider, by reply date
-    by_day = collections.defaultdict(lambda: [0, 0])
-    for key, lst in per_item.items():
-        for ah, out, dt, _ in lst:
-            day = datetime.datetime.fromtimestamp(items[key]["t"] + dt, datetime.timezone.utc).day
-            by_day[day][0] += int(out); by_day[day][1] += 1
-    results["outsider_share_by_reply_day"] = {d: round(a / b, 4) for d, (a, b) in sorted(by_day.items())}
+    return {g: sorted(v, key=lambda x: -x[1])[:12] for g, v in sorted(grp.items())}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="M1 literal-string contrast (development look)")
+    ap.add_argument("--month", default=os.environ.get("KW_MONTH", "2026-09"), help="YYYY-MM")
+    ap.add_argument("--base", default=os.environ.get("KW_BASE"))
+    ap.add_argument("--out", default=os.environ.get("KW_OUT"))
+    ap.add_argument("--private-terms", default=os.environ.get("KW_PRIVATE_TERMS", os.path.expanduser("~/kwstudy/m1_private_terms.json")))
+    ap.add_argument("--index", default=os.environ.get("KW_NEWTOSUB_INDEX"),
+                    help="first-seen index module (FILE.py with open_index); omitted = coverage-biased fallback")
+    ap.add_argument("--utility-bots", default=os.environ.get("KW_UTILITY_BOTS"), help="frozen utility-bot list, one per line")
+    ap.add_argument("--expect-terms-sha256", default=os.environ.get("KW_EXPECT_TERMS_SHA256"))
+    ap.add_argument("--expect-cfg-sha256", default=os.environ.get("KW_EXPECT_CFG_SHA256"))
+    ap.add_argument("--nboot", type=int, default=NBOOT)
+    a = ap.parse_args(argv)
+    if not re.fullmatch(r"\d{4}-\d{2}", a.month):
+        sys.exit("--month must be YYYY-MM")
+    base = a.base or os.path.expanduser(f"~/socialscope_data/dumps/kwstudy/{a.month}")
+    out = a.out or os.path.expanduser(f"~/socialscope_data/kwstudy_results/{a.month}/m1")
+    cfg, anchors, info = load_config(a.private_terms)
+    for want, have, what in ((a.expect_terms_sha256, info["terms_file_sha256"], "private terms file"),
+                             (a.expect_cfg_sha256, info["cfg_sha256"], "term configuration")):
+        if want and want != have:
+            sys.exit(f"{what} sha256 {have} does not match the frozen {want}; stopping")
+    botlist, bot_sha = load_bot_list(a.utility_bots)
+    src = file_source(base)
+    os.makedirs(out, exist_ok=True)
+    log_path = os.path.join(out, "run.log")
+
+    def log(msg):
+        line = f"{datetime.datetime.now().strftime('%H:%M:%S')} {msg}"
+        print(line, flush=True)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+
+    t_start = time.time()
+    log(f"m1 start, month {a.month} (development look; read-only on dumps)")
+    index = load_index(a.index, a.month)
+    if getattr(index, "coverage_biased", False):
+        log("WARNING: no first-seen index given; outsider flag from keyword rows: COVERAGE-BIASED, DO NOT READ")
+    results, forms = run(src, a.month, cfg, anchors, index, botlist, a.nboot, log)
+    with open(__file__, "rb") as fh:
+        script_sha = sha256_bytes(fh.read())
+    results["frozen"] = dict(info, script_sha256=script_sha,
+                             utility_bots={"file_sha256": bot_sha} if botlist is not None else
+                             "no list given: suffix fallback (drops ordinary names ending in 'bot')")
+    results["generated"] = datetime.datetime.now().isoformat(timespec="seconds")
     results["seconds"] = round(time.time() - t_start)
-    with open(os.path.join(OUT, "m1_results.json"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(out, "m1_results.json"), "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=1, default=str)
-    log(f"done in {results['seconds']} s; wrote m1_results.json")
+    # [review 10] raw word forms (dodge spellings, glued handles) go to a separate private file only
+    with open(os.path.join(out, "m1_forms_PRIVATE.json"), "w", encoding="utf-8") as fh:
+        json.dump({"PRIVATE": "raw word forms; never commit or quote publicly", "forms": forms_table(forms)}, fh, indent=1)
+    log(f"done in {results['seconds']} s; wrote m1_results.json and m1_forms_PRIVATE.json")
 
 
 if __name__ == "__main__":

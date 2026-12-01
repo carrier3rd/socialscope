@@ -457,11 +457,22 @@ the 16 other subs held only 373 triggered replies, 74% of them in 10 threads. Th
 
 - `h_post` = hours from the post to the reply; `h_parent` = hours from the parent comment; `h_quiet` = hours
   since the thread's previous comment.
+  `h_quiet` and the two inbox flags of section 8.1 (the replier already posted in the thread; the reply answers
+  someone who had replied to the replier) are computed **on the pod over the whole thread, before any cap**, and
+  written on each kept reply. See "Thread cap" below.
 - A post or parent older than the window is looked up in the earlier months' files (the feasibility pull could
   not do this: 6 to 11% of keyword comments had no post time). Estimating a post's time from its ID is allowed
   only if the calibration in section 13 holds, with the error reported.
   No time is ever estimated from a comment ID, and comments are never ordered by ID, unless the comment-ID fit in
   section 13 passes for that month.
+- **Thread cap.** Pass 2 keeps the other comments of a trigger thread only up to a cap (provisional: 2,000
+  comments per thread, the earliest by time; the value is fixed in the frozen file after the September counts).
+  A cap can make a busy thread look quiet, because later comments are the ones dropped. So the measures that
+  depend on thread history never read the capped copy: they use the per-reply fields computed before capping.
+  Every thread that hit the cap is flagged. For any month filtered without those fields, flagged threads are
+  left out of the dead-thread cut, U1, the natural-bait exclusions and the hunter rule, and the number of
+  threads and replies left out is reported for each arm. The share of trigger threads that hit the cap is
+  reported every month.
 - **Dead-thread reply**: `h_post` at least 72 and `h_quiet` at least 24. Provisional. In the feasibility week,
   replies more than 72 hours after the post were 0.0 to 0.4% of all replies in every group and the median delay
   after the parent was about 20 minutes for everyone; but that pull was capped at seven days, so the frozen cut
@@ -547,7 +558,7 @@ routes:
 
 | Innocent route | How it is handled |
 |---|---|
-| **Inbox notification** | Drop any replier who already posted in that thread, and any reply to someone who had replied to the replier. |
+| **Inbox notification** | Drop any replier who already posted in that thread, and any reply to someone who had replied to the replier. Both are decided over the whole thread before the per-thread cap (section 7.2). |
 | **Spam** | Drop replies containing links, and the utility-bot list. |
 | **Following one person's profile** | Check, in aggregate, whether the *parent authors* repeat (someone follows a person) or the *name* repeats (someone follows a string). |
 | **Search-engine traffic to old threads** | Cannot be seen in the data, so it is controlled, not removed: the same count is taken for (a) late replies to **non-target** threads matched on sub, thread age, depth and size (tolerance in section 9.1), and (b) placebo-name threads. Both get the same search-engine traffic. Results are also split by thread age. |
@@ -913,8 +924,9 @@ or automation, none is a kind of evidence in section 10.4, and none is in the Ho
 - *Eligible thread.* At least 5 direct replies that have text, each of 8 or more words after cleaning (quoted
   lines, links and markup removed; every target and placebo name masked, as in section 7.3), from at least 5
   different accounts (an account's first reply only). At most 50 replies per thread, drawn with the frozen seed.
-- *Score.* Cosine similarity between every pair of those replies, with the current embedding model
-  (bge-small-en-v1.5). Summarised per thread by four fixed statistics: median, interquartile range, 90th
+- *Score.* Cosine similarity between every pair of those replies, with the claim-index model
+  (all-MiniLM-L6-v2, section 10.1), because the co-text cutoff was set on that model and does not carry over to
+  the off-context model of section 7.3. Summarised per thread by four fixed statistics: median, interquartile range, 90th
   percentile, and the share of pairs above the co-text cutoff (the calibrated cutoff of the co-text decisions in
   section 22; until that calibration exists the inherited 0.85 is used and marked provisional). Replies in one
   thread are alike simply because they share a subject, so each statistic is also given as a difference from a
@@ -940,7 +952,10 @@ The index records **that a claim is repeated and by how many accounts, never whe
 
 Built on development data only:
 1. Take tier A-C mentions of a target, 12 or more words after cleaning (quotes, links and markup removed).
-2. Embed and cluster with the settings of `scripts/tp_embed.py` at cosine 0.85 (chosen on Nov 2; at 0.80, 41% of
+2. Embed with **all-MiniLM-L6-v2** and cluster with the method of `scripts/tp_embed.py` (20 nearest neighbours) at
+   cosine 0.85, as run on Nov 2. The script's built-in defaults are a different model (all-mpnet-base-v2) and 0.80;
+   they are not the settings meant here (the switch is recorded in `docs/talking-points-v2-predictions.md`). The
+   0.85 was checked on MiniLM only, so another model means re-checking the cutoff. (0.85 was chosen on Nov 2; at 0.80, 41% of
    clusters were a shared *topic*, not a shared claim).
 3. For each target, the 40 largest clusters with at least 5 accounts and 2 subs are hand-labelled, **blind to
    sub, account and time**, as: a claim (written as one neutral sentence), a topic with no single claim
@@ -1057,7 +1072,14 @@ the rule above, so three things are fixed in code and in the frozen file:
    `backbone_from_projection(B, model = "sdsm", alpha = 0.05, mtc = "BY", missing_as_zero = TRUE)` on the binary
    account-by-thread table `B` (the old `sdsm()` no longer exists); CooRTweet 2.2.0 for the cross-check; and the
    `statsmodels` version that applies BY. Whichever of `bicm` and `backbone` produces the p-values is named in the
-   frozen file; the other is run on one development month as a check that both give the same p-values.
+   frozen file; the other is run on one development month as a check. **Agreement is defined in advance**: the
+   two sets of links kept after Benjamini-Yekutieli overlap by at least 95% (shared links divided by links kept
+   by either), and for every link kept by either tool the two p-values differ by no more than half a power of
+   ten (0.5 in log10). If no link is kept by either, the 100 smallest p-values are compared by the same half
+   power of ten. Every disagreement is reported. **If the tolerance is exceeded**, the per-pair step is not
+   frozen until the cause is found. If it cannot be found before the freeze, each pair takes the larger of its
+   two p-values, group counts are reported under both tools, and C2 and every group count are capped at low
+   confidence.
 4. **Exact-totals check (description, development data only).** On one development month and on the
    planted-group data, every link the formula model keeps is re-tested under the exact-totals model (FDSM in
    `backbone`, drawn with its fast shuffle), with 100,000 draws. Reported: how many kept links have an exact
@@ -1485,6 +1507,32 @@ source.
   below. A count range ("between m and n") is scored on the estimate only and is labelled descriptive: it has no
   error control. When a comparison arm has zero events in n units, the result states the upper bound (about 3/n)
   and never an infinite ratio.
+- **The exact test, pinned.** For each arm there is a count of events k and an exposure E (the number of units
+  that could have had the event: threads for M1a and U1, account-windows for K3 and Q1). The exposures differ
+  between arms, so they enter the test:
+  - **Test.** Given the total k1 + k0, the target count k1 is binomial with success chance p0 = E1 / (E1 + E0)
+    when the two rates are equal. The p-value is the chance of k1 or more:
+    `scipy.stats.binomtest(k1, k1 + k0, p0, alternative="greater")`. This is the exact rate-ratio test for two
+    Poisson counts with unequal exposure.
+  - **Interval.** The Clopper-Pearson interval for the binomial share p is mapped to the rate ratio by
+    (p / (1 - p)) x (E0 / E1). The two-sided 95% interval is reported. "Lower limit above 1" is the same thing as
+    the p-value passing its level (0.05 after Holm for a primary, 0.05 for a secondary). "Upper limit below r0"
+    uses the one-sided 95% upper limit.
+  - **When events are not rare.** If the event rate in either arm is above 5%, a count can no longer be treated
+    as Poisson. Then Fisher's exact test on the two-by-two table of units with and without the event gives the
+    p-value (one-sided), and the risk ratio is reported with the interval from
+    `scipy.stats.contingency.relative_risk`. M1a, U1, K3 and Q1 are expected to be far below 5%; K4 may not be.
+    R1 and P1 have their own stratified tests (sections 11.2 and 9.5).
+  - **Holm.** The seven primary p-values are ordered from smallest to largest and compared with 0.05/7, 0.05/6,
+    and so on, stopping at the first that fails. A primary with two comparisons (U1) passes only if both do, and
+    enters Holm with the larger of its two p-values.
+  - **Pooled placebo arm.** Events and exposures are summed over the four placebo names. A unit is counted once:
+    an account-window that mentions several placebo names is one unit of exposure and at most one event, and a
+    thread with several placebo names is one thread. A unit that involves both a target and a placebo name (an
+    account-window mentioning both, or a thread naming both) is counted in the target arm only for the scored
+    test, so that the arms do not share units; the number of such units is reported, and the test is repeated
+    with them in both arms as a check. The rate for each placebo name is printed beside the pooled one.
+  - The `scipy` version is pinned in the frozen file.
 - **Power is stated before the freeze.** The power of each ratio prediction (the three primaries and Q1, Q3, K4) is computed from the development
   rates and printed in the predictions file. If power to detect a true ratio of 3 is under 0.5, the windows or
   targets are pooled as already allowed for M1a, and the file says so. For orientation, with equal exposure and the
@@ -1550,6 +1598,8 @@ source.
   - the score-field check shows the kept score is a first-seen value, or cannot say (R1);
   - a completeness check fails for more than 5% of the window's hours (checks use counts per hour against the
     same hours in neighbouring weeks, not gaps in ID sequences);
+  - a thread hit the Pass 2 cap in a month filtered without the pre-cap fields (that thread leaves the dead-thread
+    cut, U1, the natural-bait exclusions and the hunter rule; counted);
   - a Bot Bouncer lock is closed, or the hand-check is not done (A3; kind E unavailable).
 - When kinds D and E are both unavailable, a group can still reach three kinds through A, B and C. If it cannot,
   it stays a candidate group and the results say which kinds could not be assessed.
@@ -1702,7 +1752,8 @@ pod is $0.32 per hour (the Oct pilot's shape).
   1-in-N sample; keep tier X items (the wrong-person arm).
 - Also in pass 1, for each listed search string: an id-only row for every raw match outside the excluded subs.
 - Pass 2: direct replies to match-set items (no text); triggers' parents and direct replies; all comments of
-  trigger threads (capped per thread); every item in the month by authors of arrivals in rare-bin subs; any item
+  trigger threads (capped per thread; `h_quiet` and the inbox flags are computed over the whole thread before the
+  cap, and capped threads are flagged: section 7.2); every item in the month by authors of arrivals in rare-bin subs; any item
   that links to a trigger thread (for the trace test); matched non-target threads for the base rates.
 - The same two passes over the smaller posts file. Output partitioned by day, author ids hashed on the pod, list
   of sha256 written.
@@ -1981,6 +2032,17 @@ Holm-corrected primary set. P1 is a secondary; TS1 and RS1 are description with 
 | R4-2 | TS1, reply-timing shape: six fixed per-thread statistics of reply delays and gaps (after Pote et al. 2025's delay features) | 2 (note), 9.5, 14, 15 (row TS1), 16 |
 | R4-3 | RS1, within-thread reply similarity: four fixed per-thread statistics of pairwise reply similarity, against a same-sub baseline (after Pote et al. 2025's similarity features) | 9.5, 14, 15 (row RS1), 16, 20 |
 
+### Owner decision, Nov 30 2026 (night): four gaps from an independent review
+Nov 30 2026 (night): the owner approved tidying four gaps in this draft that an independent review found and a
+second pass verified (the verified note is in the private repo). None changes a prediction's meaning.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R5-6.3 | The exact test for ratio predictions pinned: conditional binomial with exposures, Clopper-Pearson interval mapped to the ratio, Fisher above a 5% rate, Holm procedure, and how pooled placebo units are counted | 16 |
+| R5-6.4 | Pass 2 thread cap stated (provisional 2,000, earliest kept); `h_quiet` and inbox flags computed before the cap; capped threads flagged, and excluded where the pre-cap fields are missing | 7.2, 8.1, 16, 20 |
+| R5-6.5 | Numeric tolerance for the bicm-against-backbone check (95% overlap of kept links; p-values within 0.5 in log10) and what happens if it is exceeded | 10.3 |
+| R5-2.2 | Claim-index embedding named: all-MiniLM-L6-v2 at 0.85 as run on Nov 2, not the script's defaults; RS1 (section 9.5) corrected to use the same model so the co-text cutoff applies | 9.5, 10.1 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -2006,6 +2068,9 @@ Holm-corrected primary set. P1 is a secondary; TS1 and RS1 are description with 
 8. **Go-ahead for the P1 data pass (section 9.5).** P1 needs the eligible posters' other posts and the top-level
    comments on them, which the filter does not keep. Decide whether to run that pass on the kept raw files, after
    a size and time estimate from one month. Without it P1 is unscorable; TS1 and RS1 are not affected.
+9. **Thread cap in the filter (before the next month is filtered).** Confirm in the filter code that Pass 2 writes
+   `h_quiet`, the two inbox flags and a capped-thread flag over the whole thread before capping, and fix the cap
+   value from the September counts.
 
 ## 24. References added with direct approvals
 

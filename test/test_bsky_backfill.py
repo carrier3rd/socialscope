@@ -171,6 +171,26 @@ class PullTest(unittest.TestCase):
         self.assertEqual(len(lines), 4)
         self.assertEqual(len({json.loads(x)["uri"] for x in lines}), 4)
 
+    def test_likes_in_progress_are_kept_and_stopped(self):
+        """Owner, Nov 30: likes are skipped from then on; an account half-way through its likes keeps those pages."""
+        n = {"i": 0}
+
+        def stop():
+            n["i"] += 1
+            return "stop" if n["i"] == 2 else None
+        r = repos()
+        r[A][LIKE].append(rec(A, LIKE, tid("2026-09-15T00:00:00Z"), "2026-09-15T00:00:00Z", "like2"))
+        with self.assertRaises(bf.StopNow):
+            self.run_pull(FakeNet(r, page=1), colls=(LIKE, POST), stop=stop)
+        out_dir, prog_path = bf.Puller(CFG, self.tmp, [POST], 1, bf.Gap(0)).paths(A)
+        saved = json.loads(prog_path.read_text())
+        self.assertFalse(saved["collections"][LIKE]["done"])
+        _, prog = self.run_pull(FakeNet(r), colls=(POST,), prog=saved)
+        self.assertTrue(prog["collections"][LIKE]["stopped"])
+        self.assertFalse((out_dir / f"{LIKE}.jsonl.part").exists())
+        self.assertIn("like1", gzip.decompress((out_dir / f"{LIKE}.jsonl.gz").read_bytes()).decode())
+        self.assertEqual(prog["collections"][POST]["kept"], 4)
+
     def test_inactive(self):
         _, prog = self.run_pull(FakeNet({}), did=GONE)
         self.assertEqual(prog["status"], "gone")

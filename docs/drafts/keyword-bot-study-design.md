@@ -641,7 +641,7 @@ data before the freeze:
    second labeller codes 20% and the agreement is reported. The assignment is finished before any M1b number for
    the pooled development windows is computed, and the table is frozen by sha256. A sub first seen in a test
    window is assigned the same way, before that window's outcome is computed. The five topic groups are provisional: the coarse
-   cut of the shared-audience clusters of section 9.6, built from May 2026 only, may replace them by a dated
+   cut of the shared-audience clusters of section 9.6, built from September 2026 only, may replace them by a dated
    owner decision before the freeze. (September's same-sub numbers had
    already been read when this rule was written; the sheet still shows nothing but names.)
 
@@ -995,18 +995,20 @@ ones. The same-poster contrast P1 came out at about 1.25 to 1.30 over placebo na
 from search. So the question here is plainer: **when a wave of outsiders arrives in a thread, what came just
 before it: a link, a stream or chat mention, nothing visible but a searchable name, or nothing visible at all?**
 
-**Which months.** One pass over one month's dump at a time. **May 2026 first**: it lies outside every development
-and test window, so nothing learned there can leak into a prediction. Later months only by a dated owner
-decision. Never the sealed window (Oct 6-19, 2026). Never Nov 17, 2026 or later, and never December, until those
-tests are scored. The outsider flag needs a 28-day look-back, so a month's pass also needs the month before it
-indexed (April for May); days without a full look-back are not read.
+**Which months.** One pass over one month's dump at a time. **September 2026 first** (owner decision, Dec 1 2026;
+it replaces May 2026, for which there is no stream or chat data). **September is a development month, and it has
+already been looked at**: the M1 and P1 development numbers above include it. So this first pass is description
+of data that is not fresh, and nothing it shows can be offered as a confirmation of anything. Later months only
+by a dated owner decision. Never the sealed window (Oct 6-19, 2026). Never Nov 17, 2026 or later, and never
+December, until those tests are scored. The outsider flag needs a 28-day look-back, so a month's pass also needs
+the month before it indexed (August for September); days without a full look-back are not read.
 
 **What the pass produces, and the five analyses.**
 1. **Link map.** Every post or comment, sitewide, that points at a Reddit thread, with its time: crossposts, post
    links, and thread URLs or thread ids inside post bodies and comments (all the usual address forms). One row
    per pointer: where it was, when, and which thread it points to.
 2. **Outsider arrival timing.** For every thread, when each outsider (an account new to that sub, section 7.1)
-   first commented. From this, hourly counts of distinct outsider accounts per sub and per thread. For each wave's thread it also
+   first commented. An **arrival** is an account's first comment in a thread while it is new to the sub. From this, hourly counts of distinct outsider accounts per sub and per thread. For each wave's thread it also
    gives the timing statistics that were TS1 (section 9.5), now part of the wave description: the delay from the
    thread's post to each outsider arrival in the wave (median and interquartile range), and the gaps between
    consecutive outsider arrivals (median, smallest, share under 10 minutes, and burstiness, (s - m) / (s + m)
@@ -1016,12 +1018,16 @@ indexed (April for May); days without a full look-back are not read.
    on which the same account commented in both. Subs are then grouped into clusters by that overlap (rule below).
 4. **Account footprints and roamers.** For each hashed account, the subs it appeared in, by day. A **roamer** for
    a name is an account with arrivals in at least 3 sub clusters other than its home cluster in the month, at
-   least two thirds of which are replies in threads where that name was already written. The roamer rate is
+   least two thirds of which are replies in threads where that name was already written ("already written" means
+   the search-visible token only; an invisible spelling does not count). An account's home cluster is the cluster
+   holding at least 40% of its items, and it needs at least 5 items; otherwise it has none. The roamer rate is
    computed the same way for every target and every placebo name, and always shown side by side.
 5. **Deletion and removal.** For every thread, the share of comments later self-deleted and the share removed by
-   moderators, as the re-read fields record them.
-6. **Stream and chat join (on the server, not on the pod).** Wave times are set beside the stream timelines and
-   logged chats of section 9.2. The join is by thread and time only. No chat account is ever matched to a Reddit
+   moderators, as the re-read fields record them. A wave's thread is compared with the 10 threads in the same sub,
+   with no wave, that are nearest to it in size and time.
+6. **Stream join (on the server, not on the pod).** Wave times are set beside the stream timelines of section
+   9.2. **For September 2026 the only source is the Hasan stream archive.** No chat log covers September (the
+   community chat log starts on Nov 3, 2026), so the chat rules below are defined but not used in this pass. The join is by thread and time only. No chat account is ever matched to a Reddit
    account.
 
 **What a wave is.** Fixed before the first month is read, and taken from the brigade alarm and its deep dive:
@@ -1030,12 +1036,17 @@ indexed (April for May); days without a full look-back are not read.
   month's other days.
 - A **peak hour** has at least 5 distinct outsider accounts and is above the 99.9% point of that expectation
   (the alarm's rule).
-- **Onset.** Walk back from the peak hour, at most 12 hours, for as long as each hour's outsider accounts are
-  above its expectation. The earliest hour of that unbroken run is the onset. The wave ends the same way going
-  forward.
+- **Sub-wide onset (kept as information only).** Walk back from the peak hour, at most 12 hours, for as long as
+  each hour's outsider accounts are above its expectation. The earliest hour of that unbroken run is the sub-wide
+  onset. The wave ends the same way going forward. When a later peak falls inside an earlier wave, the two are
+  one wave.
 - **The wave's thread** is the thread with the most distinct outsider accounts in the wave, and it must have at
   least 5. A wave with no such thread is counted as "spread over threads" and not labelled.
-- **t0** is the moment of the first outsider comment in that thread at or after the onset hour.
+- **t0, the start of the wave in its thread** (the deep dive's thread-level rule, adopted Dec 1 2026): the
+  earliest time, at or after the thread's post was created, at which the thread has received at least 5 distinct
+  outsider accounts within 30 minutes. t0 is the first of those arrivals. The sub-wide onset is not used for
+  timing, because a development rerun showed it can fall before the post itself exists. A wave whose thread
+  never reaches 5 outsider accounts within 30 minutes has no t0 and is labelled "insufficient data".
 - With a 99.9% cut, about 1 in 1,000 eligible sub-hours is a peak by chance alone. That expected number is
   printed beside every count of waves; the 5-account floor removes most of it in small subs.
 
@@ -1054,24 +1065,28 @@ and is not a mention. Title matches are checked by hand on a sample.
 
 | Order | Label | Rule |
 |---|---|---|
-| 1 | **insufficient data** | the onset is within 12 hours of the start of the usable data; or the hours involved fail the completeness check; or the thread hit the comment cap without the pre-cap fields (section 7.2) |
-| 2 | **link-traced** | at least one Reddit pointer to the thread in the link map, before t0 |
-| 3 | **stream-traced** | no Reddit pointer, but a stream or chat mention before t0 |
-| 4 | **search-reachable only** | no trigger seen; a search-visible name token was in the thread's title or body before t0; and at least half of the wave's outsider accounts are roamers for that name |
+| 1 | **insufficient data** | t0 is within 12 hours of the start of the usable data; or the thread has no t0; or the hours involved fail the completeness check (an hour fails when its comment count is below half the median of the same hour in the month's other weeks); or the thread hit the comment cap without the pre-cap fields (section 7.2) |
+| 2 | **link-traced** | at least one Reddit pointer to the thread in the link map, before t0; a pointer written inside the wave's own thread is not a trigger |
+| 3 | **stream-traced** | no Reddit pointer, but a stream or chat mention before t0. **In the September 2026 pass this covers Hasan streams only**: there is no chat source for the month, and no stream source for any other target or placebo name |
+| 4 | **search-reachable only** | no trigger seen; a search-visible name token was in the thread's title or body before t0; and at least half of the outsider accounts in the sub-level wave are roamers for that name (the share among the thread's own arrivals is recorded beside it) |
 | 5 | **untraced** | none of the above |
 
 Recorded beside the label, never changing it: whether a stream mention was also present for a link-traced wave;
-the share of the wave's accounts that had been active in the linking sub; the delay from trigger to t0; whether
+the share of the wave's accounts that had been active in the linking sub (the sub of the earliest trigger); the delay from trigger to t0; whether
 streams and chats were covered at all on that day (if not, the wave is shown as "stream not covered" within its
-label); and whether the thread was among the busiest 1% of its sub that month.
+label); and whether the thread was among the busiest 1% of its sub that month. Because only one target has a
+stream source, a wave about any other name can never be stream-traced; tables say so, so that the gap cannot be
+read as a difference in behavior.
 
 **Reading the labels.** "Link-traced" and "stream-traced" say a visible pointer came first. They do not say the
 pointer caused the wave. "Search-reachable only" says that no pointer was seen, that search could have found the
 thread, and that the arrivals look like roamers. It does not say anyone searched. "Untraced" proves nothing: the
 pointer may have been somewhere we cannot see.
 
-**Sub clusters: how they are fixed and frozen.** Built once, from May 2026 only, so they cannot have been shaped
-by any result in the study months.
+**Sub clusters: how they are fixed and frozen.** Built once, from September 2026 only (owner decision, Dec 1
+2026), on the owner's own computer. September is a development month whose M1 and P1 numbers have been read. The
+clustering uses only who commented where, never an outcome, so it cannot be tuned to a result; but it is not
+built on untouched data, and this is said wherever the clusters are used.
 - Subs with at least 200 active accounts in the month enter. The likeness of two subs is the cosine between their
   account-day vectors.
 - Subs are joined by average-linkage hierarchical clustering on that likeness. One tree gives two cuts. The
@@ -1082,13 +1097,16 @@ by any result in the study months.
 - The table (sub, fine cluster, coarse group), the code version and the seed are frozen by sha256. Clusters get
   neutral numbers, and plain-language names are added afterwards without changing membership.
 - **Use in M1b.** The coarse cut may replace the provisional five topic groups in the similar-sub rule of section
-  8.2, but only by a dated owner decision before the freeze. Until then the topic groups stand. If it replaces
+  8.2, but only by a dated owner decision before the freeze. That gate matters more now that M1b is the single
+  primary: clusters built from a development month would then shape the primary's matching, and the decision
+  must say so. Until then the topic groups stand. If it replaces
   them, both versions are run once on development data and reported.
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account
 type (roamer for a target, roamer for a placebo name, account with a home cluster elsewhere, account with too
-little history to have one, account first seen in the look-back); delays from trigger to t0; the wave timing statistics by label; deletion and removal
+little history to have one, account first seen in the look-back; these are flags that can overlap, not exclusive
+groups, so their shares need not add to 100%); delays from trigger to t0; the wave timing statistics by label; deletion and removal
 rates by label against matched threads with no wave; the expected number of chance waves; and coverage. Every
 figure for a target is shown beside the same figure for placebo names.
 
@@ -1105,7 +1123,9 @@ module in the code, and nowhere else.
 - Every output file carries the constants version and hash it was made with. Outputs made under different
   versions are never mixed in one table.
 
-The constants, as fixed on Dec 1 2026 (version 1):
+The constants, **version 2** (Dec 1 2026). Version 1, fixed earlier the same day, named May 2026 and timed waves
+from the sub-wide onset; it was never run. **Constants module version 2, sha256: to be recorded before the first
+run.**
 
 | Constant | Value |
 |---|---|
@@ -1113,15 +1133,22 @@ The constants, as fixed on Dec 1 2026 (version 1):
 | Smallest sub that gets an expectation | 1,000 comments in the month |
 | Expectation | sub level x (hour of day x weekday or weekend), fitted on the month's other days |
 | Peak hour | at least 5 distinct outsider accounts, and above the 99.9% point of the expectation |
-| Onset and end | walk at most 12 hours while outsider accounts are above expectation |
+| Sub-wide onset and end (information only) | walk at most 12 hours while outsider accounts are above expectation; a later peak inside an earlier wave merges into it |
+| t0 (start of the wave in its thread) | earliest time at or after post creation with at least 5 distinct outsider accounts within 30 minutes |
+| Arrival | an account's first comment in a thread while new to the sub |
 | Wave's thread | most distinct outsider accounts in the wave; at least 5 |
-| Trigger window | 12 hours before t0 |
+| Trigger window | 12 hours before t0; a pointer inside the wave's own thread is not a trigger; the linking sub is the sub of the earliest trigger |
 | Tolerance after t0 | Reddit pointer 0 seconds; chat message 120 seconds; stream transcript 600 seconds |
 | Title match | 6 words in a row, case and punctuation ignored |
 | Chat title mention | at least 3 different chatters |
 | Label order | insufficient data; link-traced; stream-traced; search-reachable only; untraced |
-| "Search-reachable only" | visible token in title or body before t0; at least half of the wave's outsider accounts are roamers for that name |
-| Roamer | arrivals in at least 3 sub clusters other than the home cluster in the month; at least two thirds in threads where the name was already written |
+| "Search-reachable only" | visible token in title or body before t0; at least half of the outsider accounts in the sub-level wave are roamers for that name; the thread-level share is recorded beside it |
+| Roamer | arrivals in at least 3 sub clusters other than the home cluster in the month; at least two thirds in threads where the name's search-visible token was already written |
+| Home cluster | at least 5 items, with at least 40% in one cluster; otherwise none |
+| Completeness | an hour fails below 0.5 x the median of the same hour in the month's other weeks |
+| Deletion comparison | the 10 nearest threads in the same sub with no wave |
+| Account types | overlapping flags, not exclusive groups |
+| Stream sources, September 2026 | the Hasan stream archive only; no chat source |
 | Wave timing statistics | post-to-arrival delay: median, interquartile range; gaps between consecutive outsider arrivals: median, smallest, share under 600 seconds, burstiness (s - m) / (s + m) |
 | Busiest-thread flag | top 1% of the sub's threads by comment count in the month |
 | Sub enters clustering | at least 200 active accounts in the month |
@@ -1130,14 +1157,17 @@ The constants, as fixed on Dec 1 2026 (version 1):
 | Clustering | average-linkage hierarchical |
 | Fine cut | number of clusters from 10 to 40 with the best average silhouette; smaller number on a tie |
 | Coarse cut | 6 groups |
-| Clustering month | May 2026 only |
+| First month read | September 2026 (with August indexed for the look-back) |
+| Clustering month | September 2026 only; run on the owner's computer |
+| Hashing and retention | footprint and activity tables use the study salt, so that they join with the first-seen index; both are deleted 90 days after the run |
 | Random seed | one fixed integer, written in the constants module and recorded with its hash |
 | Smallest cell shown | 5 accounts; below that, "under 5" |
 | Months never read | Oct 6-19, 2026; Nov 17, 2026 onward and December until scored |
 
 **Privacy.** The footprint table is a large table of personal data, like the M2 output (section 9.4), and is
-handled the same way: author ids are hashed on the pod with the study's own salt, the table has a deletion date,
-and only aggregates leave it. No account is listed, labelled or described. A cell with fewer than 5 accounts is
+handled with the same care: author ids are hashed on the pod with the study salt (the same one as the first-seen
+index, so that the two can be joined), the footprint and activity tables are deleted 90 days after the run, and
+only aggregates leave them. No account is listed, labelled or described. A cell with fewer than 5 accounts is
 shown as "under 5". Being a roamer is a statistical description of a pattern and is never attached to an account
 in any output.
 
@@ -1153,7 +1183,9 @@ in any output.
   threads.
 - A month is one month. Nothing here says how often any pattern occurs in the test windows.
 - The roamer rule and the labels were written before any wave was read, but after the M1 and P1 development
-  numbers above were known.
+  numbers above were known, and the first month read is one those numbers came from.
+- The stream-traced label rests on one target's stream archive. With no chat log for September, a mention made
+  only in chat is invisible, and waves it caused will appear as untraced or search-reachable only.
 
 ## 10. The claim index and the coordination tests
 
@@ -2047,7 +2079,7 @@ pod is $0.32 per hour (the Oct pilot's shape).
 - **The extra pass for P1** (section 9.5): the eligible posters' other posts and the top-level comments on them,
   from the kept raw files. Its size and run time are unknown until it is tried on one month. TS1 and RS1 need no
   new pass; RS1 adds embedding time on the server (about 16 texts a second in the feasibility pass).
-- **The wave-attribution pass** (section 9.6): one pod run per month, May 2026 first, writing a pointer table and
+- **The wave-attribution pass** (section 9.6): one pod run per month, September 2026 first (changed from May on Dec 1 2026), writing a pointer table and
   a slim activity table for every comment and post (no text), with hashed author ids. It is the same order of
   size as the M2 output and is not priced. It needs the previous month indexed for the 28-day look-back. No spend
   without the owner's priced go-ahead.
@@ -2388,6 +2420,36 @@ adding the reserve window in every case or a January 2027 dump if one appears.
 | R9-a | Confirmed: M1a descriptive; one pooled M1b verdict; S1 target only | 22 |
 | R9-b | T3 (Dec 29-31) added to the pooled M1b verdict; power restated for each case; fallback fixed if the November or December dump never appears | 14 (calendar), 15 (row M1b), 16, 18 |
 
+### Owner decisions, Dec 1 2026: wave attribution moved to September; constants version 2
+Dec 1 2026: for section 9.6 the owner decided:
+- **The first wave pass runs on September 2026, not May.** There is no stream or chat data for May. The Hasan
+  stream archive covers September; the community chat log does not cover either month. September is a development
+  month that has already been looked at, and 9.6 now says so plainly.
+- **Sub clusters are built from September only**, on the owner's computer. The gate stays: they may replace the
+  topic groups in M1b's matching only by a dated owner decision before the freeze.
+- **t0 follows the deep dive's thread-level rule**: the earliest time at or after the post was created at which
+  the thread gets at least 5 distinct outsider accounts within 30 minutes. The sub-wide walk-back onset is kept
+  as information only, because a development rerun showed it can fall before the post exists.
+- **The implementer's ten readings are accepted as written:** completeness fails below 0.5 x the median of the
+  same hour in the month's other weeks; a home cluster needs at least 5 items with at least 40% in one cluster;
+  the roamer share for "search-reachable only" is taken over the sub-level wave, with the thread-level share
+  recorded beside it; "name already written" means the search-visible token only; an arrival is an account's
+  first comment in a thread while new to the sub; waves merge when a later peak falls inside an earlier wave;
+  deletion is compared with the 10 nearest same-sub threads with no wave; a pointer inside the wave's thread is
+  not a trigger; the linking sub is the sub of the earliest trigger; account types are overlapping flags.
+- **The footprint and activity tables reuse the study salt**, so they join with the first-seen index, and are
+  deleted 90 days after the run.
+- **The stream-traced label covers Hasan streams only** in this pass.
+- **The constants module becomes version 2.** Version 1 was never run. **Constants module version 2, sha256: to
+  be recorded before the first run.** The pass may not run until it is.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R10-1 | First pass and clustering moved from May to September 2026; stated as development data already looked at | 8.2 (note), 9.6, 20, 23 |
+| R10-2 | t0 switched to the thread-level rule (5 outsider accounts within 30 minutes, at or after post creation); sub-wide onset kept as information | 9.6 |
+| R10-3 | Ten implementer readings written in; salt and 90-day deletion fixed; stream-traced limited to one target's streams, no chat | 9.6 |
+| R10-4 | Constants version 2, with a placeholder for its sha256 | 9.6, 22 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -2416,9 +2478,10 @@ adding the reserve window in every case or a January 2027 dump if one appears.
 9. **Thread cap in the filter (before the next month is filtered).** Confirm in the filter code that Pass 2 writes
    `h_quiet`, the two inbox flags and a capped-thread flag over the whole thread before capping, and fix the cap
    value from the September counts.
-10. **Wave-attribution pass (section 9.6).** Price one month (May 2026, with April indexed for the look-back) and
+10. **Wave-attribution pass (section 9.6).** Price one month (September 2026, with August indexed for the look-back;
+    changed from May on Dec 1 2026) and
     give or withhold the go-ahead; set the deletion date and confirm the separate salt for the footprint table;
-    say which stream and chat sources cover May. Record the constants module's version and sha256 in section 22
+    (stream source settled: the Hasan archive only, no chat). Record the constants module's version and sha256 in section 22
     when it is first committed; the pass may not run before that. Later: decide whether the coarse audience clusters replace the
     five topic groups for M1b.
 11. **After the primary set was reduced (Dec 1 2026).** (The three calls were confirmed the same day; still open:

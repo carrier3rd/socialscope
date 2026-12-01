@@ -153,8 +153,8 @@ the four inputs. Nothing had been frozen, so these are edits to a draft, not add
 | **Demoted to secondary: K6** (home avoidance) and **Q1** (query fit). **K6 was restored to primary the same afternoon** after step zero showed the exclusion operator works (section 22); Q1 stays secondary. | Both lean on "the account avoids the excluded subs". That reading has no weight until step zero shows the exclusion operator works, and people banned from those subs show the same pattern. |
 | **Demoted to secondary: C2** (number of organized groups). | After the three-kinds rule the expected count in a 14-day window is near zero, so a count range says little. It is still reported in full. |
 | **Dropped: stylometry.** The templated-phrasing measure (old C5) is replaced by a plain count of near-duplicate texts across accounts. | Calls about a single account are weak: the best-known study scored 0.68 AUC at telling whether one account was a sockpuppet, using activity, community and post features against labels from private IP data, and 0.90 for pairs. Text-based detection does not work at the length of a social-media post. Such calls also confuse community dialect with authorship, and they are the closest thing here to profiling individuals. |
-| **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. (The thread-level reply-timing description TS1 of section 9.5, added Nov 30 night, is not an automation test and does not reopen this.) | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
-| **Dropped: votes as a signal** (reversed for one measure on Nov 30, evening: the reception measure R1 of section 11.2 counts votes; votes stay dropped everywhere else). | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation (not re-checked; one study suspects the many silent accounts in that disclosure were used for voting). The decision rests on the first two reasons. |
+| **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. (The thread-level reply-timing description TS1 of section 9.5, added Nov 30 night and folded into the wave description of section 9.6 on Dec 1, is not an automation test and does not reopen this.) | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
+| **Dropped: votes as a signal** (reversed for one measure on Nov 30, evening: the reception measure R1 of section 11.2 counts votes; votes stay dropped everywhere else. R1 was parked on Dec 1 2026, so at present no votes are counted). | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation (not re-checked; one study suspects the many silent accounts in that disclosure were used for voting). The decision rests on the first two reasons. |
 | **Sweeps relabelled.** A sweep shows a search session, not coordination. | One obsessive person produces it exactly. |
 | **Co-arrival tightened** (10.3): repeated across distinct triggers, computed after link-traced bursts are removed, cross-checked against a published software package (a check of our code, not a second test). | A stream moment makes fans arrive together once; that is a swarm, not a campaign. |
 | **Three kinds of evidence before any group is called coordinated** (10.4). | The data-sources review; also the main lesson of public misattribution cases. |
@@ -856,6 +856,10 @@ topics they care about. New names it finds feed M1 and section 9.3 for windows n
 
 ### 9.5 Three thread-level measures adapted from a published reply-attack study
 
+**Status after the owner's decisions of Dec 1 2026 (section 22): P1 stands. TS1 is folded into section 9.6 and is
+no longer a separate measure. RS1 is dropped. The TS1 and RS1 text below is kept as the record of what was
+defined; it is not run.**
+
 Approved directly by the owner on Nov 30 2026 (night); see section 22. They are reimplemented from the ideas in
 Pote et al. 2025 (section 24). That study's code repository carries no licence, so **no code is copied**: the
 ideas are used and cited, and everything here is written fresh. The study worked on Twitter with platform-labelled
@@ -894,7 +898,9 @@ or automation, none is a kind of evidence in section 10.4, and none is in the Ho
 - *Minimum sizes.* At least 30 eligible posters and 100 threads of each kind; the placebo ratio needs the same.
   Below that, counts only.
 
-**TS1. Reply-timing shape (description only).**
+**TS1. Reply-timing shape. FOLDED into section 9.6 on Dec 1 2026; not a separate measure.** Its six statistics
+are now computed for each wave's thread as part of the wave description. The visible-against-invisible and
+target-against-placebo comparisons defined below are not run as a measure of their own. Text kept as the record:
 - *Idea.* For each thread, look at when the direct replies came: how long after the item, and how closely
   bunched. Reddit records each comment's time to the second.
 - *Eligible thread.* A trigger item (a post, or a comment for the comment unit) with at least 5 direct replies
@@ -919,7 +925,9 @@ or automation, none is a kind of evidence in section 10.4, and none is in the Ho
   every kept direct reply is used.
 - *Minimum sizes.* 30 eligible threads in each arm for a comparison; below that, counts only.
 
-**RS1. Within-thread reply similarity (description only).**
+**RS1. Within-thread reply similarity. DROPPED on Dec 1 2026; not run.** Reasons: a first look on the September
+development month gave values near zero, and the measure overlaps the co-text work (section 22). Text kept as
+the record:
 - *Idea.* Within one thread, how alike are the direct replies to each other? In the published study, similarity
   between a replier's replies and other repliers' replies under the same post was the most useful replier
   feature.
@@ -969,7 +977,12 @@ indexed (April for May); days without a full look-back are not read.
    links, and thread URLs or thread ids inside post bodies and comments (all the usual address forms). One row
    per pointer: where it was, when, and which thread it points to.
 2. **Outsider arrival timing.** For every thread, when each outsider (an account new to that sub, section 7.1)
-   first commented. From this, hourly counts of distinct outsider accounts per sub and per thread.
+   first commented. From this, hourly counts of distinct outsider accounts per sub and per thread. For each wave's thread it also
+   gives the timing statistics that were TS1 (section 9.5), now part of the wave description: the delay from the
+   thread's post to each outsider arrival in the wave (median and interquartile range), and the gaps between
+   consecutive outsider arrivals (median, smallest, share under 10 minutes, and burstiness, (s - m) / (s + m)
+   with m the mean gap and s its standard deviation). They describe the shape of a wave. They are not an
+   automation test and are not evidence of coordination.
 3. **Shared-audience map and sub clusters.** How much two subs share an audience, measured as account-days: days
    on which the same account commented in both. Subs are then grouped into clusters by that overlap (rule below).
 4. **Account footprints and roamers.** For each hashed account, the subs it appeared in, by day. A **roamer** for
@@ -1046,7 +1059,7 @@ by any result in the study months.
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account
 type (roamer for a target, roamer for a placebo name, account with a home cluster elsewhere, account with too
-little history to have one, account first seen in the look-back); delays from trigger to t0; deletion and removal
+little history to have one, account first seen in the look-back); delays from trigger to t0; the wave timing statistics by label; deletion and removal
 rates by label against matched threads with no wave; the expected number of chance waves; and coverage. Every
 figure for a target is shown beside the same figure for placebo names.
 
@@ -1080,6 +1093,7 @@ The constants, as fixed on Dec 1 2026 (version 1):
 | Label order | insufficient data; link-traced; stream-traced; search-reachable only; untraced |
 | "Search-reachable only" | visible token in title or body before t0; at least half of the wave's outsider accounts are roamers for that name |
 | Roamer | arrivals in at least 3 sub clusters other than the home cluster in the month; at least two thirds in threads where the name was already written |
+| Wave timing statistics | post-to-arrival delay: median, interquartile range; gaps between consecutive outsider arrivals: median, smallest, share under 600 seconds, burstiness (s - m) / (s + m) |
 | Busiest-thread flag | top 1% of the sub's threads by comment count in the month |
 | Sub enters clustering | at least 200 active accounts in the month |
 | Small sub attaches | at least 30 active accounts; otherwise unclustered |
@@ -1374,7 +1388,11 @@ placebo-name arrivals: creation clustering (in ID space, only if the calibration
   the outcome is reported by age band with that estimated precision next to it.
   It is also reported **by direction** (for and against the target), with the precision by direction, and is never
   used to settle a comparison between directions (section 10.4).
-- **Reception of arrivals (the "sanction" measure, R1; secondary; owner decision Nov 30, evening).** Do host subs
+- **PARKED on Dec 1 2026; not run** (owner decision, section 22). Reasons: dead-thread replies get few votes; the
+  kept score may be a first-seen value; and the measure reads the host sub's mood, not the replier. The text is
+  kept so the measure can be taken up again by a dated decision. While it is parked no votes are counted
+  anywhere in this study.
+  **Reception of arrivals (the "sanction" measure, R1; secondary; owner decision Nov 30, evening).** Do host subs
   vote down outsiders' replies more than their regulars' replies? The share of arrivals' replies with a score of
   0 or less is compared with the same share for replies by the sub's regulars (accounts that are not new to the
   sub) **in the same threads**, by an exact test stratified by thread: given how many replies in a thread ended
@@ -1463,7 +1481,7 @@ carries no prediction in section 15.
 | **Step zero** (section 5), including part 4 (comment search), still open | search behavior is assumed, not documented; parts 1 to 3 tested post search only | M1 arms shrink to the forms tested; exclusion signature unscorable |
 | **ID-to-date calibration.** Fit account ID, post ID **and comment ID** against creation time, **on 2026 records for each study month separately**, and report the error. No time is ever estimated from a comment ID, and comments are never ordered by ID, unless the comment-ID fit passes for that month. Completeness checks use counts per hour against the same hours in neighbouring weeks, not gaps in ID sequences. | That IDs rise with time is unconfirmed, and one unverified report says new comment IDs stopped rising in order in May 2026 (post and account IDs said to be unaffected). Every study month is after that date. | Cohort clustering is reported in ID space only, or dropped; post times come only from real records. |
 | **Dump fields present.** Confirm on the first month that the deletion, removal, crowd-control and author-ID fields are filled as documented. | The field list was read from documentation, not from our files. | The measure that needs a missing field is unscorable. |
-| **What the score field is.** Establish, from the archive's dump documentation and from the gap between `retrieved_on` and `created_utc` in the rows (or the re-read marker, if the rows carry one), whether the kept `score` is a first-seen value or the value at the 36-hour re-read. Done on the first development month, before the freeze. | R1 compares scores; a score read seconds after posting is always the starting value. | If the score is first-seen, or cannot be established, R1 is unscorable and reported as "score not settled". |
+| **What the score field is** (needed only if R1 is taken up again; R1 was parked on Dec 1 2026). Establish, from the archive's dump documentation and from the gap between `retrieved_on` and `created_utc` in the rows (or the re-read marker, if the rows carry one), whether the kept `score` is a first-seen value or the value at the 36-hour re-read. Done on the first development month, before the freeze. | R1 compares scores; a score read seconds after posting is always the starting value. | If the score is first-seen, or cannot be established, R1 is unscorable and reported as "score not settled". |
 | **Off-context validation** (7.3): enriched sample, at least 20 agreed positives | 2 positives so far | Score removed from every rule. |
 | **Planted groups.** Synthetic groups of 3, 5 and 10 accounts with 2, 3 and 5 shared untraced arrivals (9 sizes) are inserted into development data, 100 times each, and run through the unchanged coordination pipeline. | With no known positives, this is the only way to learn the smallest group the study could see. | Every "no group found" is reported with the smallest planted size that was recovered at least 80% of the time. If no size reaches 80%, group counts are reported at low confidence and "none found" is worded as "not detectable here". |
 | **Positive controls from Reddit's own disclosures.** Reddit named accounts from state-linked operations in 2018, 2019 and 2020. The co-activity and cohort measures should fire on them. (They can check the co-activity code at most; see the limits below.) | A method that cannot find a known operation should not be trusted on an unknown one. | Reported as a failed check, with the measure's confidence capped at low. |
@@ -1624,8 +1642,8 @@ threads and accounts, not replies.
 | L1 | x-y% of arrivals for each primary target are link-traced, against u-v% for placebo names; traced arrivals peak within h hours of the trigger and untraced ones show no peak. | W6 mainly (chat log starts Nov 3); low confidence | behavior only |
 | D1 | Home-sub members are r1-r2 times more likely to appear in outside threads that mention the target than in the same subs' other threads; for salience-matched placebo names the lift is at most r3; the reverse flow is at most r4. | E3-W5 | behavior only |
 | G1 | With scoring frozen on development months: at least k of the listed target anchors rank in the top N title-and-body words on the test months; between m and n unlisted words pass the error control (maximum-statistic rule, section 9.4); placebo names do not. | development months with M2 output | behavior only |
-| TS1 | Reply-timing shape (section 9.5): six fixed per-thread statistics of reply delays and gaps, visible against invisible threads and target against placebo names. Description only: no range, no verdict. | E3-W3 pooled | behavior only |
-| RS1 | Within-thread reply similarity (section 9.5): four fixed per-thread statistics of pairwise similarity among replies with text, against a same-sub baseline; visible against invisible, target against placebo, outsiders against regulars. Description only: no range, no verdict. Never evidence of coordination alone. | E3-W3 pooled | behavior only |
+| TS1 (FOLDED into section 9.6 on Dec 1 2026; no separate row is scored or reported) | Reply-timing shape (section 9.5): six fixed per-thread statistics of reply delays and gaps, visible against invisible threads and target against placebo names. Description only: no range, no verdict. | E3-W3 pooled | behavior only |
+| RS1 (DROPPED Dec 1 2026; not run) | Within-thread reply similarity (section 9.5): four fixed per-thread statistics of pairwise similarity among replies with text, against a same-sub baseline; visible against invisible, target against placebo, outsiders against regulars. Description only: no range, no verdict. Never evidence of coordination alone. | E3-W3 pooled | behavior only |
 
 **Coordination**
 
@@ -1648,7 +1666,7 @@ threads and accounts, not replies.
 | **S1 P** | For each primary target, each hunter's "against" share is computed from that account's coded replies, and the average across hunter accounts is between a and b (interval by resampling accounts; scored on the estimate, descriptive sense, section 16). The reply-weighted share is reported beside it. Two-sided for each target; all four cells (2 targets x 2 directions) are reported with counts of accounts and replies, whichever way they fall. Read only after the audit by direction (section 10.2). | E3-W5 stance split | behavior only |
 | S2 | Stance agreement: kappa at least 0.6. | rehearsal double-coding | n/a |
 | H1 | Arriving accounts are r1-r2 times as clustered in ID space as first-time commenters in the same subs and weeks; x-y% of hunters' target replies are self-deleted within 36 hours against u-v% of their other comments. (Scored only if the calibration and field checks pass.) | E3-W5 | inauthentic (signs) |
-| R1 | Arrivals' replies end with a score of 0 or less in x-y% of cases, against u-v% for regulars' replies in the same threads; the ratio has a lower confidence limit above 1 (exact test stratified by thread, one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Reported by direction, per sub, beside placebo-name arrivals, and with the share of replies showing any vote activity. Unscorable if the score-field check fails. | E3-W5 | behavior only |
+| R1 (PARKED Dec 1 2026; not run) | Arrivals' replies end with a score of 0 or less in x-y% of cases, against u-v% for regulars' replies in the same threads; the ratio has a lower confidence limit above 1 (exact test stratified by thread, one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Reported by direction, per sub, beside placebo-name arrivals, and with the share of replies showing any vote activity. Unscorable if the score-field check fails. | E3-W5 | behavior only |
 | B1 | In panel subs, x-y% of hunting arrivals fall in a brigade-alarm hour (expected close to the share of all comments that do), and x-y% of swarm comments do (expected well above). | W4-W6 panel weeks | behavior only |
 | A1 | The v7.1 model (re-pull model) flags x-y% of hunters at the strict line (expected low; the model was not built for this). | E3-W5 | n/a (description) |
 | A3 (deferred) | x-y% of hunters, and of type 3 group members, have a Bot Bouncer "banned" listing within 60 days, against matched mentioners, by account-age band **and by direction**. Never used to settle a comparison between directions. Scored only after the locks open and the hand-check of 11.2 is done. | weekly-check base rates; low confidence | automated (platform listing, "consistent with") |
@@ -1666,7 +1684,7 @@ source.
 - Range ends count as inside. Rates are counts divided, with 95% Wilson intervals; rare-event counts (M1a, U1,
   C5, C6) use exact intervals. Shuffle results give the observed value, the shuffle mean and the 95% shuffle
   range. Every rate is printed with its placebo and comparison-group rate (section 1.1).
-- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, R1, P1; the secondaries use a
+- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, P1 (R1 is parked); the secondaries use a
   one-sided 5% limit with no Holm correction, and are scored on accounts, their natural unit). To compare two small counts the exact test asks: given
   the total number of events, is the share that fell on the target side bigger than chance would give? *Hit*: the
   lower limit of the ratio is above 1 (one-sided, Holm-corrected across the seven primaries). *Miss*: the upper
@@ -1737,8 +1755,9 @@ source.
     weaker control for sub differences (section 8.2).
   - P1: at least 30 eligible posters and 100 threads of each kind (target-naming and control), and the same for
     the placebo names; unscorable if the extra data pass was not run.
-  - TS1: threads need at least 5 direct replies within 7 days; 30 eligible threads in each arm for a comparison.
-  - RS1: threads need at least 5 direct replies with text of 8 or more words from 5 different accounts; 30
+  - TS1 (folded into section 9.6 on Dec 1 2026; no minimum of its own): threads need at least 5 direct replies
+    within 7 days; 30 eligible threads in each arm for a comparison.
+  - RS1 (dropped Dec 1 2026; not run): threads need at least 5 direct replies with text of 8 or more words from 5 different accounts; 30
     eligible threads in each arm.
   - Query fit: 5 comments outside the excluded subs per account.
   - L1 and C8: chat coverage with gaps under 20% of stream hours.
@@ -1763,7 +1782,7 @@ source.
   - kappa is under 0.6 (S1, K7), or positive agreement is under 0.70 (M1a, off-context validation); the direction
     rule in type 3 falls back to "not assessed";
   - the ID calibration or a field check failed (H1; kind D of the three-kinds rule is then unavailable);
-  - the score-field check shows the kept score is a first-seen value, or cannot say (R1);
+  - the score-field check shows the kept score is a first-seen value, or cannot say (R1; parked Dec 1 2026);
   - a completeness check fails for more than 5% of the window's hours (checks use counts per hour against the
     same hours in neighbouring weeks, not gaps in ID sequences);
   - a thread hit the Pass 2 cap in a month filtered without the pre-cap fields (that thread leaves the dead-thread
@@ -2234,6 +2253,16 @@ yet recorded (module not yet written); the pass may not run until it is.**
 |---|---|---|
 | R6 | New descriptive section on wave attribution: link map, arrival timing, shared-audience clusters, footprints and roamers, deletion rates, stream and chat join; five fixed wave labels; clusters may later replace the provisional topic groups for M1b by a dated decision | 8.2 (note), 9.6, 20, 23 |
 
+### Owner decisions, Dec 1 2026: scope cut (R1 parked, RS1 dropped, TS1 folded)
+Dec 1 2026: to curb scope, the owner parked one measure, dropped one and folded one. Nothing was deleted: the
+text of each stays in place, marked with its status and the reason.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R7-1 | **R1 (reception, votes) parked, not run.** Reasons: dead threads have few votes; the score may be a first-seen value; it measures the host sub's mood. No votes are counted anywhere while it is parked; the score-field check is not needed until it is taken up again | 2, 11.2, 13, 15 (row R1), 16, 23 |
+| R7-2 | **RS1 (within-thread reply similarity) dropped, not run.** Reasons: near zero on the September development month; overlaps the co-text work | 9.5, 15 (row RS1), 16 |
+| R7-3 | **TS1 (reply-timing shape) folded into section 9.6.** Its timing statistics are now part of each wave's description; it is no longer a separate measure and has no row of its own. The statistics were added to the 9.6 constants table before the constants module was written, so they are part of version 1 | 2 (note), 9.5, 9.6, 15 (row TS1), 16 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -2248,7 +2277,7 @@ yet recorded (module not yet written); the pass may not run until it is.**
    unverified report says new comment IDs stopped rising in order in May 2026. If it does, switch it to counts per
    hour before any study month is judged complete.
 5. **Placebo fit table** (section 6.1) and the choice of placebo exclusion sets for K6, before the freeze.
-6. **Score-field check (round 2, before the freeze).** Establish whether the `score` kept in the dump rows is a
+6. **Score-field check (round 2). Not needed while R1 is parked (Dec 1 2026).** Establish whether the `score` kept in the dump rows is a
    first-seen value or the 36-hour value (section 13). The filter keeps `score`, `controversiality`,
    `created_utc` and `retrieved_on`, which is all the exact test needs. It does not keep the archive's re-read
    marker; if the documentation shows the rows carry one, add it to the kept fields before the next month is

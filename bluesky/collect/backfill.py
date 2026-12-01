@@ -21,7 +21,9 @@ looked at, so the guard sits at the earliest possible point:
 Tracked accounts (snapshot taken at the first start, state/accounts.json, private):
   targets_<side>    every target in targets.yaml, per side (list)
   pilot_repliers    state/thread_repliers.txt (the pilot's thread repliers, Nov 19-20), targets excluded
-  recorder_repliers state/repliers.txt (the recorder's replier set as it stood at the snapshot), minus the above
+  recorder_repliers state/repliers.txt (the recorder's replier set as it stood at the snapshot), minus the above.
+                    This list was partly formed by test-window activity (accounts join it when they reply in a
+                    target thread, also during the window): exclude it for clean pre-window analyses (owner, Nov 30).
 
 Per account: the PDS from the DID document (plc.directory or did:web; read in memory, not stored), then
 com.atproto.sync.getRepoStatus (gone / deactivated / takendown / suspended accounts are counted and skipped), then
@@ -62,6 +64,10 @@ START_US, CUTOFF_US = bc.iso_to_us(START_ISO), bc.iso_to_us(CUTOFF_ISO)
 FOLDER = "backfill_2026-06_to_2026-11-26"
 INACTIVE = ("gone", "deactivated", "takendown", "suspended", "inactive_other")
 MAX_TRIES = 3
+# Owner, Nov 30 2026 22:15: likes are no longer fetched (most of the requests). Likes already stored are kept; an
+# account whose likes were in progress keeps the pages it has (its like collection is marked "stopped": true).
+SKIP_COLLECTIONS = ("app.bsky.feed.like",)
+TIER_NOTES = {"recorder_repliers": "list partly formed by test-window activity; exclude for clean pre-window analyses"}
 
 _DT = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:[.,](\d+))?(Z|z|[+-]\d{2}:?\d{2})?$")
 
@@ -154,7 +160,12 @@ class StopNow(Exception):
     """Time budget used up or a planned shutdown announced: stop between pages."""
 
 
+STOP_FILE = None     # set in run(): <backfill>/state/stop-now asks the job to stop at the next page (then removed)
+
+
 def stop_reason():
+    if STOP_FILE is not None and STOP_FILE.exists():
+        return "stop-now file"
     dl = os.environ.get("RUNGUARD_DEADLINE")
     if dl and time.time() >= float(dl):
         return "time budget used up"
@@ -215,10 +226,12 @@ def build_accounts(cfg, state_dir):
 
 # ------------------------------------------------------------------------------------------------ one account
 class Puller:
-    def __init__(self, cfg, root, collections, max_pages, gap, log=print):
+    def __init__(self, cfg, root, collections, max_pages, gap, log=print, pds_rate=None):
         c = cfg["collect"]
         self.root, self.collections, self.max_pages, self.log = Path(root), collections, max_pages, log
-        self.ua, self.rates = c["user_agent"], c["rate"]
+        self.ua, self.rates = c["user_agent"], dict(c["rate"])
+        if pds_rate:
+            self.rates["pds"] = pds_rate
         self.plc_base = c["plc"]
         self.gap = gap
         self.clients = {}
@@ -355,6 +368,19 @@ class Puller:
                     os.replace(tmp, final)
                     part.unlink()
                 bc.atomic_json(prog_path, prog)
+        for coll in SKIP_COLLECTIONS:          # in progress when likes were dropped: keep what was fetched
+            c = prog["collections"].get(coll)
+            if c and not c.get("done"):
+                part, final = out_dir / f"{coll}.jsonl.part", out_dir / f"{coll}.jsonl.gz"
+                if part.exists():
+                    with open(part, "r+b") as f:
+                        f.truncate(c["bytes"])
+                    tmp = final.with_name(final.name + ".tmp")
+                    with open(part, "rb") as src, gzip.open(tmp, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    os.replace(tmp, final)
+                    part.unlink()
+                c.update(done=True, stopped=True)
         prog["status"] = "fetched"
         prog["finished"] = _iso()
         bc.atomic_json(prog_path, prog)
@@ -384,6 +410,7 @@ def summarize(accounts, root, collections):
             n += c.get("kept", 0)
             t["kept_by_collection"][coll] = t["kept_by_collection"].get(coll, 0) + c.get("kept", 0)
             t["collections_capped"] += bool(c.get("capped"))
+            t["collections_stopped_by_skip"] = t.get("collections_stopped_by_skip", 0) + bool(c.get("stopped"))
         t["records_kept"] += n
         t["accounts_with_records"] += n > 0
     return tiers
@@ -402,6 +429,12 @@ Fetched on {fetched} and after, AFTER THE FACT, from each tracked account's publ
 - Not comparable 1:1 with the live recording (raw/jetstream): different source, different time of capture, no deletes,
   no identity/account events, and collections capped at {max_pages} pages of 100 records per account (capped ones are
   counted in the status file).
+- Likes (app.bsky.feed.like) stopped being fetched on 2026-11-30 22:15 ET (owner). Likes of the accounts finished
+  before then are kept; later accounts have none. Do not compare like counts across accounts.
+- Tier recorder_repliers: the list was partly formed by test-window activity (accounts joined it by replying in a
+  target thread, including during the window). EXCLUDE IT FOR CLEAN PRE-WINDOW ANALYSES. Its records are still all
+  from before the cutoff. Tiers are in state/accounts.json (each account's "tier", and "tier_notes").
+- Request rate: about 2 requests/s until 2026-11-30 22:15 ET, then about 4-5/s (halved 01:00-07:00 local).
 - Development data only. Nothing here is test-window data and nothing here may be scored as such.
 - Private: holds DIDs and post text. Never publish per-account data; reports carry counts only.
 
@@ -415,30 +448,38 @@ def run(args, cfg, log):
     data = Path(args.data) if args.data else bc.data_dir()
     root = data / FOLDER
     status_path = Path(args.status) if args.status else bc.status_dir() / "backfill.json"
-    collections = [c for c in cfg["collect"]["wanted_collections"]]
+    collections = [c for c in cfg["collect"]["wanted_collections"] if c not in SKIP_COLLECTIONS]
+    global STOP_FILE
+    STOP_FILE = root / "state" / "stop-now"
     snap = root / "state" / "accounts.json"
     if snap.exists():
         accounts = bc.load_json(snap, {})["accounts"]
     else:
         accounts = build_accounts(cfg, data / "state")
         if not args.plan:
-            bc.atomic_json(snap, {"taken": _iso(), "accounts": accounts})
+            bc.atomic_json(snap, {"taken": _iso(), "tier_notes": TIER_NOTES, "accounts": accounts})
     by_tier = {}
     for a in accounts:
         by_tier[a["tier"]] = by_tier.get(a["tier"], 0) + 1
     if args.plan:
         log(f"backfill plan: {len(accounts)} accounts, per tier {json.dumps(by_tier)}; collections {len(collections)}")
         return 0
-    if not (root / "README.md").exists():
-        root.mkdir(parents=True, exist_ok=True)
-        (root / "README.md").write_text(README.format(fetched=dt.date.today().isoformat(), max_pages=args.max_pages),
-                                        encoding="utf-8", newline="\n")
+    sj = bc.load_json(snap, {})
+    if sj and sj.get("tier_notes") != TIER_NOTES:          # snapshots taken before the note existed
+        sj["tier_notes"] = TIER_NOTES
+        bc.atomic_json(snap, sj)
+    root.mkdir(parents=True, exist_ok=True)                # rewritten each start so later notes reach it
+    (root / "README.md").write_text(README.format(fetched=str(sj.get("taken") or _iso())[:10], max_pages=args.max_pages),
+                                    encoding="utf-8", newline="\n")
+    if STOP_FILE.exists():
+        STOP_FILE.unlink()
     gap = Gap(args.gap)
-    puller = Puller(cfg, root, collections, args.max_pages, gap, log=log)
+    puller = Puller(cfg, root, collections, args.max_pages, gap, log=log, pds_rate=args.pds_rate)
     t0 = time.time()
     status = {"job": "bsky backfill", "range": [START_ISO, CUTOFF_ISO + " (exclusive)"], "run_started": _iso(t0),
               "state": "running", "accounts_total": len(accounts), "collections": collections,
-              "max_pages_per_collection": args.max_pages}
+              "max_pages_per_collection": args.max_pages, "skipped_collections": list(SKIP_COLLECTIONS),
+              "tier_notes": TIER_NOTES, "gap_s": args.gap, "pds_rate_per_host": puller.rates["pds"]}
 
     first = {}
 
@@ -570,7 +611,9 @@ def main():
     ap.add_argument("--data", help="the bluesky data folder (default: ~/socialscope_data/bluesky)")
     ap.add_argument("--status", help="status file (default: bluesky_status/backfill.json)")
     ap.add_argument("--log", help="append log lines here too")
-    ap.add_argument("--gap", type=float, default=0.4, help="minimum seconds between any two requests (doubled 01-07h)")
+    # owner, Nov 30 22:15: about 4-5 requests/s (was 0.4 s and the config's 2/s per PDS host)
+    ap.add_argument("--gap", type=float, default=0.22, help="minimum seconds between any two requests (doubled 01-07h)")
+    ap.add_argument("--pds-rate", type=float, default=5.0, help="requests/s per PDS host (config: collect.rate.pds)")
     ap.add_argument("--max-pages", type=int, default=200, help="listRecords pages of 100 per collection per account")
     args = ap.parse_args()
     if args.selftest:

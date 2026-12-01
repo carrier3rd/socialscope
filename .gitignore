@@ -17,6 +17,12 @@ __pycache__/
 .ipynb_checkpoints/
 out/
 *_private.csv
+# keyword study outputs: private aggregates and word forms, never in the repo
+*PRIVATE*
+m1_results.json
+kwstudy_results/
+utility_bots.json
+topic_groups*.json
 # Bluesky module: raw and processed data live in ~/socialscope_data/bluesky, never in the repo
 *.jsonl.gz
 *.parquet

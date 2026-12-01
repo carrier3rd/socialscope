@@ -390,6 +390,61 @@ class TestP1(Base):
         self.assertEqual(len(recs), 1)
         self.assertFalse(recs[0]["outsider"])
 
+    def test_pooled_months_each_with_its_own_index(self):
+        jul0 = int(datetime.datetime(2026, 7, 1, tzinfo=datetime.timezone.utc).timestamp())
+        aug0 = int(datetime.datetime(2026, 8, 1, tzinfo=datetime.timezone.utc).timestamp())
+        posts = {"2026-07": [], "2026-08": []}
+        comments = {"2026-07": [], "2026-08": []}
+
+        def add(m, pid, poster, t, kind, commenter):
+            kw, vis = ((["hasan.A_name", "hasan.bare"], ["hasan"]) if kind == "target" else ([], []))
+            posts[m].append(dict(id=pid, created_utc=t, subreddit="s", ah=poster, kw=kw, vis=vis))
+            comments[m].append(dict(created_utc=t + 60, subreddit="s", link_id="t3_" + pid, ah=commenter))
+        # alice: target and control in one July window; carol: the same in August (windows start Jun 2 + 14k days)
+        w_jul = jul0 + 15 * D
+        add("2026-07", "a1", "alice", w_jul, "target", "new1")
+        add("2026-07", "a2", "alice", w_jul + D, "control", "new2")
+        add("2026-08", "c1", "carol", aug0 + 12 * D, "target", "new5")
+        add("2026-08", "c2", "carol", aug0 + 13 * D, "control", "new6")
+        add("2026-07", "late", "alice", aug0 - 2 * D, "target", "new3")     # follow window leaves July: out
+        add("2026-07", "b1", "bob", w_jul, "control", "new4")               # bob never names anyone: not kept
+        opened = []
+
+        class Ix(StubIndex):
+            def __init__(self, m):
+                super().__init__(lambda ah, sub, t: True if m == "2026-07" else None)
+                self.label = "stub " + m
+        recs, drops, info = self.pm.p1_pooled(["2026-07", "2026-08"], lambda m: iter(posts[m]),
+                                              lambda m: iter(comments[m]),
+                                              lambda m: opened.append(m) or Ix(m), log=lambda *a: None)
+        self.assertEqual(opened, ["2026-07", "2026-08"])
+        ids = {r["id"]: r for r in recs}
+        self.assertEqual(set(ids), {"t3_a1", "t3_a2", "t3_c1", "t3_c2"})
+        self.assertEqual(info["2026-07"]["post_drops_all_posters"]["outside_item_range"], 1)
+        self.assertTrue(ids["t3_a1"]["outsider"] and ids["t3_a2"]["outsider"])     # July index: new
+        self.assertFalse(ids["t3_c1"]["outsider"])                                  # August index: unknown
+        self.assertEqual(ids["t3_c1"]["unknown"], 1)
+        sel = self.pm.p1_select(recs, "target", "hasan")
+        self.assertEqual(sorted((r["id"], a) for r, a in sel), [("t3_a1", 1), ("t3_a2", 0), ("t3_c1", 1), ("t3_c2", 0)])
+        self.assertEqual(info["2026-08"]["index"], "stub 2026-08")
+
+    def test_pooled_matches_single_folder_logic(self):
+        posts, comments = p1_world()
+        recs1, _ = self.pm.p1_posts(posts, comments, StubIndex())
+        recs2, _, _ = self.pm.p1_pooled(["2026-09"], lambda m: iter(posts), lambda m: iter(comments),
+                                        lambda m: StubIndex(), log=lambda *a: None)
+        r1 = self.pm.run_p1(recs1, nboot=50)["targets"]["hasan"]["same_sub"]
+        r2 = self.pm.run_p1(recs2, nboot=50)["targets"]["hasan"]["same_sub"]
+        self.assertEqual(r1["rr_mh"], r2["rr_mh"])
+        self.assertEqual(r2["target_over_placebo"], 2.0)
+
+    def test_pooled_cli_needs_base_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit) as se:
+                self.pm.main(["--measure", "p1", "--months", "2026-07,2026-08", "--out", d,
+                              "--private-terms", os.path.join(d, "none.json")])
+            self.assertEqual(se.exception.code, 2)
+
     def test_missing_input_fails_clearly(self):
         with self.assertRaises(self.pm.P1InputMissing) as cm:
             self.pm.p1_from_folder(None, StubIndex())

@@ -5,8 +5,10 @@ Dec 1 2026. Description only: no label says anyone searched, coordinated or auto
 
 STREAMS_DIR holds wv_streams.py output (one folder per source); a missing source means "not covered".
 Each wave (wv_waves.py) gets exactly one label, the first that applies (constants LABELS):
-  insufficient data      onset within 12 h of the start of the usable data; or an hour from t0 - 12 h to the wave's
-                         end fails the completeness check (or lies outside the month); (no comment cap in this pass)
+  insufficient data      t0 within 12 h of the start of the usable data, or no burst (below); or an hour from
+                         t0 - 12 h to the wave's end fails the completeness check (or lies outside the month)
+t0 (constants v2) = the thread-level burst start: the earliest time >= the post's creation at which the wave thread
+gets >= 5 distinct outsider accounts within 30 minutes. The sub-wide onset is reported as information only.
   link-traced            a Reddit pointer to the thread (link map) in [t0 - 12 h, t0]
   stream-traced          no pointer, but a chat or transcript mention in [t0 - 12 h, t0 + 120 s / 600 s]
   search-reachable only  no trigger; a search-visible name token in the thread post (written before t0); and at least
@@ -37,6 +39,25 @@ def before(C, t, t0, tol):
     """Design 9.6 "What before means": in [t0 - 12 h, t0 + tol] (tol: Reddit 0 s, chat 120 s, transcript 600 s)."""
     t = np.asarray(t, np.float64)
     return (t >= t0 - C.TRIGGER_WINDOW_S) & (t <= t0 + tol)
+
+
+def wave_start(C, t, a, created):
+    """t0 (constants v2, the brigade deep dive's rule): the earliest t >= the post's created_utc at which at least
+    BURST_MIN_ACCOUNTS distinct outsider accounts comment in the thread within [t, t + BURST_S); t is taken at a comment
+    (the burst's first). -> (t0, accounts in that window) or (None, best count in any window)."""
+    t = np.asarray(t, np.int64); a = np.asarray(a)
+    if created is not None:
+        m = t >= int(created); t, a = t[m], a[m]
+    o = np.argsort(t, kind="stable"); t, a = t[o], a[o]
+    best, j = 0, 0
+    for i in range(len(t)):
+        while j < len(t) and t[j] < t[i] + C.BURST_S:
+            j += 1
+        n = len(set(a[i:j].tolist()))
+        if n >= C.BURST_MIN_ACCOUNTS:
+            return int(t[i]), n
+        best = max(best, n)
+    return None, best
 
 
 def choose_label(edge, comp_ok, link_t, stream_t, search_names):
@@ -213,7 +234,7 @@ def main(argv):
             if -best[0] >= C.WAVE_THREAD_MIN_ACCOUNTS:
                 x = best[2]
                 mx = th == x
-                rec.update(thread=x, t0=int(t[mx].min()), thread_accounts=np.unique(a[mx]), arr_t=np.sort(t[mx]))
+                rec.update(thread=x, first_arrival=int(t[mx].min()), thread_accounts=np.unique(a[mx]), arr_t=np.sort(t[mx]))
         W_.append(rec)
     wthreads = np.array(sorted({r["thread"] for r in W_ if r["thread"] is not None}), "<u8")
     # thread posts (titles' window hashes and tokens) of the wave threads only
@@ -226,6 +247,21 @@ def main(argv):
             for i in np.flatnonzero(np.isin(d["th"], wthreads)).tolist():
                 th = int(d["th"][i])
                 tposts[th] = {"t": int(d["t"][i]), "tok": int(d["tok"][i]), "sh": set(d["sh"][off[i]:off[i + 1]].tolist()), "src": f}
+
+    # ---- t0: the thread-level burst start (constants v2); the sub-wide onset stays as information only
+    OC = {"th": [], "t": [], "a": []}
+    for k in range(64):
+        oc = W.read_cols(os.path.join(work, "oc", f"b{k:02d}.npz.zst"), C)
+        m = np.isin(oc["th"], wthreads)
+        for c in OC:
+            OC[c].append(oc[c][m])
+    OC = {c: (np.concatenate(v) if v else np.empty(0)) for c, v in OC.items()}
+    for r in W_:
+        if r["thread"] is None:
+            continue
+        m = OC["th"] == np.uint64(r["thread"])
+        tp = tposts.get(r["thread"])
+        r["t0"], r["burst_accounts"] = wave_start(C, OC["t"][m], OC["a"][m], tp["t"] if tp else None)
 
     # ---- links to the wave threads
     L = {"tgt": [], "t": [], "s": [], "th": []}
@@ -299,7 +335,9 @@ def main(argv):
 
     title_matches = []
     for w in W_:
-        if w["thread"] is None:
+        w.update(link_t=None, link_sub=None, link_reactive=False, stream_t=None, stream_reactive=False, live=False,
+                 covered={})
+        if w["thread"] is None or w["t0"] is None:
             continue
         th, t0 = w["thread"], w["t0"]
         m = L["tgt"] == th
@@ -340,7 +378,7 @@ def main(argv):
     home = {}              # account -> (fine cluster or 0, items)
     link_need = {}         # (account, sub) -> list of t0
     for w in W_:
-        if w.get("link_sub") is not None:
+        if w.get("link_sub") is not None and w.get("t0") is not None:
             for a in w["accounts"].tolist():
                 link_need.setdefault((a, w["link_sub"]), []).append((w["wave"], w["t0"]))
     linked_active = {}     # (wave, account) -> bool
@@ -403,22 +441,25 @@ def main(argv):
             continue
         th, t0 = w["thread"], w["t0"]
         tp = tposts.get(th)
+        if t0 is None:                         # no burst: before/after cannot be judged
+            t0 = w["first_arrival"]
         w["post_found"] = tp["src"] if tp else "missing"
         w["name_group"] = name_group(C, tp["tok"]) if tp else "post not found"
         ti = thr_i(th)
         w["busiest"] = bool(busy[ti]) if ti is not None else False
         h_lo, h_hi = (t0 - C.TRIGGER_WINDOW_S) // 3600, w["end_h"]
         comp_ok = all(m0 // 3600 <= h < m1 // 3600 and comp[h - m0 // 3600] for h in range(h_lo, h_hi + 1))
-        edge = usable_start is None or w["onset_h"] * 3600 < usable_start + C.INSUFFICIENT_EDGE_HOURS * 3600
+        no_burst = w["t0"] is None
+        edge = usable_start is None or t0 < usable_start + C.INSUFFICIENT_EDGE_HOURS * 3600
         accs = w["accounts"].tolist()
         rshare = np.array([roamer.get(a, np.zeros(len(C.NAMES), bool)) for a in accs]).mean(axis=0) if accs else np.zeros(len(C.NAMES))
         tacc = w["thread_accounts"].tolist()
         rshare_thread = np.array([roamer.get(a, np.zeros(len(C.NAMES), bool)) for a in tacc]).mean(axis=0)
         vis = [i for i in range(len(C.NAMES)) if (tp["tok"] >> (4 * i + C.TOK_BITS["visible"])) & 1] if tp and tp["t"] < t0 else []
         search_names = [i for i in vis if len(accs) and rshare[i] * s_den >= s_num]
-        lab = choose_label(edge, comp_ok, w["link_t"], w["stream_t"], search_names)
+        lab = choose_label(edge or no_burst, comp_ok, w["link_t"], w["stream_t"], search_names)
         w["label"] = lab
-        w["insufficient_why"] = ("edge" if edge else "") + (" completeness" if not comp_ok else "")
+        w["insufficient_why"] = ("edge" if edge else "") + (" no-burst" if no_burst else "") + (" completeness" if not comp_ok else "")
         w["search_name"] = C.NAMES[max(search_names, key=lambda i: (rshare[i], -i))] if search_names else None
         w["roamer_share"] = {C.NAMES[i]: float(rshare[i]) for i in range(len(C.NAMES))}
         w["roamer_share_thread"] = {C.NAMES[i]: float(rshare_thread[i]) for i in range(len(C.NAMES))}
@@ -538,7 +579,8 @@ def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_mat
         r = {"wave": w["wave"], "sub": subname.get(w["s"]) or names_all.get(w["s"]), "onset_h": w["onset_h"], "peak_h": w["peak_h"],
              "end_h": w["end_h"], "accounts": cell(len(w["accounts"])), "thread": None}
         if w["thread"] is not None:
-            r.update(thread=np.base_repr(w["thread"], 36).lower(), t0=w["t0"], label=C.LABELS[w["label"]],
+            r.update(thread=np.base_repr(w["thread"], 36).lower(), t0=w["t0"], first_arrival=w["first_arrival"],
+                     burst_accounts=cell(w["burst_accounts"]), label=C.LABELS[w["label"]],
                      insufficient_why=w["insufficient_why"].strip() or None, name_group=w["name_group"],
                      search_name=w["search_name"], link_t=w["link_t"], stream_t=w["stream_t"], live=w["live"],
                      link_reactive=w["link_reactive"], stream_reactive=w["stream_reactive"], busiest=w["busiest"],

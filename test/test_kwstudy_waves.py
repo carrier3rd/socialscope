@@ -21,6 +21,7 @@ WAVES = os.path.join(ROOT, "scripts", "kwstudy", "waves")
 PROGRAMS = ["wv_stage.py", "wv_outsiders.py", "wv_waves.py", "wv_clusters.py", "wv_attribute.py", "wv_streams.py"]
 H, D = 3600, 86400
 APR0, MAY0, JUN0 = 1775001600, 1777593600, 1780272000
+AUG0, SEP0, OCT0 = 1785542400, 1788220800, 1790812800
 
 
 def mods():
@@ -39,14 +40,15 @@ class Rules(unittest.TestCase):
     # ---- constants
     def test_constants_match_design_table(self):
         C = self.C
-        self.assertEqual((C.VERSION, C.LOOKBACK_DAYS, C.MIN_SUB_COMMENTS, C.PEAK_MIN_ACCOUNTS, C.PEAK_QUANTILE), (1, 28, 1000, 5, 0.999))
+        self.assertEqual((C.BURST_MIN_ACCOUNTS, C.BURST_S, C.DELETE_AFTER_DAYS), (5, 1800, 90))
+        self.assertEqual((C.VERSION, C.LOOKBACK_DAYS, C.MIN_SUB_COMMENTS, C.PEAK_MIN_ACCOUNTS, C.PEAK_QUANTILE), (2, 28, 1000, 5, 0.999))
         self.assertEqual((C.ONSET_MAX_HOURS, C.END_MAX_HOURS, C.WAVE_THREAD_MIN_ACCOUNTS, C.TRIGGER_WINDOW_S), (12, 12, 5, 43200))
         self.assertEqual((C.TOL_REDDIT_S, C.TOL_CHAT_S, C.TOL_TRANSCRIPT_S, C.TITLE_MATCH_WORDS, C.CHAT_TITLE_MIN_CHATTERS), (0, 120, 600, 6, 3))
         self.assertEqual(C.LABELS, ("insufficient data", "link-traced", "stream-traced", "search-reachable only", "untraced"))
         self.assertEqual((C.SEARCH_MIN_ROAMER_SHARE, C.ROAMER_MIN_OTHER_CLUSTERS, C.ROAMER_MIN_NAMED_SHARE), ((1, 2), 3, (2, 3)))
         self.assertEqual((C.BUSIEST_TOP_SHARE, C.CLUSTER_MIN_ACCOUNTS, C.ATTACH_MIN_ACCOUNTS, C.FINE_CUT_RANGE, C.COARSE_CUT),
                          ((1, 100), 200, 30, (10, 40), 6))
-        self.assertEqual((C.CLUSTER_MONTH, C.MIN_CELL, C.GAP_SHORT_S, C.LINKAGE), ("2026-05", 5, 600, "average"))
+        self.assertEqual((C.CLUSTER_MONTH, C.MIN_CELL, C.GAP_SHORT_S, C.LINKAGE), ("2026-09", 5, 600, "average"))
         self.assertEqual(C.TIMING_STATS, ("delay_median_s", "delay_iqr_s", "gap_median_s", "gap_min_s", "gap_share_under_600s", "burstiness"))
         self.assertIsInstance(C.SEED, int)
 
@@ -203,6 +205,23 @@ class Rules(unittest.TestCase):
         self.assertEqual(f(False, True, None, None, [0]), 3)
         self.assertEqual(f(False, True, None, None, []), 4)
 
+    def test_thread_level_burst_start(self):
+        C, f = self.C, self.AT.wave_start
+        # 5 distinct accounts within 30 min starting at 1000; an earlier lone comment at 100 does not start it
+        t = [100, 1000, 1200, 1500, 2000, 2700]
+        self.assertEqual(f(C, t, [9, 1, 2, 3, 4, 5], None), (1000, 5))
+        # a comment at exactly t + 1800 is outside the window
+        self.assertIsNone(f(C, [0, 10, 20, 30, 1800], [1, 2, 3, 4, 5], None)[0])
+        self.assertEqual(f(C, [0, 10, 20, 30, 1799], [1, 2, 3, 4, 5], None)[0], 0)
+        # repeat comments by one account count once
+        r = f(C, [0, 1, 2, 3, 4, 5, 6], [1, 1, 2, 2, 3, 3, 4], None)
+        self.assertEqual(r, (None, 4))
+        # never before the post's creation
+        self.assertEqual(f(C, [0, 10, 20, 30, 40, 100, 110, 120, 130, 140], list(range(10)), 50)[0], 100)
+        # no burst -> no t0, and the wave is "insufficient data" (design 0360acf)
+        self.assertIsNone(f(C, [0, 1000, 2000, 3000, 4000, 5000], [1, 2, 3, 4, 5, 6], None)[0])
+        self.assertEqual(self.AT.choose_label(True, True, 1, None, []), 0)
+
     def test_roamer_rule(self):
         C, f = self.C, self.AT.roamer_flags
         K = len(C.NAMES)
@@ -344,20 +363,20 @@ def build(tmp):
     W, WV, AT, CL, ST, STG, OUT = mods()
     C = W.load_constants()
     w = World(W)
-    w.background(APR0, 30)
-    w.background(MAY0, 31)
+    w.background(AUG0, 31)
+    w.background(SEP0, 30)
     hasan_vis = 1 << (4 * C.NAMES.index("hasan") + C.TOK_BITS["visible"])
     rng = w.rng
     waves = {}
     # link-traced: wsub05, May 10 15:00, pointer from wsub20 at 13:30
-    t = MAY0 + 9 * D + 15 * H
+    t = SEP0 + 9 * D + 15 * H
     th = w.post(5, t - 5 * H, w.acc[0][0]); waves["link"] = th
     for a in w.outsiders(2, 25):
         w.comment(5, t + int(rng.integers(0, 3000)), a, th)
     w.links.append((t - 90 * 60, w.sh["wsub20"], w.threads[20][-1][1], w.acc[2][0], th, 1))
     w.links.append((t + 600, w.sh["wsub21"], w.threads[21][-1][1], w.acc[3][0], th, 1))           # later, ignored
     # stream-traced: wsub15, May 12 20:00, title said by 3 chatters at 19:20, plus a pointer AFTER t0 (reactive)
-    t = MAY0 + 11 * D + 20 * H
+    t = SEP0 + 11 * D + 20 * H
     title = "breaking news about the river bridge collapse downtown tonight"
     th = w.post(15, t - 3 * H, w.acc[5][0], title=title); waves["stream"] = th
     arr = sorted(t + int(x) for x in rng.integers(0, 3000, 25))
@@ -369,28 +388,33 @@ def build(tmp):
     roamers = [a for a, comm, home in w.acc if comm == 0][:20]
     named_threads = []
     for si in (12, 32, 42):
-        nt = w.post(si, MAY0 + 3 * D, w.acc[1][0], tok=hasan_vis)
+        nt = w.post(si, SEP0 + 3 * D, w.acc[1][0], tok=hasan_vis)
         named_threads.append((si, nt))
     for k, a in enumerate(roamers):
         for j, (si, nt) in enumerate(named_threads):
-            w.comment(si, MAY0 + 4 * D + (k * 3 + j) * H + 7, a, nt)
-    t = MAY0 + 19 * D + 18 * H
+            w.comment(si, SEP0 + 4 * D + (k * 3 + j) * H + 7, a, nt)
+    t = SEP0 + 19 * D + 18 * H
     th = w.post(25, t - 2 * H, w.acc[4][0], tok=hasan_vis); waves["search"] = th
     for a in roamers:
         w.comment(25, t + int(rng.integers(0, 3000)), a, th)
     # untraced: wsub35, May 22 06:00
-    t = MAY0 + 21 * D + 6 * H
+    t = SEP0 + 21 * D + 6 * H
     th = w.post(35, t - 2 * H, w.acc[6][0]); waves["untraced"] = th
     w.untraced_t = t
     for a in w.outsiders(0, 25):
         w.comment(35, t + int(rng.integers(0, 3000)), a, th)
     # insufficient (edge): wsub45, May 1 05:00
-    t = MAY0 + 5 * H
+    t = SEP0 + 5 * H
     th = w.post(45, t - 2 * H, w.acc[8][0]); waves["edge"] = th
     for a in w.outsiders(0, 25):
         w.comment(45, t + int(rng.integers(0, 3000)), a, th)
+    # no burst: 25 outsiders in one thread, 12 minutes apart (never 5 within 30 minutes) -> wave, no t0
+    t = SEP0 + 26 * D + 2 * H
+    th = w.post(40, t - 2 * H, w.acc[9][0]); waves["noburst"] = th
+    for i, a in enumerate(w.outsiders(1, 25)):
+        w.comment(40, t + i * 720, a, th)
     # spread over threads: wsub08, May 25 12:00, 25 outsiders in 25 different threads
-    t = MAY0 + 24 * D + 12 * H
+    t = SEP0 + 24 * D + 12 * H
     old = [x for tt, x in w.threads[8] if tt < t - H][-25:]
     for a, x in zip(w.outsiders(1, 25), old):
         w.comment(8, t + int(rng.integers(0, 3000)), a, x)
@@ -399,7 +423,7 @@ def build(tmp):
     rows = np.array(w.rows, dtype=[("t", "<u4"), ("a", "<u8"), ("s", "<u8"), ("th", "<u8"), ("fl", "<u2"), ("tok", "<u8")])
     # pass dir (May rows only)
     pdir = os.path.join(tmp, "pass")
-    may = rows[(rows["t"] >= MAY0) & (rows["t"] < JUN0)]
+    may = rows[(rows["t"] >= SEP0) & (rows["t"] < OCT0)]
     day = may["t"] // D
     for d in np.unique(day):
         r = may[day == d]
@@ -407,19 +431,19 @@ def build(tmp):
         W.write_cols(os.path.join(pdir, "acts", time.strftime("%Y-%m-%d", time.gmtime(int(d) * D)) + ".npz.zst"),
                      {k: r[k][o] for k in ("t", "a", "s", "th", "fl", "tok")}, C)
     L = np.array(w.links, dtype=[("t", "<u4"), ("s", "<u8"), ("th", "<u8"), ("a", "<u8"), ("tgt", "<u8"), ("kind", "<u1")])
-    L = np.concatenate([L, np.array([(MAY0 + 100, w.sh["wsub01"], 5, 7, 0, 8)], dtype=L.dtype)])
+    L = np.concatenate([L, np.array([(SEP0 + 100, w.sh["wsub01"], 5, 7, 0, 8)], dtype=L.dtype)])
     W.write_cols(os.path.join(pdir, "links", "2026-05-01.npz.zst"), {k: L[k] for k in L.dtype.names}, C)
-    pth = [th for th, p in w.posts.items() if MAY0 <= p[0] < JUN0]
+    pth = [th for th, p in w.posts.items() if SEP0 <= p[0] < OCT0]
     sh = [W.title_hashes(C, w.posts[th][4]) for th in pth]
     W.write_cols(os.path.join(pdir, "threads", "cur.npz.zst"), {
         "th": np.array(pth, "<u8"), "t": np.array([w.posts[x][0] for x in pth], "<u4"),
         "s": np.array([w.sh[w.subs[w.posts[x][1]]] for x in pth], "<u8"), "a": np.array([w.posts[x][2] for x in pth], "<u8"),
         "tok": np.array([w.posts[x][3] for x in pth], "<u8"), "fl": np.ones(len(pth), "<u2"),
         "sh_n": np.array([len(x) for x in sh], "<u2"), "sh": np.array([h for x in sh for h in x], "<u8")}, C)
-    W.save_json(os.path.join(pdir, "manifest.json"), {"month": "2026-05", "complete_kinds": {"comments": True, "posts": True, "prevposts": True},
+    W.save_json(os.path.join(pdir, "manifest.json"), {"month": "2026-09", "complete_kinds": {"comments": True, "posts": True, "prevposts": True},
                                                        "salt_check": "feedfacefeedface"}, C)
     # first-seen indexes (April, May) from the same rows
-    for name, lo, hi in (("fs04", APR0, MAY0), ("fs05", MAY0, JUN0)):
+    for name, lo, hi in (("fs08", AUG0, SEP0), ("fs09", SEP0, OCT0)):
         r = rows[(rows["t"] >= lo) & (rows["t"] < hi)]
         dd = r["t"] // D
         o = np.lexsort((r["t"], dd, r["s"], r["a"]))
@@ -442,7 +466,7 @@ def build(tmp):
     for i, who in enumerate(("chatter_one", "chatter_two", "chatter_three")):
         B.add_chat(w.stream["t"] + 60 * i, who, "LOL " + w.stream["title"] + " omg")
     B.add_chat(w.untraced_t + 2 * H, "chatter_four", f"https://redd.it/{np.base_repr(waves['untraced'], 36).lower()}")
-    B.cov["chat"].append([MAY0, JUN0])
+    B.cov["chat"].append([SEP0, OCT0])
     B.write(os.path.join(tmp, "streams", "hasan"))
     return w, waves
 
@@ -456,12 +480,12 @@ class EndToEnd(unittest.TestCase):
         cls.W, cls.C = W, W.load_constants()
         cls.world, cls.waves = build(cls.tmp)
         t = cls.tmp
-        CL.main([os.path.join(t, "fs05"), os.path.join(t, "clusters"), "2026-05"])
-        STG.main([os.path.join(t, "pass"), os.path.join(t, "work"), "2026-05"])
-        OUT.main([os.path.join(t, "work"), os.path.join(t, "fs04"), os.path.join(t, "fs05"), "2026-05"])
-        WV.main([os.path.join(t, "work"), "2026-05"])
+        CL.main([os.path.join(t, "fs09"), os.path.join(t, "clusters"), "2026-09"])
+        STG.main([os.path.join(t, "pass"), os.path.join(t, "work"), "2026-09"])
+        OUT.main([os.path.join(t, "work"), os.path.join(t, "fs08"), os.path.join(t, "fs09"), "2026-09"])
+        WV.main([os.path.join(t, "work"), "2026-09"])
         AT.main([os.path.join(t, "work"), os.path.join(t, "pass"), os.path.join(t, "clusters"), os.path.join(t, "streams"),
-                 os.path.join(t, "fs04"), os.path.join(t, "fs05"), os.path.join(t, "out"), "2026-05"])
+                 os.path.join(t, "fs08"), os.path.join(t, "fs09"), os.path.join(t, "out"), "2026-09"])
         cls.detail = json.load(open(os.path.join(t, "out", "waves_detail_PRIVATE.json")))
         cls.report = json.load(open(os.path.join(t, "out", "report.json")))
         cls.CL = CL
@@ -483,6 +507,10 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(self.wave("search")["search_name"], "hasan")
         self.assertEqual(self.wave("untraced")["label"], "untraced")
         self.assertEqual(self.wave("edge")["label"], "insufficient data")
+        nb = self.wave("noburst")
+        self.assertEqual(nb["label"], "insufficient data")
+        self.assertIsNone(nb["t0"])
+        self.assertIn("no-burst", nb["insufficient_why"])
 
     def test_trigger_details(self):
         lk = self.wave("link")
@@ -509,7 +537,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("expected_chance_peak_hours_1_in_1000", r["waves"])
         for row in r["by_label_and_name_group"].values():
             self.assertIn("target", row); self.assertIn("placebo", row)
-        self.assertEqual(r["_stamp"]["constants_version"], 1)
+        self.assertEqual(r["_stamp"]["constants_version"], 2)
 
     def test_no_account_hash_in_any_output(self):
         accs = {a for a, _, _ in self.world.acc} | {int(x) for x in np.unique(np.array([r[1] for r in self.world.rows], "<u8"))}
@@ -523,10 +551,10 @@ class EndToEnd(unittest.TestCase):
     def test_cluster_table_frozen_and_deterministic(self):
         t = self.tmp
         with self.assertRaises(SystemExit):
-            self.CL.main([os.path.join(t, "fs05"), os.path.join(t, "clusters"), "2026-05"])   # never rebuilt
+            self.CL.main([os.path.join(t, "fs09"), os.path.join(t, "clusters"), "2026-09"])   # never rebuilt
         with self.assertRaises(SystemExit):
-            self.CL.main([os.path.join(t, "fs05"), os.path.join(t, "clusters_jun"), "2026-06"])  # May only
-        self.CL.main([os.path.join(t, "fs05"), os.path.join(t, "clusters2"), "2026-05"])
+            self.CL.main([os.path.join(t, "fs09"), os.path.join(t, "clusters_jun"), "2026-10"])  # May only
+        self.CL.main([os.path.join(t, "fs09"), os.path.join(t, "clusters2"), "2026-09"])
         a = self.W.read_cols(os.path.join(t, "clusters", "clusters.npz.zst"))
         b = self.W.read_cols(os.path.join(t, "clusters2", "clusters.npz.zst"))
         for k in a:

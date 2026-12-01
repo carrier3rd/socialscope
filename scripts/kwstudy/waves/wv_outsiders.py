@@ -11,7 +11,8 @@ May 2026 volume):
   outsider    a comment by an account new to the sub; distinct outsider accounts per (sub, UTC hour) are counted for
               every sub with >= 1,000 comments in the month (dense table, hours of the month)
   fsl         the account's first row anywhere in the two index months is at or after the arrival's look-back start
-Writes WORK_DIR/arr/bNN.npz.zst (arrivals: t, a, s, th, fsl), fp/bNN.npz.zst (items per account and sub: a, s, n),
+Writes WORK_DIR/arr/bNN.npz.zst (arrivals: t, a, s, th, fsl), oc/bNN.npz.zst (every outsider comment: t, a, s, th),
+fp/bNN.npz.zst (items per account and sub: a, s, n),
 oa.npz.zst (eligible subs and their hourly distinct outsider accounts), outsiders.json. Deletes ab/ when done.
 """
 import json, os, sys, time
@@ -73,7 +74,7 @@ def main(argv):
     el = subs["s"][subs["comments"] >= C.MIN_SUB_COMMENTS]          # sorted (np.unique)
     nh = (m1 - m0) // 3600
     OA = np.zeros((len(el), nh), np.int32)
-    for d in ("arr", "fp"):
+    for d in ("arr", "fp", "oc"):
         os.makedirs(os.path.join(work, d), exist_ok=True)
     tot = {"rows": 0, "comments": 0, "outsider_comments": 0, "arrivals": 0, "accounts": 0}
     for k in range(64):
@@ -109,8 +110,11 @@ def main(argv):
         arr = first_c[new[first_c]]
         W.write_cols(os.path.join(work, "arr", f"b{k:02d}.npz.zst"),
                      {"t": t[arr].astype("<u4"), "a": a[arr], "s": s[arr], "th": th[arr], "fsl": fsl[arr]}, C, level=3)
-        # hourly distinct outsider accounts, eligible subs
+        # every outsider comment (for the thread-level burst start t0, constants v2)
         oc = c[new[c]]
+        W.write_cols(os.path.join(work, "oc", f"b{k:02d}.npz.zst"),
+                     {"t": t[oc].astype("<u4"), "a": a[oc], "s": s[oc], "th": th[oc]}, C, level=3)
+        # hourly distinct outsider accounts, eligible subs
         si = np.searchsorted(el, s[oc]); si = np.minimum(si, max(len(el) - 1, 0))
         m = (len(el) > 0) & (el[si] == s[oc]) if len(el) else np.zeros(len(oc), bool)
         oc, si = oc[m], si[m]

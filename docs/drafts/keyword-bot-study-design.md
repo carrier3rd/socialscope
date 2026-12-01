@@ -1101,6 +1101,11 @@ built on untouched data, and this is said wherever the clusters are used.
   primary: clusters built from a development month would then shape the primary's matching, and the decision
   must say so. Until then the topic groups stand. If it replaces
   them, both versions are run once on development data and reported.
+- **Built Dec 1 2026; frozen table sha256 `1af92097a1f8890306056649aa0e0dfe54c1f8ab83806fdbf4b02bc0032125cf`.**
+  The clusters are weak: the best fine-cut silhouette is 0.0003 (k = 40), the three largest fine clusters hold
+  17,988, 11,688 and 7,824 of the 49,113 entering subs, and the coarse cut puts 49,105 of them in one group. Owner
+  decision (Dec 1 2026): keep them as frozen, no new clustering method; the coarse cut does not replace the topic
+  groups in M1b. Reports that split by home cluster say the clusters are weak.
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account

@@ -37,6 +37,13 @@ Version 3 (Nov 30 2026, night; owner-approved fixes after the September v2 look)
     activity source counts ACCOUNT-DAYS (distinct accounts posting in the sub that day), a labelled proxy for the
     design's comment counts; it is also the mention-rate denominator. Threads whose look-back leaves the read
     months are not placed (counted). --items-from/--items-to limit item days (pooled E3-W3).
+  * Argon review (public 6167df7): tier B (kw.py v2: bare "hasan" and bare "destiny" in one text) is on-topic and
+    a B text is a context for tier C; a context parent counts even if it carries no arm; classify() scans every
+    token; account mentions (u/name) never enter the forms file. Known limits, not fixed here: (a) for posts the
+    item-type, age and size terms are constant ("post", "post", size at posting), so post strata reduce to the sub
+    (same-sub) or the sub group (similar-sub); (b) a month's replies come only from that month's filter output, so
+    items in a month's last 7 days are never used (about 23% of item days) and replies more than 7 days after the
+    item are not counted; the design dates windows by the reply, which this item-dated contrast does not do.
 
 What it does, per name (8 targets, 4 placebo names):
   * Classifies each trigger item's own text (posts: title + selftext; comments: body) by Reddit-search visibility
@@ -199,6 +206,7 @@ def load_topics(path):
 
 TOKEN = re.compile(r"[A-Za-z0-9]+")
 URL = re.compile(r"\]\([^)]*\)|https?://\S+|www\.\S+", re.I)
+UMENTION = re.compile(r"(?<![A-Za-z0-9_])/?u/[A-Za-z0-9_-]+", re.I)   # account mentions: kept out of the forms file
 CAMEL = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+")
 
 
@@ -251,13 +259,17 @@ def glued_ok(c, low):
 
 
 def classify(c, text):
-    """-> ('visible'|'ambiguous'|'invisible'|None, set of invisible kinds). c = one name's config."""
+    """-> ('visible'|'ambiguous'|'invisible'|None, set of invisible kinds). c = one name's config.
+    [v3, review Argon 1.3] every token is scanned: a visible item also reports the other kinds it carries (used for
+    description only; arms use the class). Visible wins over everything (the item is findable); an untested
+    (ambiguous) form beats an invisible one ON PURPOSE: if search did match plurals or camelCase, the item would be
+    findable, so it cannot sit in the invisible arm."""
     v = c["v"]
-    amb = False; kinds = set()
+    amb = vis = False; kinds = set()
     for m in TOKEN.finditer(text):
         raw = m.group(0); low = raw.lower()
         if low == v:
-            return "visible", set()
+            vis = True; continue
         if glued_ok(c, low):
             if low in (v + "s", v + "es"):
                 amb = True; continue                       # plural: untested in step zero
@@ -270,6 +282,8 @@ def classify(c, text):
                 kinds.add(k)
     if c.get("phrase") and c["phrase"].search(text):
         kinds.add("split")
+    if vis:
+        return "visible", kinds
     if amb:
         return "ambiguous", kinds
     if kinds:
@@ -289,8 +303,25 @@ def name_prefixes(tags):
     return {t.split(".")[0] for t in tags if not t.startswith(("co.", "phr."))}
 
 
+TIER_B_NAMES = ("hasan", "destiny")
+
+
+def tier_b(tags):
+    """[v3, review Argon 1.2] design 6.2 / kw.py v2: tier B = the two primary targets' bare names in one text
+    (hasan.bare and destiny.bare, neither with an exclusion flag)."""
+    return all(f"{n}.bare" in tags and not any(t.startswith(n + ".x_") for t in tags) for n in TIER_B_NAMES)
+
+
+def context_names(tags):
+    """Names for which a text is a tier A or B context (a bare name under it becomes tier C)."""
+    out = {t.split(".")[0] for t in tags if ".A" in t}
+    if tier_b(tags):
+        out |= set(TIER_B_NAMES)
+    return out
+
+
 def tier(name, tags):
-    """A/C = on-topic; X = lookalike-flagged bare form; D = bare form alone.
+    """A/B/C = on-topic; X = lookalike-flagged bare form; D = bare form alone.
     [review 2] A is checked before X. That is right for the filter as written: no NAME.A* pattern in kwfilter.py
     matches a bare first name (hasan.A_* need piker/abi/hasanabi/hasanthehun/piker or a nickname), so an A tag
     always means an unambiguous form is present."""
@@ -298,6 +329,8 @@ def tier(name, tags):
         return "A"
     if any(t.startswith(name + ".x_") for t in tags):
         return "X"
+    if name in TIER_B_NAMES and tier_b(tags):
+        return "B"
     if "co.context" in tags:
         return "C"
     return "D"
@@ -612,15 +645,18 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     item_drops[f"{unit}|{nm}|name_tag_but_no_classifiable_form"] += 1
                     continue
                 per[nm] = (cls, tuple(sorted(kinds)), tier(nm, tags))
-                if cls == "invisible" and per[nm][2] in ("A", "C"):
+                if cls == "invisible" and per[nm][2] in ("A", "B", "C"):
                     c = cfg[nm]
-                    for m in TOKEN.finditer(text):
+                    for m in TOKEN.finditer(UMENTION.sub(" ", text)):
                         low = m.group(0).lower()
                         if glued_ok(c, low):
                             forms[(unit, nm, "glued", per[nm][2], low)] += 1
                         for k in ("misspell", "dodge", "other"):
                             if c.get(k) and c[k].search(low):
                                 forms[(unit, nm, k, per[nm][2], low)] += 1
+            an = context_names(tags)
+            if an and unit == "comment":
+                a_names_all[key] = an          # [review Argon 1.2] kept even when the item itself carries no arm
             hv = per.get("hasan", (None,))[0] == "visible"
             s1_check[(unit, "mine_s1" if (hv and sr not in S1_EXCL) else "mine_not", "filter_s1" if d.get("s1") else "filter_not")] += 1
             if not per:
@@ -631,7 +667,6 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                               parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
                               per=per, vis=visible_names(cfg, text), elig=eligible_time(t_item),
                               size=(0 if unit == "post" else thread_size_at(thread, t_item)) if thread_size_at else None)
-            an = {t.split(".")[0] for t in tags if ".A" in t}
             if an:
                 a_names_all[key] = an
 
@@ -643,7 +678,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
             key = "t3_" + d["id"]
             posts[key] = dict(t=int(d.get("created_utc") or 0), vis=visible_names(cfg, text),
-                              a={t.split(".")[0] for t in tags if ".A" in t}, nc=d.get("num_comments"))
+                              a=context_names(tags), nc=d.get("num_comments"))
             add_item(d, "post", tags, text, key, key, None)
         log(f"{month} posts/trig: {n:,} rows, {len(items):,} items carry a name")
         n = 0
@@ -688,7 +723,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for key in new_keys:                         # design 7.1 numerator: tier A-C mentions per sub and day
             it = items[key]
             for nm, (cls, kinds, tr) in it["per"].items():
-                if tr in ("A", "C"):
+                if tr in ("A", "B", "C"):
                     mentions[(it["sub"], nm, it["t"] // 86400)] += 1
         # only items with a full follow window clear of the seal are ever used; the rest are let go (memory)
         dropped = [k for k in new_keys if not items[k]["elig"]]
@@ -771,9 +806,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             post = posts.get(it["thread"])
             if post is None:
                 drops["thread_post_not_in_data"] += 1; continue
-            vis_on = [nm for nm, (c, _, t) in ps if c == "visible" and t in ("A", "C")]
+            vis_on = [nm for nm, (c, _, t) in ps if c == "visible" and t in ("A", "B", "C")]
             vis_any = [nm for nm, (c, _, _) in ps if c == "visible"]
-            inv_on = [(nm, k) for nm, (c, k, t) in ps if c == "invisible" and t in ("A", "C")]
+            inv_on = [(nm, k) for nm, (c, k, t) in ps if c == "invisible" and t in ("A", "B", "C")]
             ex = excluded(it["sub"], mode)
             if vis_any:
                 pv = any(nm in post["vis"] for nm in vis_any)

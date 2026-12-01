@@ -684,5 +684,57 @@ class V3SimilarSub(M1Base):
                 m.load_topics(f)
 
 
+class V3ArgonReview(M1Base):
+    """[v3] fixes from the Argon review (public 6167df7): 1.2, 1.3, 4.3."""
+
+    def test_tier_b_two_primary_bare_names(self):
+        m = self.m
+        self.assertEqual(m.tier("hasan", ["hasan.bare", "destiny.bare"]), "B")
+        self.assertEqual(m.tier("destiny", ["hasan.bare", "destiny.bare"]), "B")
+        self.assertEqual(m.tier("destiny", ["hasan.bare", "destiny.bare", "destiny.x_game"]), "X")
+        self.assertEqual(m.tier("hasan", ["hasan.bare", "destiny.bare", "destiny.x_game"]), "D")
+        self.assertEqual(m.tier("hasan", ["hasan.bare", "destiny.A_dgg"]), "D")       # B needs both bare names
+        self.assertEqual(m.tier("ethan", ["ethan.bare", "hasan.bare"]), "D")          # only the two primaries
+
+    def test_tier_b_items_are_on_topic(self):
+        w = World()
+        p = w.post("s", "hasan vs destiny tonight", ["hasan.bare", "destiny.bare"], T0 + D)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False))
+        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"]["threads"], 1)
+
+    def test_bare_name_under_a_tier_b_parent_is_c(self):
+        w = World()
+        p = w.post("s", "a thread", [], T0 + D, trig=False)
+        c1 = w.comment("s", "hasan and destiny both said it", ["hasan.bare", "destiny.bare"], T0 + D + H, p)
+        w.comment("s", "hasan was right", ["hasan.bare"], T0 + D + 2 * H, p, parent="t1_" + c1)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False))
+        self.assertEqual(res["item_classes"].get("comment|hasan|visible|C"), 1)
+        self.assertEqual(res["item_classes"].get("comment|hasan|visible|B"), 1)
+
+    def test_context_parent_without_a_classifiable_form_still_upgrades(self):
+        w = World()
+        p = w.post("s", "a thread", [], T0 + D, trig=False)
+        # the parent's A tag comes from a link only: URL text is removed, so it has no form and no arm
+        c1 = w.comment("s", "see https://example.com/hasanabi", ["hasan.A_handle"], T0 + D + H, p)
+        w.comment("s", "hasan was right", ["hasan.bare"], T0 + D + 2 * H, p, parent="t1_" + c1)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False))
+        self.assertEqual(res["item_classes"].get("comment|hasan|visible|C"), 1)
+
+    def test_classify_scans_every_token(self):
+        c = self.cfg["hasan"]
+        self.assertEqual(self.m.classify(c, "hasanabi said hasan"), ("visible", {"glued"}))
+        self.assertEqual(self.m.classify(c, "hasan said hasanabi"), ("visible", {"glued"}))
+        # an untested form keeps the item out of the invisible arm, on purpose (it might be findable)
+        self.assertEqual(self.m.classify(c, "hasans and hasanabi")[0], "ambiguous")
+
+    def test_account_mentions_stay_out_of_the_forms_file(self):
+        w = World()
+        w.post("s", "ask u/hasanfan123 about hasanabi", ["hasan.A_handle"], T0 + D)
+        res, forms = self.run_world(w, StubIndex(lambda *a: False))
+        f = json.dumps(self.m.forms_table(forms))
+        self.assertIn("hasanabi", f)
+        self.assertNotIn("hasanfan123", f)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -383,6 +383,35 @@ def pull_subreddits(subs, start, end, kinds=("posts", "comments"), out_dir="pull
     return made
 
 
+_BUSY = object()                 # _oldest_item's answer when the server stayed busy
+OLDEST_RETRY_WAITS = (15, 60)    # seconds to wait before each retry of a throttled oldest-item lookup
+
+
+def _oldest_item(u, kinds):
+    """Time of u's oldest item over kinds, None when the account has none (deleted, suspended or never posted:
+    every kind answered with an empty page, or the request was refused as bad), or _BUSY when any kind was still
+    throttled after the bounded retries. A partial answer is never returned: if one kind answered and the other
+    stayed busy, the minimum of the one would make the account look too young, so the result is _BUSY."""
+    first, busy = [], []
+    for kind in kinds:
+        for attempt in range(len(OLDEST_RETRY_WAITS) + 1):
+            try:
+                page = _search(kind, {"author": u}, None, None, "asc", fields="id,created_utc", tries=4, limit=1)
+                first += [float(r["created_utc"]) for r in page[:1]]
+                break
+            except BadRequest:
+                break
+            except Throttled:
+                if attempt == len(OLDEST_RETRY_WAITS) or stop_reason():
+                    busy.append(kind)
+                    break
+                _note(f"oldest item: server busy, waiting {OLDEST_RETRY_WAITS[attempt]}s")
+                time.sleep(OLDEST_RETRY_WAITS[attempt])
+        if busy:
+            return _BUSY
+    return min(first) if first else None
+
+
 def pull_user_histories(users, kinds=("posts", "comments"), start=None, end=None, max_items=2000,
                         out_dir="pulls/histories", pause=0.8, name="users", overview=False, oldest=True):
     """Each user's history across ALL subreddits, newest first, up to max_items per user and kind
@@ -424,15 +453,15 @@ def pull_user_histories(users, kinds=("posts", "comments"), start=None, end=None
                 failed.append(f"u/{u} {kind}")
                 bar.set_postfix_str(f"u/{u} {kind} failed, moving on")
         if oldest and u not in old:
-            first = []
-            for kind in kinds:
-                try:
-                    page = _search(kind, {"author": u}, None, None, "asc", fields="id,created_utc", tries=4, limit=1)
-                    first += [float(r["created_utc"]) for r in page[:1]]
-                except (BadRequest, Throttled):
-                    pass
-            old[u] = min(first) if first else None
-            json.dump(old, open(oldest_path, "w"))
+            found = _oldest_item(u, kinds)
+            if found is _BUSY:
+                # Nov 30 2026 (Argon review 1.4): a throttled lookup is not cached, so the account stays unfinished
+                # and a rerun asks again. Before this, None was cached and the account's age was lost for good.
+                failed.append(f"u/{u} oldest")
+                bar.set_postfix_str(f"u/{u} oldest item: server busy, will retry on rerun")
+            else:
+                old[u] = found
+                json.dump(old, open(oldest_path, "w"))
         if overview and u not in ov:
             try:
                 ov[u] = _get("users/interactions/subreddits", {"author": u, "limit": 200})

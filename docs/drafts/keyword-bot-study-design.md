@@ -1124,8 +1124,8 @@ module in the code, and nowhere else.
   versions are never mixed in one table.
 
 The constants, **version 2** (Dec 1 2026). Version 1, fixed earlier the same day, named May 2026 and timed waves
-from the sub-wide onset; it was never run. **Constants module version 2, sha256: to be recorded before the first
-run.**
+from the sub-wide onset; it was never run. **Constants module version 2, sha256:
+`14ff2506bb1d04ed9906f217270250eee5b03ee9437405046b983014f6c69307`** (recorded Dec 1 2026, section 22; module `scripts/kwstudy/waves/wave_constants.py`, commit 87953e1).
 
 | Constant | Value |
 |---|---|
@@ -2360,8 +2360,8 @@ Owner addition the same day: "all of this is to be hard coded as much as possibl
 every constant (version 1) and requires one constants module in code, with no flags or configuration files that
 change a rule; its sha256 is to be recorded here by a dated entry when the module is first committed, is checked
 at the start of every run (the program refuses to run on a mismatch), and is written into every output. A
-change is a dated addendum plus a new constants version, never an edit in place. **Constants module hash: not
-yet recorded (module not yet written); the pass may not run until it is.**
+change is a dated addendum plus a new constants version, never an edit in place. **Constants module hash: version 1 was
+never recorded or run; version 2 is recorded below ("Constants module version 2 recorded").**
 
 | Item | Change | Sections touched |
 |---|---|---|
@@ -2440,8 +2440,8 @@ Dec 1 2026: for section 9.6 the owner decided:
 - **The footprint and activity tables reuse the study salt**, so they join with the first-seen index, and are
   deleted 90 days after the run.
 - **The stream-traced label covers Hasan streams only** in this pass.
-- **The constants module becomes version 2.** Version 1 was never run. **Constants module version 2, sha256: to
-  be recorded before the first run.** The pass may not run until it is.
+- **The constants module becomes version 2.** Version 1 was never run. **Constants module version 2, sha256:
+  `14ff2506bb1d04ed9906f217270250eee5b03ee9437405046b983014f6c69307`** (recorded Dec 1 2026; see the entry below).
 
 | Item | Change | Sections touched |
 |---|---|---|
@@ -2449,6 +2449,21 @@ Dec 1 2026: for section 9.6 the owner decided:
 | R10-2 | t0 switched to the thread-level rule (5 outsider accounts within 30 minutes, at or after post creation); sub-wide onset kept as information | 9.6 |
 | R10-3 | Ten implementer readings written in; salt and 90-day deletion fixed; stream-traced limited to one target's streams, no chat | 9.6 |
 | R10-4 | Constants version 2, with a placeholder for its sha256 | 9.6, 22 |
+
+### Owner decision, Dec 1 2026 (late): constants module version 2 recorded
+Dec 1 2026: the wave-attribution constants module `scripts/kwstudy/waves/wave_constants.py` (public repo, commit
+87953e1), **VERSION 2, sha256 `14ff2506bb1d04ed9906f217270250eee5b03ee9437405046b983014f6c69307`**, is recorded here
+as section 9.6 requires. `wave_constants_lock.py` holds the same hash; every wave program checks it at start and
+refuses to run on a mismatch, and every output carries the version and hash. Version 1 (sha256
+`8a19ccdcad05e95f5c2671c807ecd549676ca8a5d458b1203e6cc292303dd30a`, commit fab22a1) named May 2026 and timed waves
+from the sub-wide onset; it was never run. Version 2 holds the September month and clustering month, the
+thread-level t0 (no burst: no t0, "insufficient data"), the ten implementer readings and the 90-day deletion.
+The September pod pass was started after this hash was fixed (pod started Dec 1 2026, 04:35 UTC; its run log
+shows constants sha256 14ff2506bb1d04ed).
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R10-5 | Constants version 2 sha256 recorded | 9.6, 22 |
 
 ## 23. Owner to-dos from the literature-review changes
 

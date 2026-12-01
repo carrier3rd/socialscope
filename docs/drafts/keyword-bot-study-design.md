@@ -1586,6 +1586,7 @@ against the predictions as they stood when its run started.
 | W6 Nov 3-16 | **Development**, already partly read (feasibility pass on Nov 10-16; reuse search). Its sitewide part joins only if the Nov dump arrives before the freeze. | panel and broad weeks; chat log from Nov 3 |
 | **T1 Nov 17-30** | **Test 1 (held out).** | panel and broad weeks Nov 17, Nov 24; Nov dump, Nov 17-30 part; chats |
 | **T2a Dec 1-14, T2b Dec 15-28** | **Test 2 (forward).** Possibly the last sitewide test. | Dec panel and broad weeks; Dec dump; chats |
+| **T3 Dec 29-31** | **Test 3, for the primary M1b only (owner decision, Dec 1 2026).** The rest of the December dump: three days, not a full window. Read only when December is unlocked, under the same rules as T2. With it the M1b verdict covers every day from Nov 17 to Dec 31, 2026. | Dec dump |
 
 Notes:
 - The rehearsal is not a result. It is there so that the first surprise lands on data we are allowed to learn
@@ -1651,7 +1652,7 @@ threads and accounts, not replies.
 | # | Form | Range set from | Label |
 |---|---|---|---|
 | M1a (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
-| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a and T2b pooled, for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
+| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a, T2b and T3 pooled (Nov 17 to Dec 31, 2026; what is pooled if a dump never appears is fixed in section 16), for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
 | P1 (descriptive as written, no verdict; its natural-experiment version P1-NE is a CONDITIONAL PRIMARY, section 9.5) | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
 | U1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
@@ -1808,6 +1809,29 @@ Holm across seven.)
     the true ratio is near 1.12, power is about 25% at the minimum and about 60% at the ceiling, before allowing
     for clustering within subs. So "undetermined" is the likeliest outcome, and it will be reported as that. If
     P1-NE joins and M1b must pass 0.025, the detectable ratio at the minimum rises to about 1.38.
+    **Windows in the single verdict, and what happens if a dump is missing (decided Dec 1 2026).** T2a and T2b
+    (Dec 1-28) were already December. The owner's decision to add the rest of December gives T3 (Dec 29-31), so
+    the verdict pools T1 + T2a + T2b + T3: 45 days, Nov 17 to Dec 31. December stays locked until its existing
+    rules open it. If a dump has not appeared by its no-data date (section 3), the verdict is given on what
+    exists, in this fixed order, and never by choosing afterwards:
+    - December missing: T1 plus the sealed reserve window (Oct 6-19), which was sealed for exactly this case.
+    - November missing: T2a + T2b + T3 plus the reserve window.
+    - Both missing: the reserve window alone, and M1b is unscorable if it is under the minimum.
+    The reserve window is not added when both dumps appear.
+
+    Power under each case, at the ceiling (every invisible thread matched, three visible threads for each, a 40%
+    base rate, no allowance for clustering within subs; real figures will be lower):
+
+    | Pooled windows | Days | Invisible threads, ceiling | Smallest detectable ratio (80% power) | Power if the true ratio is 1.12 |
+    |---|---|---|---|---|
+    | T1 + T2a + T2b (before this decision) | 42 | about 570 | 1.16 | about 61% |
+    | **T1 + T2a + T2b + T3** | 45 | about 610 | 1.15 | about 63% |
+    | December missing: T1 + reserve | 28 | about 380 | 1.20 | about 47% |
+    | November missing: T2a + T2b + T3 + reserve | 45 | about 610 | 1.15 | about 63% |
+    | T1 alone (for comparison) | 14 | about 190 | 1.29 | about 30% |
+
+    T3 adds three days, so it raises power only slightly. More power would need more unread days: the reserve
+    window in every case, or a January 2027 dump if one appears. Neither is part of this decision.
   - P1: at least 30 eligible posters and 100 threads of each kind (target-naming and control), and the same for
     the placebo names; unscorable if the extra data pass was not run.
   - TS1 (folded into section 9.6 on Dec 1 2026; no minimum of its own): threads need at least 5 direct replies
@@ -1932,7 +1956,7 @@ Holm across seven.)
 | **Partisan framing** | Symmetric cuts, all cells shown, direction prediction two-sided and computed per account, upstream steps audited by direction, platform action reported by direction, blind coding, placebo names. |
 | **Multiple comparisons** | Since Dec 1 2026: one primary (M1b), scored once on the test windows pooled, and one conditional primary (P1-NE); Holm only if there are two; everything else descriptive with no verdict. (Before: seven primaries with Holm, the rest secondary.) |
 | **A wide design read as many confirmations** | Explore wide, confirm narrow: descriptive results are labelled as such in every table and are never promoted to findings afterwards; a pattern seen there can be confirmed only by a new, dated prediction on data not yet read. |
-| **The single primary may be underpowered** | Stated in advance (section 16): at the development estimate of about 1.12 the likeliest outcome is "undetermined". The minimum sizes, the pooled test windows and r0 are fixed before the test data is read. |
+| **The single primary may be underpowered** | Stated in advance (section 16): at the development estimate of about 1.12 the likeliest outcome is "undetermined" (power about 63% at best with T1, T2a, T2b and T3 pooled). The windows pooled, and the fallback if a dump never appears, are fixed now. The minimum sizes, the pooled test windows and r0 are fixed before the test data is read. |
 | **No ground truth** | The blind read, M1a and natural bait are the nearest things; the planted-group test bounds what the coordination pipeline can see; M3 if it runs; rates against comparison groups, never "bots found". |
 | **Selection on one known case** | The origin case shaped the definitions; it and its echo are excluded from scoring. |
 | **Sources we cannot see** (Discord, X, private chats) | Trace and origin tests read one way only. |
@@ -2348,6 +2372,22 @@ Dec 1 2026: the owner reduced the primaries. Reason: multiplicity; explore wide,
 | R8-3 | M1a, U1, K3, K6, K7, C1, S1 and all secondaries demoted to descriptive, no verdicts; rows and text marked with date and reason | 8.2, 15 (rows), 16, 19, 21 |
 | R8-4 | Multiple-testing text rewritten for one primary, or two with Holm; freeze list and threats updated | 14, 15, 16, 18 |
 
+### Owner decisions, Dec 1 2026: three calls confirmed; December remainder added to M1b
+Dec 1 2026: (a) the owner confirmed the three calls made when the primary set was reduced: M1a is demoted to
+descriptive; M1b gets one verdict on the test windows pooled; M1b is scored for the S1 string's target only.
+(b) The owner asked for the December window to be added to M1b to raise power. T2a and T2b (Dec 1-28) were
+already December, so what this adds is **T3, Dec 29-31**, the rest of the December dump, read only when December
+is unlocked under its existing rules. The verdict now pools T1 + T2a + T2b + T3. The power gain is small (about
+61% to about 63% at the ceiling, for a true ratio of 1.12). The fallback if a dump never appears is fixed in
+section 16: it brings in the sealed reserve window, as that window's own decision intended. **For the owner to
+confirm:** that using the reserve window in the fallback is wanted, and whether more power should be sought by
+adding the reserve window in every case or a January 2027 dump if one appears.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R9-a | Confirmed: M1a descriptive; one pooled M1b verdict; S1 target only | 22 |
+| R9-b | T3 (Dec 29-31) added to the pooled M1b verdict; power restated for each case; fallback fixed if the November or December dump never appears | 14 (calendar), 15 (row M1b), 16, 18 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -2381,7 +2421,8 @@ Dec 1 2026: the owner reduced the primaries. Reason: multiplicity; explore wide,
     say which stream and chat sources cover May. Record the constants module's version and sha256 in section 22
     when it is first committed; the pass may not run before that. Later: decide whether the coarse audience clusters replace the
     five topic groups for M1b.
-11. **After the primary set was reduced (Dec 1 2026).** Confirm the two choices in the section 22 entry (M1b
+11. **After the primary set was reduced (Dec 1 2026).** (The three calls were confirmed the same day; still open:
+    the reserve-window fallback and whether to seek more power, section 22.) Confirm the two choices in the section 22 entry (M1b
     scored once on the pooled test windows; one target). Fix r0 and the power table for M1b only. Write and freeze
     the P1-NE natural-experiment design before any test data is read, or record that P1-NE did not become primary.
 

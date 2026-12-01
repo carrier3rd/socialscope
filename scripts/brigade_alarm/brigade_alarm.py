@@ -14,6 +14,13 @@ Method (as pre-registered in claude/brigade-alarm-predictions.md):
   4. Alarms at the 99.9th percentile under Poisson and under a negative binomial
      whose extra variance (alpha, var = mu + alpha mu^2) is fit on baseline residuals.
      Leave-one-week-out false-alarm rate on the baseline weeks; then the test week.
+  4b. Alarm rules (all written, labelled, under "rules"; --alarm-rule picks the one copied to "alarms"):
+     kumar (default since Nov 30 2026, owner decision): outsider ACCOUNTS > 1.6 x before, no minimum count
+       (Kumar et al. 2018, the rule scripts/crosslinks.py uses). before = the baseline model's expected
+       outsider accounts for that hour (--kumar-before expected) or the mean of the previous 12 hours (prev).
+     v2 (registered Nov 5 2026): NB 99.9% on outsider accounts AND >= 5 outsider accounts; comment spikes from
+       <= 3 accounts listed as argument flags. v1: alarms_nb (comments or accounts over the NB cut), unchanged.
+     See docs/brigade-alarm-v2-addendum-2026-11-30.md.
   5. For each test-week alarm hour: observed vs expected, top home subs of the outsiders,
      biggest-thread share, Bot Bouncer share, each against normal hours.
 No usernames exist in the inputs; outputs contain only sub names, hours, counts and thread ids.
@@ -43,6 +50,50 @@ def b36enc(n):
     return s
 
 
+KUMAR_RATIO = 1.6
+V2_MIN_ACC = 5        # registered v2 floor (docs/brigade-alarm-v2-predictions.md); used only by the v2 rule
+ARGUMENT_MAX_ACC = 3  # registered v2: comment-only spikes from <= 3 accounts are "argument" flags
+
+
+def kumar_alarm(after, before, ratio=KUMAR_RATIO):
+    """Kumar et al. 2018 mobilization rule, as in scripts/crosslinks.py (commit 654d31f): alarm when
+    after > ratio * before. No +1, no minimum count; before = 0 with after >= 1 alarms, 0 and 0 does not.
+    NaN before (not evaluable) never alarms."""
+    after = np.asarray(after, dtype=float); before = np.asarray(before, dtype=float)
+    with np.errstate(invalid="ignore"):
+        return np.where(np.isnan(before), False, after > ratio * before)
+
+
+def kumar_before(oa, mu, mode="expected", window=12):
+    """The 'before' level for each hour of one (week, sub) series of outsider-account counts.
+    expected: the baseline model's expected outsider accounts for that hour (mu): the sub's normal level for
+              that hour of the week, scaled by the sub's total comments that hour.
+    prev:     mean outsider accounts per hour over the `window` hours just before (fewer at the start of the
+              file; NaN for the first hour, which is then not evaluated). Equal-rate comparison, like
+              crosslinks.py's before/after windows, but it does not remove the daily cycle."""
+    oa = np.asarray(oa, dtype=float)
+    if mode == "expected":
+        return np.asarray(mu, dtype=float)
+    if mode != "prev":
+        raise ValueError(mode)
+    out = np.full(len(oa), np.nan)
+    cs = np.concatenate([[0.0], np.cumsum(oa)])
+    for h in range(1, len(oa)):
+        lo = max(0, h - window)
+        out[h] = (cs[h] - cs[lo]) / (h - lo)
+    return out
+
+
+def v2_registered(oa_nb_flag, oa):
+    """Registered v2 alarm: outsider accounts above the NB 99.9th percentile AND >= 5 outsider accounts."""
+    return np.asarray(oa_nb_flag, bool) & (np.asarray(oa) >= V2_MIN_ACC)
+
+
+def v2_argument(oc_nb_flag, v2_flag, oa):
+    """Registered v2 'argument' flag: comment-count spike, not a v2 alarm, from <= 3 outsider accounts."""
+    return np.asarray(oc_nb_flag, bool) & ~np.asarray(v2_flag, bool) & (np.asarray(oa) <= ARGUMENT_MAX_ACC)
+
+
 def load(compact):
     weeks = {}
     for f in sorted(glob.glob(os.path.join(compact, "*_meta.json"))):
@@ -70,7 +121,7 @@ def covered_hours(meta_sub):
     return np.arange(h0, h1)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("compact"); ap.add_argument("out")
     ap.add_argument("--test-week", default="oct27")
@@ -81,8 +132,17 @@ def main():
     ap.add_argument("--exclude-weeks", default="aug25",
                     help="comma-separated weeks to drop from the baseline (v2 default: aug25, truncated pull)")
     ap.add_argument("--alarm", default="nb", choices=["nb", "nbcal"],
-                    help="nb: NB 99.9th pct (v1); nbcal: NB tail p-value cutoff calibrated by leave-one-week-out to 0.1%% of baseline hours (v2)")
-    a = ap.parse_args()
+                    help="drives the v1 alarm set (alarms_nb): nb: NB 99.9th pct; nbcal: NB tail p-value cutoff calibrated by leave-one-week-out to 0.1%% of baseline hours")
+    ap.add_argument("--alarm-rule", default="kumar", choices=["kumar", "v2", "v1"],
+                    help="primary alarm set written to 'alarms' (all three are always written under 'rules'): "
+                         "kumar = outsider accounts > 1.6 x before (owner decision Nov 30 2026, default); "
+                         "v2 = registered v2 rule (NB 99.9%% on accounts AND >= 5 accounts); v1 = alarms_nb")
+    ap.add_argument("--kumar-before", default="expected", choices=["expected", "prev"],
+                    help="what 'before' means for the Kumar rule: expected = baseline model's expected outsider "
+                         "accounts for that hour (default); prev = mean of the previous --kumar-window hours")
+    ap.add_argument("--kumar-window", type=int, default=12)
+    ap.add_argument("--kumar-ratio", type=float, default=KUMAR_RATIO)
+    a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     weeks = load(a.compact)
     for w in [x for x in a.exclude_weeks.split(",") if x]:
@@ -211,8 +271,8 @@ def main():
 
     measures = ["oc", "oa"]
     lowo_p = {m: [] for m in measures}
-    MIN_ACC = 5
     lowo_v2 = [0, 0]
+    lowo_kumar = [0, 0]
     # dispersion table (fit on all baseline weeks)
     fits = {}
     R["dispersion"] = {}
@@ -243,7 +303,9 @@ def main():
                 y = r[m]
                 lowo_p[m].append(nb_sf(y, mu, f["alpha"]))
                 if m == "oa":
-                    lowo_v2[0] += int(((y > qn) & (y >= MIN_ACC)).sum()); lowo_v2[1] += len(y)
+                    lowo_v2[0] += int(v2_registered(y > qn, y).sum()); lowo_v2[1] += len(y)
+                    kb = kumar_before(y, mu, a.kumar_before, a.kumar_window)
+                    lowo_kumar[0] += int(kumar_alarm(y, kb, a.kumar_ratio).sum()); lowo_kumar[1] += int((~np.isnan(kb)).sum())
                 lowo[m]["poisson"][0] += int((y > qp).sum()); lowo[m]["poisson"][1] += len(y)
                 lowo[m]["nb"][0] += int((y > qn).sum()); lowo[m]["nb"][1] += len(y)
                 lowo_sub[m]["poisson"][SUBS[s]] += int((y > qp).sum())
@@ -259,12 +321,48 @@ def main():
 
     R["false_alarm_lowo_v2_rule"] = dict(alarms=lowo_v2[0], hours=lowo_v2[1], rate=round(lowo_v2[0] / max(lowo_v2[1], 1), 5),
         rate_x_nominal=round(lowo_v2[0] / max(lowo_v2[1], 1) / (1 - Q), 2), rule="NB 99.9% on outsider accounts AND >=5 outsider accounts")
+    R["false_alarm_lowo_kumar_rule"] = dict(alarms=lowo_kumar[0], hours=lowo_kumar[1],
+        rate=round(lowo_kumar[0] / max(lowo_kumar[1], 1), 5),
+        rule=f"outsider accounts > {a.kumar_ratio} x before (before = {a.kumar_before}"
+             + (f", {a.kumar_window}h" if a.kumar_before == "prev" else "") + "); no floor")
     pstar = {m: float(np.quantile(np.concatenate(lowo_p[m]), 1 - Q)) for m in measures}
     R["calibrated_p_cutoff"] = pstar
     # ---- 5. test week alarms -------------------------------------------------
+    # Rule sets, all computed on every run (the primary one, --alarm-rule, is also written to "alarms"):
+    #   v1     : alarms_nb, outsider comments OR accounts above the NB cut (--alarm nb|nbcal); unchanged
+    #   v2     : registered v2 rule, NB 99.9% on outsider accounts AND >= 5 outsider accounts, with the
+    #            registered "argument" flags (comment spike, not a v2 alarm, <= 3 accounts) listed separately.
+    #            Until Nov 30 2026 the script did not apply the >= 5 floor to test-week alarms (review 2.3).
+    #   kumar  : outsider accounts > 1.6 x before, no floor (owner decision Nov 30 2026; Kumar et al. 2018 as
+    #            in scripts/crosslinks.py). See docs/brigade-alarm-v2-addendum-2026-11-30.md.
+    RULES = ["v1", "v2", "kumar"]
     alarms = []
+    rule_alarms = {k: [] for k in RULES}
+    argument_flags = []
+    rule_normal = {k: {} for k in RULES}
     test_summary = {m: {"poisson": 0, "nb": 0, "hours": 0} for m in measures}
-    normal_stats = {}  # per sub: biggest-thread share and bb share in non-alarm hours
+    normal_stats = {}  # per sub: biggest-thread share and bb share in non-alarm hours (v1)
+
+    def normal_for(r, mask, thread_share, bb_share):
+        normal = (~mask) & (r["oc"] >= 5)
+        normal10 = (~mask) & (r["oc"] >= 10)
+        d = dict(
+            n_normal_hours=int(normal.sum()),
+            biggest_thread_share_mean=float(np.nanmean(thread_share[normal])) if normal.any() else None,
+            biggest_thread_share_median=float(np.nanmedian(thread_share[normal])) if normal.any() else None,
+            biggest_thread_over_half_share=float(np.nanmean(thread_share[normal] > 0.5)) if normal.any() else None,
+            bb_share_mean=float(np.nanmean(bb_share[normal])) if normal.any() else None,
+            n_normal_hours_10plus=int(normal10.sum()),
+            biggest_thread_share_mean_10plus=float(np.nanmean(thread_share[normal10])) if normal10.any() else None,
+            biggest_thread_over_half_share_10plus=float(np.nanmean(thread_share[normal10] > 0.5)) if normal10.any() else None,
+        )
+        # pooled normal-hour accounts for BB share (accounts, not hour means)
+        nsel = np.isin(r["idx"], np.where(normal)[0])
+        naccs = set(r["ah"][nsel].tolist())
+        d["normal_outsider_accounts"] = len(naccs)
+        d["normal_bb_accounts"] = len(naccs & banned)
+        return d
+
     for s in range(NS):
         r = next((r for r in rows if r["sub"] == s and r["week"] == test), None)
         if r is None:
@@ -285,12 +383,21 @@ def main():
             test_summary[m]["hours"] += len(y)
         if not flags:
             continue
-        nb_any = np.zeros(len(r["hours"]), bool)
+        n_h = len(r["hours"])
+        nb_any = np.zeros(n_h, bool)
         for m in flags:
             nb_any |= flags[m][a.alarm]
+        none = np.zeros(n_h, bool)
+        v2 = v2_registered(flags["oa"]["nb"], r["oa"]) if "oa" in flags else none
+        arg = v2_argument(flags["oc"]["nb"], v2, r["oa"]) if "oc" in flags else none
+        if "oa" in mus:
+            kb = kumar_before(r["oa"], mus["oa"], a.kumar_before, a.kumar_window)
+            kum = kumar_alarm(r["oa"], kb, a.kumar_ratio)
+        else:
+            kb = np.full(n_h, np.nan); kum = none
+        masks = {"v1": nb_any, "v2": v2, "kumar": kum}
         # per-hour drill-down data
-        n_h = len(r["hours"])
-        # biggest-thread share and bb share for every hour with >=5 outsider comments
+        # biggest-thread share and bb share for every hour with outsider comments
         thread_share = np.full(n_h, np.nan); bb_share = np.full(n_h, np.nan)
         for h in range(n_h):
             sel = r["idx"] == h
@@ -301,25 +408,10 @@ def main():
             thread_share[h] = cnt.most_common(1)[0][1] / sel.sum()
             accs = set(r["ah"][sel].tolist())
             bb_share[h] = len(accs & banned) / len(accs)
-        normal = (~nb_any) & (r["oc"] >= 5)
-        normal10 = (~nb_any) & (r["oc"] >= 10)
-        normal_stats[SUBS[s]] = dict(
-            n_normal_hours=int(normal.sum()),
-            biggest_thread_share_mean=float(np.nanmean(thread_share[normal])) if normal.any() else None,
-            biggest_thread_share_median=float(np.nanmedian(thread_share[normal])) if normal.any() else None,
-            biggest_thread_over_half_share=float(np.nanmean(thread_share[normal] > 0.5)) if normal.any() else None,
-            bb_share_mean=float(np.nanmean(bb_share[normal])) if normal.any() else None,
-            n_normal_hours_10plus=int(normal10.sum()),
-            biggest_thread_share_mean_10plus=float(np.nanmean(thread_share[normal10])) if normal10.any() else None,
-            biggest_thread_over_half_share_10plus=float(np.nanmean(thread_share[normal10] > 0.5)) if normal10.any() else None,
-        )
-        # pooled normal-hour accounts for BB share (accounts, not hour means)
-        nsel = np.isin(r["idx"], np.where(normal)[0])
-        naccs = set(r["ah"][nsel].tolist())
-        normal_stats[SUBS[s]]["normal_outsider_accounts"] = len(naccs)
-        normal_stats[SUBS[s]]["normal_bb_accounts"] = len(naccs & banned)
-        # pooled bb share over normal hours (accounts pooled)
-        for h in np.where(nb_any)[0]:
+        normal_stats[SUBS[s]] = normal_for(r, nb_any, thread_share, bb_share)
+        for k in RULES:
+            rule_normal[k][SUBS[s]] = normal_for(r, masks[k], thread_share, bb_share)
+        for h in np.where(nb_any | v2 | kum | arg)[0]:
             sel = r["idx"] == h
             homes = Counter(SUBS[int(x)] for x in r["home"][sel].tolist())
             tot_o = max(sel.sum(), 1)
@@ -327,30 +419,45 @@ def main():
             cnt = Counter(lk.tolist())
             top_thread, top_n = (cnt.most_common(1)[0] if cnt else (0, 0))
             accs = set(r["ah"][sel].tolist())
-            alarms.append(dict(
+            before = float(kb[h])
+            d = dict(
                 sub=SUBS[s], hour_utc=int(r["hours"][h]),
                 hour_iso=np.datetime64(int(r["hours"][h]) * 3600, "s").astype(str),
                 triggered=[m for m in flags if flags[m]["nb"][h]],
                 poisson_also=[m for m in flags if flags[m]["poisson"][h]],
-                outsider_comments=int(r["oc"][h]), expected_comments=round(float(mus["oc"][h]), 1),
+                outsider_comments=int(r["oc"][h]), expected_comments=round(float(mus["oc"][h]), 1) if "oc" in mus else None,
                 nb_threshold_comments=int(flags["oc"]["qn"][h]) if "oc" in flags else None,
-                outsider_accounts=int(r["oa"][h]), expected_accounts=round(float(mus["oa"][h]), 1),
+                outsider_accounts=int(r["oa"][h]), expected_accounts=round(float(mus["oa"][h]), 1) if "oa" in mus else None,
                 nb_threshold_accounts=int(flags["oa"]["qn"][h]) if "oa" in flags else None,
+                kumar_before=None if np.isnan(before) else round(before, 2),
+                kumar_ratio=None if np.isnan(before) or before == 0 else round(float(r["oa"][h]) / before, 2),
+                before_zero=bool(before == 0),
                 total_comments=int(r["total"][h]),
                 top_home_subs=[(k, round(v / tot_o, 2)) for k, v in homes.most_common(3)],
                 biggest_thread_id="t3_" + b36enc(top_thread), biggest_thread_share=round(top_n / tot_o, 2),
                 n_threads=len(cnt),
                 bb_share_accounts=round(len(accs & banned) / max(len(accs), 1), 3), n_outsider_accounts=len(accs),
                 n_bb_accounts=len(accs & banned),
-            ))
+                rules=[k for k in RULES if masks[k][h]] + (["v2_argument"] if arg[h] else []),
+            )
+            for k in RULES:
+                if masks[k][h]:
+                    rule_alarms[k].append(d)
+            if arg[h]:
+                argument_flags.append(d)
+            if nb_any[h]:
+                # v1 rows keep exactly the fields they had before Nov 30 2026
+                alarms.append({x: d[x] for x in d if x not in ("kumar_before", "kumar_ratio", "before_zero", "rules")})
     alarms.sort(key=lambda d: (d["sub"], d["hour_utc"]))
     R["test_alarm_summary"] = {m: dict(v, poisson_rate=round(v["poisson"] / v["hours"], 5) if v["hours"] else None,
                                        nb_rate=round(v["nb"] / v["hours"], 5) if v["hours"] else None)
                                for m, v in test_summary.items()}
     R["alarms_nb"] = alarms
     R["normal_hours_test_week"] = normal_stats
-    # pooled comparisons for predictions 5 and 6
-    if alarms:
+
+    def pred56(alarms, normal_stats):
+        """Pooled comparisons for predictions 5 and 6 of v1 (biggest-thread share; Bot Bouncer share)."""
+        out = {}
         material = [d for d in alarms if d["outsider_comments"] >= 10]
         # hour-weighted normal comparisons (pool hours across subs)
         def pooled(key_n, key_mean):
@@ -360,7 +467,7 @@ def main():
         nh5, _ = pooled("n_normal_hours", "biggest_thread_over_half_share")
         nm10, n10 = pooled("n_normal_hours_10plus", "biggest_thread_share_mean_10plus")
         nh10, _ = pooled("n_normal_hours_10plus", "biggest_thread_over_half_share_10plus")
-        R["pred5"] = dict(
+        out["pred5"] = dict(
             alarm_hours=len(alarms),
             alarm_hours_biggest_thread_over_half=sum(1 for d in alarms if d["biggest_thread_share"] > 0.5),
             alarm_biggest_thread_share_mean=round(float(np.mean([d["biggest_thread_share"] for d in alarms])), 3),
@@ -372,12 +479,38 @@ def main():
         )
         bb_tot = sum(d["n_bb_accounts"] for d in alarms); acc_tot = sum(d["n_outsider_accounts"] for d in alarms)
         nbb = sum(v["normal_bb_accounts"] for v in normal_stats.values()); nacc = sum(v["normal_outsider_accounts"] for v in normal_stats.values())
-        R["pred6"] = dict(alarm_bb_accounts=bb_tot, alarm_outsider_accounts=acc_tot,
-                          alarm_bb_share=round(bb_tot / max(acc_tot, 1), 4),
-                          normal_bb_accounts=nbb, normal_outsider_accounts=nacc,
-                          normal_bb_share=round(nbb / max(nacc, 1), 4))
-        R["alarms_by_sub"] = dict(Counter(d["sub"] for d in alarms))
-        R["material_alarms_by_sub"] = dict(Counter(d["sub"] for d in material))
+        out["pred6"] = dict(alarm_bb_accounts=bb_tot, alarm_outsider_accounts=acc_tot,
+                            alarm_bb_share=round(bb_tot / max(acc_tot, 1), 4),
+                            normal_bb_accounts=nbb, normal_outsider_accounts=nacc,
+                            normal_bb_share=round(nbb / max(nacc, 1), 4))
+        out["alarms_by_sub"] = dict(Counter(d["sub"] for d in alarms))
+        out["material_alarms_by_sub"] = dict(Counter(d["sub"] for d in material))
+        return out
+
+    if alarms:
+        R.update(pred56(alarms, normal_stats))
+
+    # every rule set, labelled, so a change of rule cannot hide a miss under the other one
+    rule_desc = {
+        "v1": f"outsider comments or accounts above the NB cut (--alarm {a.alarm}); no floor (v1 registered)",
+        "v2": f"outsider accounts above the NB 99.9th percentile AND >= {V2_MIN_ACC} outsider accounts (v2 as registered)",
+        "kumar": R["false_alarm_lowo_kumar_rule"]["rule"] + " (owner decision Nov 30 2026)",
+    }
+    R["rules"] = {}
+    for k in RULES:
+        al = sorted(rule_alarms[k], key=lambda d: (d["sub"], d["hour_utc"]))
+        e = dict(rule=rule_desc[k], n_alarms=len(al), alarms=al, normal_hours_test_week=rule_normal[k])
+        if k == "kumar":
+            e["n_before_zero"] = sum(d["before_zero"] for d in al)
+        if k == "v2":
+            ag = sorted(argument_flags, key=lambda d: (d["sub"], d["hour_utc"]))
+            e["argument_flags"] = ag
+            e["n_argument_flags"] = len(ag)
+        if al:
+            e.update(pred56(al, rule_normal[k]))
+        R["rules"][k] = e
+    R["alarm_rule"] = a.alarm_rule
+    R["alarms"] = R["rules"][a.alarm_rule]["alarms"]
     # test-week overall BB share among outsider accounts, all hours
     allacc = set();
     for r in rows:
@@ -389,7 +522,10 @@ def main():
     with open(os.path.join(a.out, f"results_{test}_{a.home_from}_{a.exposure}_ex{a.exclude_weeks.replace(',','-') or 'none'}.json"), "w") as f:
         json.dump(R, f, indent=1, default=str)
     print(json.dumps({k: R[k] for k in ("home", "false_alarm_lowo", "test_alarm_summary")}, indent=1))
-    print("alarms:", len(alarms))
+    print("alarms (v1, alarms_nb):", len(alarms))
+    print(f"alarms by rule (primary = {a.alarm_rule}):", {k: v["n_alarms"] for k, v in R["rules"].items()},
+          "| v2 argument flags:", R["rules"]["v2"]["n_argument_flags"],
+          "| kumar with 0 before:", R["rules"]["kumar"]["n_before_zero"])
 
 
 if __name__ == "__main__":

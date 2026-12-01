@@ -16,7 +16,8 @@ These keep the output defensible. Follow them on every run.
 1. **Scores are leads.** Every tier is a prompt for a human to read the underlying posts. Never present a tier as proof.
 2. **Hashed by default.** Run with `--reveal none` unless one of these holds:
    - The user moderates the subreddit being analyzed and the output is for moderating it → `--reveal all` is fine for that subreddit's data.
-   - Naming only accounts that reach the `high` tier → `--reveal bots`.
+   - Naming only accounts Bot Bouncer has banned (the `--known-bots` list) → `--reveal bots`. Detector tiers, `high`
+     included, are leads and stay hashed (README ground rule 7; corrected Nov 30 2026, it used to name the `high` tier).
    Do not hand over a named list of ordinary accounts tagged by which communities they post in.
 3. **No participation-only judgments.** Posting in a subreddit or using a hashtag is never evidence of being a bot or astroturfer. Only behavior counts: repeated text, synchronized timing, mechanical cadence, account age.
 4. **AI-written is its own finding, not proof of a bot.** Text that reads as AI-generated lowers an account's authenticity: the words aren't the person's own. Report it in the separate `authenticity` column (claims accounts report; `ai_vocab` in history scores), weigh it when an account spreads false claims or narratives, and use it as a secondary bot signal. It never makes an account a bot by itself, because style detectors misfire on real people (non-native speakers, formal writers) and AI-assisted posting is a different behavior from automation.
@@ -65,7 +66,7 @@ The loader detects the format per record, so Reddit and X files can go in one ru
 | `--retweet-window` | 60 s | Two accounts reposting the same post within this window (X). |
 | `--min-edge-weight` | 3 | Sync events before two accounts count as partners. Raise for big datasets. |
 | `--x-community` | hashtag | `hashtag` (first hashtag, else `#(none)`) or `conversation` (thread ID) as the X spread unit. |
-| `--reveal` | none | none / bots / all — see ground rule 2. |
+| `--reveal` | none | none / bots (Bot Bouncer-banned accounts only) / all — see ground rule 2. |
 | `--known-bots` | none | r/BotBouncer post dumps (.json/.jsonl/.zip) or text lists. Marks listed accounts `known_bot` and lists them in the report. In the Oct 2026 calibration this caught 81% of confirmed bots; nothing else caught more than 2%. |
 | `--known-before` | none | Only use listings made before this date. Set it to the first day of the data whenever results will be scored against Bot Bouncer, or the lookup grades itself. |
 | `--new-account-pct` | 3 | Reddit account IDs are issued in sign-up order; accounts among the newest N% in the data get an `account` flag (only when creation dates are missing). In the calibration week, 44% of confirmed bots fell in the newest 3%. Alone it only makes a lead, since most new accounts are people. |

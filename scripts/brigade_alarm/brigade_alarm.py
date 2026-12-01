@@ -21,18 +21,25 @@ Method (as pre-registered in claude/brigade-alarm-predictions.md):
      kumar_crosslink (with --crosslinks): Kumar et al. 2018's rule only after a detected cross-link into the sub,
        as scripts/crosslinks.py uses it: source-sub-home accounts in the sub, distinct, in the --kumar-window
        hours from the link's hour vs the same number of hours before; mobilized when after > 1.6 x before.
+     Every alarm row also lists threads_outsider_accounts: distinct outsider accounts per thread in that sub-hour
+       (threads with one account left out unless they tie for the top); deepdive.py's trigger reads it.
      kumar (hourly): outsider accounts > 1.6 x before, every hour, no floor. The default for a few hours on
        Nov 30 2026; dropped as an alarm the same night after a development rerun flagged ~20% of sub-hours.
        Kept, labelled, for reproducibility. v1: alarms_nb (comments or accounts over the NB cut), unchanged.
      See docs/brigade-alarm-v2-addendum-2026-11-30.md.
   5. For each test-week alarm hour: observed vs expected, top home subs of the outsiders,
      biggest-thread share, Bot Bouncer share, each against normal hours.
+Locked windows (locks.py): the script refuses, before opening any .npz, a compact dir holding a week that touches a
+locked window (judged by week name and meta time range) or a locked --test-week.
 No usernames exist in the inputs; outputs contain only sub names, hours, counts and thread ids.
 """
 import sys, os, json, glob, argparse
 from collections import Counter, defaultdict
 import numpy as np
 from scipy import stats
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import locks  # noqa: E402  (locked windows; checked before any week is opened)
 
 SUBS = ["Asmongold", "atrioc", "Conservative", "Destiny", "dsa", "h3h3productions",
         "Hasan_Piker", "IsraelPalestine", "LeftoversH3", "LivestreamFail", "neoliberal",
@@ -146,6 +153,32 @@ def crosslink_check(test_rows, links, window=12, ratio=KUMAR_RATIO):
                 n_window_short=sum(d["window_short"] for d in out), skipped=dict(skipped), links=out)
 
 
+def home_communities(weeks, home_weeks):
+    """Home community per account (step 1): the sub with most comments over home_weeks, if >= MIN_COMMENTS comments
+    and that sub holds >= MIN_SHARE of them, else -1 (no home). Returns uniq, tot, has_home, home_of, home_map.
+    Also used by deepdive.py, so the deep dive's outsiders are the alarm's outsiders."""
+    AH = np.concatenate([weeks[w]["ah"] for w in home_weeks])
+    SB = np.concatenate([weeks[w]["sub"] for w in home_weeks]).astype(np.int64)
+    uniq, inv = np.unique(AH, return_inverse=True)
+    M = np.zeros((len(uniq), NS), dtype=np.int64)
+    np.add.at(M, (inv, SB), 1)
+    tot = M.sum(1); top = M.argmax(1); topn = M.max(1)
+    has_home = (tot >= MIN_COMMENTS) & (topn >= MIN_SHARE * tot)
+    home_of = np.where(has_home, top, -1)
+    return uniq, tot, has_home, home_of, dict(zip(uniq.tolist(), home_of.tolist()))
+
+
+def thread_accounts(links, accounts):
+    """Distinct accounts per thread in one sub-hour, as [["t3_<id>", n], ...], most first (ties by thread id).
+    Feeds the deep-dive trigger (deepdive.candidates_from_results)."""
+    per = defaultdict(set)
+    for lk, ah in zip(np.asarray(links).tolist(), np.asarray(accounts).tolist()):
+        per[lk].add(ah)
+    out = sorted([["t3_" + b36enc(k), len(v)] for k, v in per.items()], key=lambda x: (-x[1], x[0]))
+    # threads with a single outsider account are dropped unless they tie for the top (keeps the JSON small)
+    return [x for x in out if x[1] >= 2 or x[1] == out[0][1]] if out else []
+
+
 def load(compact):
     weeks = {}
     for f in sorted(glob.glob(os.path.join(compact, "*_meta.json"))):
@@ -199,6 +232,11 @@ def main(argv=None):
                          "run on the same week's raw pulls: enables the kumar_crosslink check")
     ap.add_argument("--kumar-ratio", type=float, default=KUMAR_RATIO)
     a = ap.parse_args(argv)
+    # locked windows (scripts/brigade_alarm/locks.py): refuse before any week's data is opened
+    locks.check_compact_dir(a.compact)
+    tw = locks.week_window(a.test_week)
+    if tw is not None:
+        locks.require_open(tw[0], tw[1], f"test week {a.test_week}")
     os.makedirs(a.out, exist_ok=True)
     weeks = load(a.compact)
     for w in [x for x in a.exclude_weeks.split(",") if x]:
@@ -212,15 +250,7 @@ def main(argv=None):
 
     # ---- 1. home community -------------------------------------------------
     home_weeks = list(weeks) if a.home_from == "all" else base_weeks
-    AH = np.concatenate([weeks[w]["ah"] for w in home_weeks])
-    SB = np.concatenate([weeks[w]["sub"] for w in home_weeks]).astype(np.int64)
-    uniq, inv = np.unique(AH, return_inverse=True)
-    M = np.zeros((len(uniq), NS), dtype=np.int64)
-    np.add.at(M, (inv, SB), 1)
-    tot = M.sum(1); top = M.argmax(1); topn = M.max(1)
-    has_home = (tot >= MIN_COMMENTS) & (topn >= MIN_SHARE * tot)
-    home_of = np.where(has_home, top, -1)
-    home_map = dict(zip(uniq.tolist(), home_of.tolist()))
+    uniq, tot, has_home, home_of, home_map = home_communities(weeks, home_weeks)
     n_acc = len(uniq)
     R["home"] = {
         "accounts_total": int(n_acc),
@@ -494,6 +524,7 @@ def main(argv=None):
                 top_home_subs=[(k, round(v / tot_o, 2)) for k, v in homes.most_common(3)],
                 biggest_thread_id="t3_" + b36enc(top_thread), biggest_thread_share=round(top_n / tot_o, 2),
                 n_threads=len(cnt),
+                threads_outsider_accounts=thread_accounts(lk, r["ah"][sel]),
                 bb_share_accounts=round(len(accs & banned) / max(len(accs), 1), 3), n_outsider_accounts=len(accs),
                 n_bb_accounts=len(accs & banned),
                 rules=[k for k in RULES if masks[k][h]] + (["v2_argument"] if arg[h] else []),
@@ -506,7 +537,8 @@ def main(argv=None):
             if nb_any[h]:
                 # v1 rows keep exactly the fields they had before Nov 30 2026
                 alarms.append({x: d[x] for x in d if x not in ("kumar_before", "kumar_ratio", "before_zero", "rules",
-                                                         "strength_ratio", "strength_excess")})
+                                                         "strength_ratio", "strength_excess",
+                                                         "threads_outsider_accounts")})
     alarms.sort(key=lambda d: (d["sub"], d["hour_utc"]))
     R["test_alarm_summary"] = {m: dict(v, poisson_rate=round(v["poisson"] / v["hours"], 5) if v["hours"] else None,
                                        nb_rate=round(v["nb"] / v["hours"], 5) if v["hours"] else None)

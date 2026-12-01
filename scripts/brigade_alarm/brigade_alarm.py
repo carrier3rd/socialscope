@@ -22,7 +22,8 @@ Method (as pre-registered in claude/brigade-alarm-predictions.md):
        as scripts/crosslinks.py uses it: source-sub-home accounts in the sub, distinct, in the --kumar-window
        hours from the link's hour vs the same number of hours before; mobilized when after > 1.6 x before.
      Every alarm row also lists threads_outsider_accounts: distinct outsider accounts per thread in that sub-hour
-       (threads with one account left out unless they tie for the top); deepdive.py's trigger reads it.
+       (threads with one account left out unless they tie for the top); deepdive.py's trigger reads it. And
+       lookback_hours: the 12 covered hours before it with outsider accounts and their expectation (wave onset).
      kumar (hourly): outsider accounts > 1.6 x before, every hour, no floor. The default for a few hours on
        Nov 30 2026; dropped as an alarm the same night after a development rerun flagged ~20% of sub-hours.
        Kept, labelled, for reproducibility. v1: alarms_nb (comments or accounts over the NB cut), unchanged.
@@ -525,6 +526,10 @@ def main(argv=None):
                 biggest_thread_id="t3_" + b36enc(top_thread), biggest_thread_share=round(top_n / tot_o, 2),
                 n_threads=len(cnt),
                 threads_outsider_accounts=thread_accounts(lk, r["ah"][sel]),
+                # the 12 covered hours before this one: [epoch hour, outsider accounts, expected outsider accounts]
+                # (deepdive.py's wave onset; same expectation as the alarm)
+                lookback_hours=[[int(r["hours"][j]), int(r["oa"][j]), round(float(mus["oa"][j]), 2)]
+                                for j in range(max(0, h - 12), h)] if "oa" in mus else None,
                 bb_share_accounts=round(len(accs & banned) / max(len(accs), 1), 3), n_outsider_accounts=len(accs),
                 n_bb_accounts=len(accs & banned),
                 rules=[k for k in RULES if masks[k][h]] + (["v2_argument"] if arg[h] else []),
@@ -538,7 +543,7 @@ def main(argv=None):
                 # v1 rows keep exactly the fields they had before Nov 30 2026
                 alarms.append({x: d[x] for x in d if x not in ("kumar_before", "kumar_ratio", "before_zero", "rules",
                                                          "strength_ratio", "strength_excess",
-                                                         "threads_outsider_accounts")})
+                                                         "threads_outsider_accounts", "lookback_hours")})
     alarms.sort(key=lambda d: (d["sub"], d["hour_utc"]))
     R["test_alarm_summary"] = {m: dict(v, poisson_rate=round(v["poisson"] / v["hours"], 5) if v["hours"] else None,
                                        nb_rate=round(v["nb"] / v["hours"], 5) if v["hours"] else None)

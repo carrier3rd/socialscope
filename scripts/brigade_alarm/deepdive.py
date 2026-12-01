@@ -44,7 +44,8 @@ SUPER_RATIO, SUPER_EXCESS = 2.0, 10.0   # fixed Nov 30 2026
 CANDIDATE_MIN_ACC = 5                   # other threads with >= this many outsider accounts in the hour
 WINDOW_H = 48                           # search window: first alarm hour - 48 h .. last alarm hour end + 48 h
 BIN_S = 900                             # timeline bins: 15 minutes
-WAVE_Q = 0.10                           # wave start: 10th percentile of first arrivals (see wave_start)
+ONSET_MAX_H = 12                        # wave onset: look back at most 12 hours before the alarm hour (owner, Nov 30)
+WAVE_MIN_ACC = 5                        # before/after needs >= 5 outsider accounts in the thread's wave (owner, Nov 30)
 PAUSE_S = 1.5                           # between Arctic Shift requests
 
 BEFORE = "traced link found before the wave"
@@ -112,7 +113,7 @@ def candidates_from_results(R):
     for al in R["rules"]["v2"]["alarms"]:
         for pid, n, reason in candidates_from_alarm(al):
             out.append(dict(post_id=pid, sub=al["sub"], hour_utc=int(al["hour_utc"]), hour_iso=al["hour_iso"],
-                            thread_outsider_accounts=n, reason=reason,
+                            thread_outsider_accounts=n, reason=reason, lookback_hours=al.get("lookback_hours"),
                             outsider_accounts_hour=al["outsider_accounts"], expected_accounts=al.get("expected_accounts"),
                             strength_ratio=al.get("strength_ratio"), strength_excess=al.get("strength_excess"),
                             super=is_super(al.get("strength_ratio"), al.get("strength_excess"), al.get("expected_accounts"))))
@@ -161,7 +162,8 @@ def merge(queue, week, cands, status, source, extra=None):
     for c in cands:
         e = by.get(c["post_id"])
         hour = {k: c[k] for k in ("hour_utc", "hour_iso", "thread_outsider_accounts", "reason", "outsider_accounts_hour",
-                                  "expected_accounts", "strength_ratio", "strength_excess", "super") if k in c}
+                                  "expected_accounts", "strength_ratio", "strength_excess", "super", "lookback_hours")
+                if k in c}
         if e is None:
             e = dict(post_id=c["post_id"], sub=c["sub"], week=week, alarm_hours=[], status=status, source=source,
                      queued_utc=now_iso())
@@ -221,7 +223,18 @@ def enqueue(results_path, queue_path, week=None, week_start=None, as_locked=Fals
                 touched=touched, super=sum(1 for c in cands if c["super"]))
 
 
-def add_manual(queue_path, post_id, sub, hour_iso, week, note="", baseline_weeks=None, week_start=None):
+def alarm_row(results_path, sub, hour_utc):
+    """The results file's row for (sub, epoch hour) under any rule (v2, v1, hourly kumar, argument flags), or None.
+    Used by add_manual to take the hour's look-back for the wave onset."""
+    with open(results_path, encoding="utf-8") as fh:
+        R = json.load(fh)
+    rows = list(R.get("alarms_nb", []))
+    for v in R.get("rules", {}).values():
+        rows += v.get("alarms", []) + v.get("argument_flags", [])
+    return next((r for r in rows if r.get("sub") == sub and r.get("hour_utc") == hour_utc and "lookback_hours" in r), None)
+
+
+def add_manual(queue_path, post_id, sub, hour_iso, week, note="", baseline_weeks=None, week_start=None, results=None):
     pid = post_id[3:] if post_id.startswith("t3_") else post_id
     t = int(datetime.fromisoformat(hour_iso.replace("Z", "")).replace(tzinfo=timezone.utc).timestamp())
     win = week_bounds(week, week_start)
@@ -229,6 +242,11 @@ def add_manual(queue_path, post_id, sub, hour_iso, week, note="", baseline_weeks
     q = read_queue(queue_path)
     c = dict(post_id=pid, sub=sub, hour_utc=t // 3600, hour_iso=iso(t)[:-1], reason="manual", super=None,
              strength_ratio=None, strength_excess=None)
+    if results and status == "queued":
+        row = alarm_row(results, sub, t // 3600)
+        if row:
+            c.update(lookback_hours=row["lookback_hours"], outsider_accounts_hour=row.get("outsider_accounts"),
+                     expected_accounts=row.get("expected_accounts"))
     extra = dict(note=note)
     if baseline_weeks:
         extra["baseline_weeks"] = baseline_weeks
@@ -265,20 +283,33 @@ def thread_comments(compact, entry, exclude_weeks=("aug25",)):
     return dict(t=t[order], acc=acc[order], home=home[order], sub_code=s, subs=BA.SUBS)
 
 
-def wave_start(td, hour_utc):
-    """Start of the wave: among the outsider accounts commenting in the thread in the (first) alarm hour, their first
-    comment times in the thread; the 10th percentile of those (an actual arrival, method 'lower'), so one early
-    regular does not set it. None if no outsider commented in that hour."""
-    out = (td["home"] >= 0) & (td["home"] != td["sub_code"])
-    h0 = hour_utc * 3600
-    act = set(td["acc"][out & (td["t"] >= h0) & (td["t"] < h0 + 3600)].tolist())
-    if not act:
+def wave_onset(hour_rec):
+    """Wave onset (owner decision Nov 30 2026, 22:15; fixed before any test week was read). From the alarm run's
+    look-back for the first alarm hour H (the sub's outsider accounts and the alarm's own expectation for each of
+    the 12 covered hours before H): walk back from H-1 while the hour's outsider accounts are ABOVE its expected
+    outsider accounts, at most 12 hours. The onset is the earliest hour of that unbroken run; if H-1 is not above
+    expectation, the onset is H itself. An hour missing from the look-back (start of the pull) ends the run.
+    Returns the onset's epoch hour, or None when the entry has no look-back (results from before this change, or a
+    manual entry added without --results)."""
+    lb = hour_rec.get("lookback_hours")
+    if lb is None:
         return None
-    first = {}
-    for a, t in zip(td["acc"][out].tolist(), td["t"][out].tolist()):
-        first.setdefault(a, t)
-    arr = np.array(sorted(first[a] for a in act))
-    return int(np.quantile(arr, WAVE_Q, method="lower"))
+    m = {int(h): (oa, ex) for h, oa, ex in lb}
+    H = int(hour_rec["hour_utc"])
+    onset = H
+    for k in range(1, ONSET_MAX_H + 1):
+        v = m.get(H - k)
+        if v is None or not v[0] > v[1]:
+            break
+        onset = H - k
+    return onset
+
+
+def wave_accounts(td, onset_hour, last_hour):
+    """Distinct outsider accounts commenting in the thread from the onset hour's start to the alarm hour's end."""
+    out = (td["home"] >= 0) & (td["home"] != td["sub_code"])
+    sel = out & (td["t"] >= onset_hour * 3600) & (td["t"] < last_hour * 3600 + 3600)
+    return len(set(td["acc"][sel].tolist()))
 
 
 def timeline(td):
@@ -527,19 +558,27 @@ def scan_bluesky(pid, sub, parts, folder):
 # ----------------------------------------------------------------------------------------------------------------
 # 5. Verdict (fixed rules)
 # ----------------------------------------------------------------------------------------------------------------
-def verdict(links, ws, searches, clipped_before_wave, have_thread):
-    """(category, evidence). Fixed Nov 30 2026:
-      - no thread data, or no outsider in the thread in the alarm hour (no wave start)   -> insufficient data
-      - any counted link (points at this post, from outside its sub): the earliest one decides:
+def verdict(links, ws, searches, clipped_before_wave, have_thread, n_wave=None):
+    """(category, evidence). Fixed Nov 30 2026 (wave start and the 5-account floor: owner, 22:15 the same night):
+      - no thread data for the post                                                         -> insufficient data
+      - any counted link (points at this post, from outside its sub): the earliest one decides, but only if the
+        wave start (onset hour's start, wave_onset) is known AND the thread has >= 5 outsider accounts in the wave
+        (onset hour start to alarm hour end); otherwise insufficient data, with the links still listed:
             earlier than the wave start -> before the wave; at or after it -> after the wave
       - no counted link: untraced only if every required search ran cleanly (Arctic post lookup, crossposts, URL
         link posts, tracked-sub pulls) and no part of the window before the wave start was cut by a lock;
         otherwise insufficient data."""
-    if not have_thread or ws is None:
-        return INSUFFICIENT, "no thread data for the alarm hour (compact week missing or no outsider in that hour)"
+    if not have_thread:
+        return INSUFFICIENT, "no thread data (compact week missing or no comments of this thread in it)"
     counted = sorted((l for l in links if l["counted"]), key=lambda l: l["t"])
     if counted:
         L = counted[0]
+        if ws is None:
+            return INSUFFICIENT, (f"{len(counted)} counted link(s), earliest {L['utc']}, but the wave start is unknown "
+                                  "(no look-back from the alarm run)")
+        if n_wave is None or n_wave < WAVE_MIN_ACC:
+            return INSUFFICIENT, (f"{len(counted)} counted link(s), earliest {L['utc']}, but only {n_wave} outsider "
+                                  f"account(s) in the thread's wave (fewer than {WAVE_MIN_ACC}): no wave start to compare with")
         mins = round((L["t"] - ws) / 60, 1)
         cat = BEFORE if L["t"] < ws else AFTER
         return cat, (f"earliest: {L['kind']} in {L['where']} ({L['item_id']}) at {L['utc']}, {abs(mins)} min "
@@ -627,8 +666,12 @@ def deep_dive(entry, out_root, compact=None, pulls=(), crosslinks=None, bluesky=
     else:
         thread_err = "no compact dir given"
     have_thread = td is not None and len(td["t"]) > 0
-    ws = wave_start(td, hours[0]) if have_thread else None
-    clipped_before = ws is not None and any(l.t0 < ws and l.t1 > w0 for l in cut)
+    first = min(entry["alarm_hours"], key=lambda h: h["hour_utc"])
+    onset = wave_onset(first)
+    ws = None if onset is None else onset * 3600
+    n_wave = wave_accounts(td, onset if onset is not None else hours[0], hours[0]) if have_thread else None
+    ref = ws if ws is not None else hours[0] * 3600      # without an onset, judge the clip against the alarm hour
+    clipped_before = any(l.t0 < ref and l.t1 > w0 for l in cut)
 
     if offline:
         meta, alinks, dup = None, [], []
@@ -641,7 +684,7 @@ def deep_dive(entry, out_root, compact=None, pulls=(), crosslinks=None, bluesky=
     links = sorted(alinks + plinks + clinks + blinks, key=lambda l: l["t"])
     for l in links:
         l["minutes_from_wave_start"] = None if ws is None else round((l["t"] - ws) / 60, 1)
-    cat, ev = verdict(links, ws, st, clipped_before, have_thread)
+    cat, ev = verdict(links, ws, st, clipped_before, have_thread, n_wave)
 
     d = os.path.join(out_root, pid)
     os.makedirs(d, exist_ok=True)
@@ -692,10 +735,21 @@ def deep_dive(entry, out_root, compact=None, pulls=(), crosslinks=None, bluesky=
         L.append(f"- Comments in the week's pull: {len(td['t'])} (first {iso(td['t'][0])}, last {iso(td['t'][-1])}); "
                  f"distinct outsider accounts: {len(set(td['acc'][out].tolist()))}. Outsider = home sub is another "
                  "tracked sub (homes from the alarm run's baseline weeks, as brigade_alarm.py).")
-        L.append(f"- Wave start: {iso(ws) if ws else 'n/a'} (10th percentile of the first-comment times of the outsider "
-                 "accounts active in the thread in the first alarm hour).")
-        L.append("- 15-minute bins from 3 h before to 3 h after the first alarm hour (all bins: timeline.csv):\n")
-        lo, hi = hours[0] * 3600 - 3 * 3600, hours[0] * 3600 + 4 * 3600
+        L.append(f"- Wave onset (wave start): {iso(ws) if ws is not None else 'unknown (no look-back from the alarm run)'}; "
+                 f"first alarm hour: {iso(hours[0] * 3600)}. Onset = earliest hour of the unbroken run, up to "
+                 f"{ONSET_MAX_H} h before the alarm hour, in which the sub's outsider accounts were above the alarm's "
+                 "expectation (the alarm hour itself if the hour before was not).")
+        L.append(f"- Outsider accounts in this thread in the wave (onset to alarm hour end): {n_wave}"
+                 + (f" (fewer than {WAVE_MIN_ACC}: before/after is not judged)" if n_wave is not None and n_wave < WAVE_MIN_ACC else ""))
+        lb = first.get("lookback_hours")
+        if lb:
+            L.append("- Look-back, whole sub (from the alarm run):\n")
+            L.append(_md_table([dict(hour=iso(h * 3600), outsider_accounts=oa, expected=ex, above="yes" if oa > ex else "")
+                                for h, oa, ex in lb], ["hour", "outsider_accounts", "expected", "above"]))
+        L.append("- 15-minute bins from the onset (or 3 h before the first alarm hour, if earlier) to 3 h after the "
+                 "alarm hour (all bins: timeline.csv):\n")
+        lo = min(hours[0] * 3600 - 3 * 3600, ws if ws is not None else hours[0] * 3600)
+        hi = hours[0] * 3600 + 4 * 3600
         rows = [r for r in tl if lo <= datetime.fromisoformat(r["bin_start"].replace("Z", "+00:00")).timestamp() < hi]
         L.append(_md_table(rows, ["bin_start", "comments", "outsider_comments", "outsider_share", "new_outsider_accounts",
                                   "cumulative_outsider_accounts"]))
@@ -744,6 +798,7 @@ def main(argv=None):
     m = sp.add_parser("add"); m.add_argument("--post", required=True); m.add_argument("--sub", required=True)
     m.add_argument("--hour", required=True, help="alarm hour, UTC, e.g. 2026-11-01T22:00:00")
     m.add_argument("--week", required=True); m.add_argument("--week-start"); m.add_argument("--note", default="")
+    m.add_argument("--results", help="the week's alarm results file: takes the hour's look-back for the wave onset")
     m.add_argument("--baseline-weeks", default=None, help="comma-separated; default: all other weeks except aug25")
     m.add_argument("--queue", default=DEFAULT_QUEUE)
     r = sp.add_parser("run"); r.add_argument("--queue", default=DEFAULT_QUEUE); r.add_argument("--out-root")
@@ -760,7 +815,8 @@ def main(argv=None):
             print(ex); return 2
     elif a.cmd == "add":
         bw = a.baseline_weeks.split(",") if a.baseline_weeks else None
-        print("queued with status", add_manual(a.queue, a.post, a.sub, a.hour, a.week, a.note, bw, a.week_start))
+        print("queued with status", add_manual(a.queue, a.post, a.sub, a.hour, a.week, a.note, bw, a.week_start,
+                                                    a.results))
     elif a.cmd == "list":
         q = read_queue(a.queue)
         print(f"{len(q)} posts:", dict(Counter(x["status"] for x in q)))

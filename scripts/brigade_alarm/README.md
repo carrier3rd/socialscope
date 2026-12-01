@@ -64,8 +64,20 @@ writer refuses any key outside a fixed list.
 **Dossier** (`<post_id>/summary.md`, `timeline.csv`, `arrivals.csv`, `links.json`):
 - thread timeline: comments per 15 minutes, outsider share, new and cumulative outsider accounts; first arrival of
   each outsider (account = short hash of the alarm's salted hash; home sub by name). Outsiders and homes are the
-  alarm's own (same baseline weeks, `brigade_alarm.home_communities`). Wave start = the 10th percentile of the
-  first-comment times of the outsiders active in the thread in the first alarm hour.
+  alarm's own (same baseline weeks, `brigade_alarm.home_communities`). The dossier shows the wave onset and the
+  first alarm hour side by side, with the sub's 12-hour look-back table.
+- **wave start (fixed Nov 30 2026, 22:15, owner decision, before any test week was read; replaces the first
+  version's 10th-percentile rule, used only in the Nov 30 development demo):** the alarm run writes, for every alarm
+  row, `lookback_hours`: the sub's outsider accounts and the alarm's own expected outsider accounts (the NB model mean,
+  the same expectation the alarm tests against) for each of the 12 covered hours before the alarm hour H. The **onset**
+  is found by walking back from H-1 while the hour's outsider accounts are strictly above its expectation, at most
+  12 hours: the onset is the earliest hour of that unbroken run, or H itself if H-1 is not above. An hour missing
+  from the look-back (start of the pull) ends the run. **Wave start = the start (minute 0) of the onset hour.** For a post with
+  several alarm hours, the first one is used. A manual entry gets the look-back only with `add --results <file>`
+  (taken from that hour's row under any rule); without it the wave start is unknown.
+- **wave floor (same decision):** the wave needs at least 5 distinct outsider accounts commenting in this thread
+  from the onset hour's start to the alarm hour's end. With fewer, or with an unknown wave start, a found link
+  gives `insufficient data` instead of before/after; the links are still listed.
 - where the outsiders came from: home subs with counts and shares, whole thread and first alarm hour.
 - traced links, window = first alarm hour - 48 h to last alarm hour end + 48 h, minus any locked days (said in the
   dossier): Arctic Shift crossposts and link posts (below); the tracked subs' raw pulls scanned for the post id as a
@@ -74,13 +86,16 @@ writer refuses any key outside a fixed list.
   its tracked accounts and began 2026-11-19 17:00 UTC). Links are **counted** only when they point at this post from
   outside its own sub; same-sub items and comments inside the thread are listed apart.
 - verdict, fixed categories only, never a claim about who organised anything:
-  - `traced link found before the wave`: the earliest counted link is earlier than the wave start;
-  - `traced link found after the wave`: the earliest counted link is at or after the wave start;
+  - `traced link found before the wave`: the earliest counted link is earlier than the wave start (and the wave
+    floor is met);
+  - `traced link found after the wave`: the earliest counted link is at or after the wave start (floor met);
   - `no public link found (untraced)`: no counted link, and every required search ran cleanly (Arctic Shift post
     lookup, crossposts, URL link posts, tracked-sub pulls) and no part of the window before the wave start was cut
     by a lock;
-  - `insufficient data`: no thread data for the alarm hour, or no link and a required search failed or the
-    before-wave window was cut by a lock.
+  - `insufficient data`: no thread data; or a counted link but the wave start is unknown or the wave has fewer
+    than 5 outsider accounts; or no link and a required search failed or the window before the wave start (the
+    alarm hour, if the wave start is unknown) was cut by a lock. The floor applies to before/after only: a post
+    with no link can still be `untraced`.
 - manual search-engine queries for the owner (post id in quotes, the URL forms, the title, X and Bluesky search).
 
 **What Arctic Shift can and cannot find** (tested Nov 30 2026):

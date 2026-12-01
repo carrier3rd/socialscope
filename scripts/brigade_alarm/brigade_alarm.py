@@ -15,11 +15,15 @@ Method (as pre-registered in claude/brigade-alarm-predictions.md):
      whose extra variance (alpha, var = mu + alpha mu^2) is fit on baseline residuals.
      Leave-one-week-out false-alarm rate on the baseline weeks; then the test week.
   4b. Alarm rules (all written, labelled, under "rules"; --alarm-rule picks the one copied to "alarms"):
-     kumar (default since Nov 30 2026, owner decision): outsider ACCOUNTS > 1.6 x before, no minimum count
-       (Kumar et al. 2018, the rule scripts/crosslinks.py uses). before = the baseline model's expected
-       outsider accounts for that hour (--kumar-before expected) or the mean of the previous 12 hours (prev).
-     v2 (registered Nov 5 2026): NB 99.9% on outsider accounts AND >= 5 outsider accounts; comment spikes from
-       <= 3 accounts listed as argument flags. v1: alarms_nb (comments or accounts over the NB cut), unchanged.
+     v2 (default; registered Nov 5 2026): NB 99.9% on outsider accounts AND >= 5 outsider accounts; comment
+       spikes from <= 3 accounts listed as argument flags. Each v2 alarm also gets a Kumar strength score
+       (outsider accounts / expected and minus expected) and rules.v2.ranked_by_strength ranks them.
+     kumar_crosslink (with --crosslinks): Kumar et al. 2018's rule only after a detected cross-link into the sub,
+       as scripts/crosslinks.py uses it: source-sub-home accounts in the sub, distinct, in the --kumar-window
+       hours from the link's hour vs the same number of hours before; mobilized when after > 1.6 x before.
+     kumar (hourly): outsider accounts > 1.6 x before, every hour, no floor. The default for a few hours on
+       Nov 30 2026; dropped as an alarm the same night after a development rerun flagged ~20% of sub-hours.
+       Kept, labelled, for reproducibility. v1: alarms_nb (comments or accounts over the NB cut), unchanged.
      See docs/brigade-alarm-v2-addendum-2026-11-30.md.
   5. For each test-week alarm hour: observed vs expected, top home subs of the outsiders,
      biggest-thread share, Bot Bouncer share, each against normal hours.
@@ -94,6 +98,54 @@ def v2_argument(oc_nb_flag, v2_flag, oa):
     return np.asarray(oc_nb_flag, bool) & ~np.asarray(v2_flag, bool) & (np.asarray(oa) <= ARGUMENT_MAX_ACC)
 
 
+def read_crosslinks(path):
+    """Rows of crosslinks.csv (scripts/crosslinks.py) with from, to, thread and link_utc."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    if rows and "link_utc" not in rows[0]:
+        raise SystemExit(f"{path} has no link_utc column: rerun scripts/crosslinks.py (added Nov 30 2026)")
+    return [dict(src=r["from"], dst=r["to"], thread=r.get("thread", ""), link_utc=int(float(r["link_utc"])))
+            for r in rows]
+
+
+def crosslink_check(test_rows, links, window=12, ratio=KUMAR_RATIO):
+    """Kumar et al. 2018 after each cross-link into a tracked sub, in the alarm's hourly setting.
+    test_rows: the test week's per-(week, sub) rows (hours, idx, home, ah of outsider comments).
+    For a link from S into H at hour L: members = accounts whose home is S (outsiders to H). before = distinct
+    members commenting in H in hours L-window .. L-1; after = in hours L .. L+window-1. Mobilized when
+    after > ratio x before (kumar_alarm). window_short when either window runs past the covered hours."""
+    by_sub = {SUBS[r["sub"]].lower(): r for r in test_rows}
+    code = {s.lower(): i for i, s in enumerate(SUBS)}
+    out, skipped = [], Counter()
+    for lk in links:
+        r = by_sub.get(lk["dst"].lower())
+        if lk["src"].lower() not in code:
+            skipped["source_not_tracked"] += 1; continue
+        if r is None:
+            skipped["target_not_in_test_week"] += 1; continue
+        hours = r["hours"]
+        L = lk["link_utc"] // 3600 - int(hours[0])
+        if L < 0 or L >= len(hours):
+            skipped["outside_covered_hours"] += 1; continue
+        mem = r["home"] == code[lk["src"].lower()]
+
+        def distinct(lo, hi):
+            sel = mem & (r["idx"] >= lo) & (r["idx"] < hi)
+            return len(set(r["ah"][sel].tolist()))
+        b, af = distinct(L - window, L), distinct(L, L + window)
+        out.append(dict(src=lk["src"], dst=SUBS[r["sub"]], thread=lk["thread"],
+                        link_hour_iso=np.datetime64(int(hours[L]) * 3600, "s").astype(str),
+                        members_before=b, members_after=af,
+                        ratio=round(af / b, 2) if b else None, before_zero=b == 0,
+                        mobilized=bool(kumar_alarm([af], [b], ratio)[0]),
+                        window_short=bool(L - window < 0 or L + window > len(hours))))
+    out.sort(key=lambda d: (d["dst"], d["link_hour_iso"], d["src"]))
+    return dict(n_links=len(out), n_mobilized=sum(d["mobilized"] for d in out),
+                n_mobilized_before_zero=sum(d["mobilized"] and d["before_zero"] for d in out),
+                n_window_short=sum(d["window_short"] for d in out), skipped=dict(skipped), links=out)
+
+
 def load(compact):
     weeks = {}
     for f in sorted(glob.glob(os.path.join(compact, "*_meta.json"))):
@@ -133,14 +185,18 @@ def main(argv=None):
                     help="comma-separated weeks to drop from the baseline (v2 default: aug25, truncated pull)")
     ap.add_argument("--alarm", default="nb", choices=["nb", "nbcal"],
                     help="drives the v1 alarm set (alarms_nb): nb: NB 99.9th pct; nbcal: NB tail p-value cutoff calibrated by leave-one-week-out to 0.1%% of baseline hours")
-    ap.add_argument("--alarm-rule", default="kumar", choices=["kumar", "v2", "v1"],
-                    help="primary alarm set written to 'alarms' (all three are always written under 'rules'): "
-                         "kumar = outsider accounts > 1.6 x before (owner decision Nov 30 2026, default); "
-                         "v2 = registered v2 rule (NB 99.9%% on accounts AND >= 5 accounts); v1 = alarms_nb")
+    ap.add_argument("--alarm-rule", default="v2", choices=["v2", "v1", "kumar"],
+                    help="primary alarm set written to 'alarms' (all are always written under 'rules'): "
+                         "v2 = registered v2 rule, NB 99.9%% on accounts AND >= 5 accounts (default); v1 = alarms_nb; "
+                         "kumar = hourly 1.6x rule, not an alarm since Nov 30 2026, kept for reproducibility")
     ap.add_argument("--kumar-before", default="expected", choices=["expected", "prev"],
-                    help="what 'before' means for the Kumar rule: expected = baseline model's expected outsider "
-                         "accounts for that hour (default); prev = mean of the previous --kumar-window hours")
-    ap.add_argument("--kumar-window", type=int, default=12)
+                    help="hourly Kumar set only: expected = baseline model's expected outsider accounts for that "
+                         "hour (default); prev = mean of the previous --kumar-window hours")
+    ap.add_argument("--kumar-window", type=int, default=12,
+                    help="hours before/after a cross-link (kumar_crosslink), and the prev window (hourly kumar)")
+    ap.add_argument("--crosslinks", default=None,
+                    help="crosslinks.csv from scripts/crosslinks.py (needs its from, to, thread, link_utc columns), "
+                         "run on the same week's raw pulls: enables the kumar_crosslink check")
     ap.add_argument("--kumar-ratio", type=float, default=KUMAR_RATIO)
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -432,6 +488,8 @@ def main(argv=None):
                 kumar_before=None if np.isnan(before) else round(before, 2),
                 kumar_ratio=None if np.isnan(before) or before == 0 else round(float(r["oa"][h]) / before, 2),
                 before_zero=bool(before == 0),
+                strength_ratio=(round(float(r["oa"][h]) / float(mus["oa"][h]), 2) if float(mus["oa"][h]) > 0 else None) if "oa" in mus else None,
+                strength_excess=round(float(r["oa"][h]) - float(mus["oa"][h]), 1) if "oa" in mus else None,
                 total_comments=int(r["total"][h]),
                 top_home_subs=[(k, round(v / tot_o, 2)) for k, v in homes.most_common(3)],
                 biggest_thread_id="t3_" + b36enc(top_thread), biggest_thread_share=round(top_n / tot_o, 2),
@@ -447,7 +505,8 @@ def main(argv=None):
                 argument_flags.append(d)
             if nb_any[h]:
                 # v1 rows keep exactly the fields they had before Nov 30 2026
-                alarms.append({x: d[x] for x in d if x not in ("kumar_before", "kumar_ratio", "before_zero", "rules")})
+                alarms.append({x: d[x] for x in d if x not in ("kumar_before", "kumar_ratio", "before_zero", "rules",
+                                                         "strength_ratio", "strength_excess")})
     alarms.sort(key=lambda d: (d["sub"], d["hour_utc"]))
     R["test_alarm_summary"] = {m: dict(v, poisson_rate=round(v["poisson"] / v["hours"], 5) if v["hours"] else None,
                                        nb_rate=round(v["nb"] / v["hours"], 5) if v["hours"] else None)
@@ -494,7 +553,8 @@ def main(argv=None):
     rule_desc = {
         "v1": f"outsider comments or accounts above the NB cut (--alarm {a.alarm}); no floor (v1 registered)",
         "v2": f"outsider accounts above the NB 99.9th percentile AND >= {V2_MIN_ACC} outsider accounts (v2 as registered)",
-        "kumar": R["false_alarm_lowo_kumar_rule"]["rule"] + " (owner decision Nov 30 2026)",
+        "kumar": "HOURLY KUMAR, NOT AN ALARM since Nov 30 2026 (development rerun flagged ~20% of sub-hours); "
+                 + R["false_alarm_lowo_kumar_rule"]["rule"] + "; kept for reproducibility",
     }
     R["rules"] = {}
     for k in RULES:
@@ -506,9 +566,28 @@ def main(argv=None):
             ag = sorted(argument_flags, key=lambda d: (d["sub"], d["hour_utc"]))
             e["argument_flags"] = ag
             e["n_argument_flags"] = len(ag)
+            # Kumar strength score (owner decision Nov 30 2026): rank v2 alarms by excess outsider accounts over
+            # the hour's expectation, then by the ratio. Describes strength; does not change which hours alarm.
+            e["strength"] = "Kumar strength: strength_ratio = outsider accounts / expected; strength_excess = outsider accounts - expected"
+            e["ranked_by_strength"] = [
+                dict(rank=i + 1, sub=d["sub"], hour_iso=d["hour_iso"], outsider_accounts=d["outsider_accounts"],
+                     expected_accounts=d["expected_accounts"], strength_ratio=d["strength_ratio"],
+                     strength_excess=d["strength_excess"])
+                for i, d in enumerate(sorted(al, key=lambda d: (-(d["strength_excess"] or 0), -(d["strength_ratio"] or 0))))]
         if al:
             e.update(pred56(al, rule_normal[k]))
         R["rules"][k] = e
+    # Kumar rule after detected cross-links into a sub (owner decision Nov 30 2026)
+    if a.crosslinks:
+        links = read_crosslinks(a.crosslinks)
+        cl = crosslink_check([r for r in rows if r["week"] == test], links, a.kumar_window, a.kumar_ratio)
+        R["rules"]["kumar_crosslink"] = dict(
+            rule=f"after a cross-link from S into H: distinct S-home accounts commenting in H in the {a.kumar_window}h "
+                 f"from the link's hour > {a.kumar_ratio} x those in the {a.kumar_window}h before (Kumar et al. 2018, "
+                 "sub-level; scripts/crosslinks.py does the thread level)",
+            crosslinks_file=os.path.basename(a.crosslinks), **cl)
+    else:
+        R["rules"]["kumar_crosslink"] = dict(rule="not run: no --crosslinks file given")
     R["alarm_rule"] = a.alarm_rule
     R["alarms"] = R["rules"][a.alarm_rule]["alarms"]
     # test-week overall BB share among outsider accounts, all hours
@@ -523,9 +602,10 @@ def main(argv=None):
         json.dump(R, f, indent=1, default=str)
     print(json.dumps({k: R[k] for k in ("home", "false_alarm_lowo", "test_alarm_summary")}, indent=1))
     print("alarms (v1, alarms_nb):", len(alarms))
-    print(f"alarms by rule (primary = {a.alarm_rule}):", {k: v["n_alarms"] for k, v in R["rules"].items()},
+    print(f"alarms by rule (primary = {a.alarm_rule}):", {k: v["n_alarms"] for k, v in R["rules"].items() if "n_alarms" in v},
           "| v2 argument flags:", R["rules"]["v2"]["n_argument_flags"],
-          "| kumar with 0 before:", R["rules"]["kumar"]["n_before_zero"])
+          "| hourly kumar (not an alarm):", R["rules"]["kumar"]["n_alarms"],
+          "| cross-links mobilized:", R["rules"]["kumar_crosslink"].get("n_mobilized", "not run"))
 
 
 if __name__ == "__main__":

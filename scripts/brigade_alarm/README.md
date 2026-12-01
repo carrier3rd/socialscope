@@ -13,11 +13,17 @@ Results and predictions live in the claude.ai project (claude/brigade-alarm-*.md
    (check the output name the main script expects: bb_banned.npy in compact_dir).
 4. Run: `python3 -I scripts/brigade_alarm/brigade_alarm.py <compact_dir> <out_dir> --test-week <week_name>`.
    Defaults are v2: homes from baseline weeks, exposure = sub total comments, aug25 excluded, NB alarm.
-   Alarm rule (since Nov 30 2026, owner decision): `--alarm-rule kumar` (default), outsider accounts > 1.6 x
-   the hour's expected outsider accounts, no minimum count (Kumar et al. 2018, as in scripts/crosslinks.py;
-   `--kumar-before prev` compares with the mean of the previous 12 hours instead). Every run also writes the
-   registered v2 rule (NB 99.9% on accounts AND >= 5 accounts, plus argument flags) and the v1 set, labelled,
-   under `rules` in the results JSON; `alarms_nb` is unchanged. v2 is reported under both rules:
-   docs/brigade-alarm-v2-addendum-2026-11-30.md.
-   Tests: `python -m pytest -q test/test_brigade_alarm_rule.py`.
+   Alarm rule: `--alarm-rule v2` (default): the registered v2 rule, outsider accounts above the NB 99.9th
+   percentile AND >= 5 outsider accounts, with argument flags (comment spikes from <= 3 accounts) listed apart.
+   Each v2 alarm carries a Kumar strength score (`strength_ratio` = outsider accounts / expected,
+   `strength_excess` = outsider accounts - expected); `rules.v2.ranked_by_strength` ranks them.
+   Kumar et al. 2018's 1.6x rule runs only after detected cross-links: first run `scripts/crosslinks.py` on the
+   same week's raw pulls, then pass `--crosslinks <out>/crosslinks.csv` (needs its `link_utc` column, added
+   Nov 30 2026). For each link from S into H: distinct S-home accounts commenting in H in the 12 hours from the
+   link's hour vs the 12 hours before; mobilized when after > 1.6 x before (`rules.kumar_crosslink`).
+   The hourly Kumar set (`rules.kumar`, 1.6x the hour's expectation, no floor) is still written, labelled
+   NOT AN ALARM: a development rerun flagged ~20% of sub-hours with it. `--alarm-rule kumar` reproduces the
+   Nov 30 runs. `alarms_nb` (v1) is unchanged. History: docs/brigade-alarm-v2-addendum-2026-11-30.md.
+   Tests: `python -m pytest -q test/test_brigade_alarm_rule.py` (also covers load_week.py closing each zip
+   before deleting it, which failed on Windows before Nov 30 2026).
 

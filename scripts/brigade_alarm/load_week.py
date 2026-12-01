@@ -25,8 +25,8 @@ def b36(s):
     return int(s, 36)
 
 
-def main():
-    week, staged, out_dir, salt_file = sys.argv[1:5]
+def main(argv=None):
+    week, staged, out_dir, salt_file = (sys.argv[1:] if argv is None else argv)[:4]
     with open(salt_file, "rb") as f:
         salt = f.read().strip()
     files = sorted(f for f in os.listdir(staged) if "_comments_" in f and (f.endswith(".zip") or f.endswith(".jsonl")))
@@ -43,6 +43,7 @@ def main():
     seen = set()
     for sub, f in sorted(by_sub.items()):
         path = os.path.join(staged, f)
+        zf = None
         if f.endswith(".zip"):
             zf = zipfile.ZipFile(path)
             name = [n for n in zf.namelist() if n.endswith(".jsonl")][0]
@@ -91,6 +92,10 @@ def main():
             tmin = t if tmin is None or t < tmin else tmin
             tmax = t if tmax is None or t > tmax else tmax
         fh.close()
+        if zf is not None:
+            # close the archive itself before deleting it: on Windows an open zip cannot be removed
+            # (closing only the member stream left the ZipFile's handle open; fixed Nov 30 2026)
+            zf.close()
         coverage[sub] = {"file": f, "kind": "zip" if f.endswith(".zip") else "jsonl_partial", "n": n_ok,
                          "tmin": tmin, "tmax": tmax}
         os.remove(path)

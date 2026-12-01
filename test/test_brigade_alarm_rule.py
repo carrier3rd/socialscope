@@ -1,16 +1,18 @@
 """Tests for the brigade alarm rules in scripts/brigade_alarm/brigade_alarm.py.
 
-kumar (default since Nov 30 2026, owner decision): outsider accounts > 1.6 x before, no minimum count, the
-Kumar et al. 2018 rule that scripts/crosslinks.py uses. v2 (registered Nov 5 2026): outsider accounts above the
-NB 99.9th percentile AND >= 5 outsider accounts, with comment spikes from <= 3 accounts as argument flags.
+v2 (registered Nov 5 2026; the default alarm again since the night of Nov 30 2026): outsider accounts above the
+NB 99.9th percentile AND >= 5 outsider accounts, with comment spikes from <= 3 accounts as argument flags, and a
+Kumar strength score to rank its alarms. Kumar et al. 2018's 1.6x rule also runs after detected cross-links
+(kumar_crosslink). The hourly Kumar set (no floor) is kept, labelled, but is not an alarm.
+Also: load_week.py closes each zip before deleting it (Windows).
 Run from the repo root: python3 -m unittest test.test_brigade_alarm_rule
 """
 import json, os, tempfile, unittest
 
 import numpy as np
 
-from scripts.brigade_alarm.brigade_alarm import (SUBS, kumar_alarm, kumar_before, main, v2_argument,
-                                                 v2_registered)
+from scripts.brigade_alarm.brigade_alarm import (SUBS, crosslink_check, kumar_alarm, kumar_before, main,
+                                                 v2_argument, v2_registered)
 
 
 class KumarRule(unittest.TestCase):
@@ -106,7 +108,13 @@ class EndToEnd(unittest.TestCase):
         comp = os.path.join(cls.tmp.name, "compact"); out = os.path.join(cls.tmp.name, "out")
         os.makedirs(comp)
         cls.start = make_compact(comp)
-        main([comp, out, "--test-week", "w4", "--exclude-weeks", ""])
+        cls.links = os.path.join(cls.tmp.name, "crosslinks.csv")
+        with open(cls.links, "w", newline="", encoding="utf-8") as fh:
+            fh.write("from,to,thread,link_utc,mobilized\n")
+            fh.write(f"Destiny,Asmongold,t3_7pf,{(cls.start + 100) * 3600 + 60},True\n")   # the brigade hour
+            fh.write(f"somewhere,Asmongold,t3_x,{(cls.start + 100) * 3600},True\n")       # untracked source
+            fh.write(f"Destiny,Asmongold,t3_y,{(cls.start + 2) * 3600},False\n")          # window runs off the start
+        main([comp, out, "--test-week", "w4", "--exclude-weeks", "", "--crosslinks", cls.links])
         cls.R = json.load(open(os.path.join(out, "results_w4_baseline_total_exnone.json")))
 
     @classmethod
@@ -116,12 +124,15 @@ class EndToEnd(unittest.TestCase):
     def hours(self, rows):
         return {d["hour_utc"] - self.start for d in rows if d["sub"] == "Asmongold"}
 
-    def test_default_rule_is_kumar(self):
-        self.assertEqual(self.R["alarm_rule"], "kumar")
-        self.assertEqual(self.R["alarms"], self.R["rules"]["kumar"]["alarms"])
+    def test_default_rule_is_v2(self):
+        self.assertEqual(self.R["alarm_rule"], "v2")
+        self.assertEqual(self.R["alarms"], self.R["rules"]["v2"]["alarms"])
+
+    def test_hourly_kumar_labelled_not_alarm(self):
+        self.assertIn("NOT AN ALARM", self.R["rules"]["kumar"]["rule"])
 
     def test_all_rules_reported(self):
-        self.assertEqual(set(self.R["rules"]), {"v1", "v2", "kumar"})
+        self.assertEqual(set(self.R["rules"]), {"v1", "v2", "kumar", "kumar_crosslink"})
         self.assertIn("false_alarm_lowo_kumar_rule", self.R)
         self.assertIn("false_alarm_lowo_v2_rule", self.R)
 
@@ -153,6 +164,90 @@ class EndToEnd(unittest.TestCase):
         for d in self.R["alarms_nb"]:
             self.assertNotIn("rules", d)
             self.assertNotIn("kumar_before", d)
+            self.assertNotIn("strength_excess", d)
+
+    def test_v2_strength_ranking(self):
+        v2 = self.R["rules"]["v2"]
+        ranked = v2["ranked_by_strength"]
+        self.assertEqual(len(ranked), v2["n_alarms"])
+        self.assertEqual([x["rank"] for x in ranked], list(range(1, len(ranked) + 1)))
+        ex = [x["strength_excess"] for x in ranked]
+        self.assertEqual(ex, sorted(ex, reverse=True))
+        for x in ranked:
+            self.assertAlmostEqual(x["strength_excess"], x["outsider_accounts"] - x["expected_accounts"], delta=0.11)
+        top = ranked[0]
+        self.assertEqual((top["sub"], top["outsider_accounts"]), ("Asmongold", 20))   # the brigade hour ranks first
+
+    def test_crosslink_check_end_to_end(self):
+        cl = self.R["rules"]["kumar_crosslink"]
+        self.assertEqual(cl["skipped"], {"source_not_tracked": 1})
+        self.assertEqual(cl["n_links"], 2)
+        brig = [d for d in cl["links"] if d["thread"] == "t3_7pf"][0]
+        self.assertGreaterEqual(brig["members_after"], 20)
+        self.assertTrue(brig["mobilized"])
+        self.assertFalse(brig["window_short"])
+        early = [d for d in cl["links"] if d["thread"] == "t3_y"][0]
+        self.assertTrue(early["window_short"])
+
+
+class CrosslinkCheck(unittest.TestCase):
+    """One sub (Asmongold), 30 covered hours; outsiders with home Destiny or Hasan_Piker."""
+    D, HP = SUBS.index("Destiny"), SUBS.index("Hasan_Piker")
+
+    def row(self, comments):
+        idx, home, ah = (np.array(x) for x in zip(*comments)) if comments else (np.array([], int),) * 3
+        return dict(sub=SUBS.index("Asmongold"), hours=np.arange(1000, 1030), idx=idx, home=home, ah=ah)
+
+    def link(self, src, hour):
+        return dict(src=src, dst="Asmongold", thread="t3_a", link_utc=hour * 3600 + 5)
+
+    def test_counts_only_source_members(self):
+        D, HP = self.D, self.HP
+        # link at hour index 15. before (3-14): Destiny accounts 1, 2; after (15-26): Destiny 1-4, two Hasan_Piker
+        c = [(5, D, 1), (6, D, 2), (6, D, 2), (15, D, 1), (16, D, 2), (17, D, 3), (18, D, 4), (16, HP, 50), (17, HP, 51)]
+        d = crosslink_check([self.row(c)], [self.link("Destiny", 1015)], window=12)["links"][0]
+        self.assertEqual((d["members_before"], d["members_after"]), (2, 4))   # distinct accounts, Destiny homes only
+        self.assertTrue(d["mobilized"])                                        # 4 > 3.2
+        d = crosslink_check([self.row(c)], [self.link("Hasan_Piker", 1015)], window=12)["links"][0]
+        self.assertEqual((d["members_before"], d["members_after"]), (0, 2))
+        self.assertTrue(d["before_zero"] and d["mobilized"])
+
+    def test_not_mobilized_at_bar(self):
+        D = self.D
+        c = [(10, D, 1), (11, D, 2), (12, D, 3), (13, D, 4), (14, D, 5),
+             (15, D, 1), (16, D, 2), (17, D, 3), (18, D, 4), (19, D, 5), (20, D, 6), (21, D, 7), (22, D, 8)]
+        d = crosslink_check([self.row(c)], [self.link("Destiny", 1015)], window=12)["links"][0]
+        self.assertEqual((d["members_before"], d["members_after"]), (5, 8))
+        self.assertFalse(d["mobilized"])                                       # 8 is not more than 8.0
+
+    def test_skips(self):
+        out = crosslink_check([self.row([])], [self.link("Destiny", 2000), dict(src="Destiny", dst="ukraine",
+                              thread="t3_b", link_utc=1010 * 3600)])
+        self.assertEqual(out["skipped"], {"outside_covered_hours": 1, "target_not_in_test_week": 1})
+
+
+class LoadWeekClosesZip(unittest.TestCase):
+    """load_week.py deletes each staged zip after reading it. On Windows it failed (file in use) because the
+    ZipFile stayed open; it must be closed first (fixed Nov 30 2026)."""
+    def test_zip_closed_and_deleted(self):
+        import zipfile
+        from scripts.brigade_alarm.load_week import main as load_week
+        with tempfile.TemporaryDirectory() as d:
+            staged = os.path.join(d, "staged"); out = os.path.join(d, "out"); os.makedirs(staged); os.makedirs(out)
+            lines = [json.dumps(dict(author=f"user{i}", subreddit="Destiny", id=f"c{i}", created_utc=1700000000 + i,
+                                     link_id="t3_abc")) for i in range(5)]
+            zp = os.path.join(staged, "r_Destiny_comments_2026-11-03.zip")
+            with zipfile.ZipFile(zp, "w") as z:
+                z.writestr("r_Destiny_comments.jsonl", "\n".join(lines) + "\n")
+            salt = os.path.join(d, "salt")
+            with open(salt, "wb") as fh:
+                fh.write(b"testsalt")
+            load_week(["wk", staged, out, salt])
+            self.assertFalse(os.path.exists(zp))
+            with np.load(os.path.join(out, "wk.npz")) as z:
+                self.assertEqual(len(z["ah"]), 5)
+            with open(os.path.join(out, "wk_meta.json")) as fh:
+                self.assertEqual(json.load(fh)["coverage"]["Destiny"]["n"], 5)
 
 
 if __name__ == "__main__":

@@ -44,8 +44,9 @@ SUPER_RATIO, SUPER_EXCESS = 2.0, 10.0   # fixed Nov 30 2026
 CANDIDATE_MIN_ACC = 5                   # other threads with >= this many outsider accounts in the hour
 WINDOW_H = 48                           # search window: first alarm hour - 48 h .. last alarm hour end + 48 h
 BIN_S = 900                             # timeline bins: 15 minutes
-ONSET_MAX_H = 12                        # wave onset: look back at most 12 hours before the alarm hour (owner, Nov 30)
-WAVE_MIN_ACC = 5                        # before/after needs >= 5 outsider accounts in the thread's wave (owner, Nov 30)
+ONSET_MAX_H = 12                        # sub-wide rise (information only since Dec 1): 12-hour look-back
+BURST_ACC = 5                           # wave start: >= 5 distinct outsider accounts ...
+BURST_S = 1800                          # ... within 30 minutes, in the thread (owner, Dec 1 2026)
 PAUSE_S = 1.5                           # between Arctic Shift requests
 
 BEFORE = "traced link found before the wave"
@@ -284,7 +285,7 @@ def thread_comments(compact, entry, exclude_weeks=("aug25",)):
 
 
 def wave_onset(hour_rec):
-    """Wave onset (owner decision Nov 30 2026, 22:15; fixed before any test week was read). From the alarm run's
+    """Sub-wide rise (INFORMATION ONLY since Dec 1 2026; it was the wave start from Nov 30 22:15 to Dec 1). From the alarm run's
     look-back for the first alarm hour H (the sub's outsider accounts and the alarm's own expectation for each of
     the 12 covered hours before H): walk back from H-1 while the hour's outsider accounts are ABOVE its expected
     outsider accounts, at most 12 hours. The onset is the earliest hour of that unbroken run; if H-1 is not above
@@ -305,11 +306,27 @@ def wave_onset(hour_rec):
     return onset
 
 
-def wave_accounts(td, onset_hour, last_hour):
-    """Distinct outsider accounts commenting in the thread from the onset hour's start to the alarm hour's end."""
+def wave_start(td, created_utc):
+    """Thread-level wave start (owner decision Dec 1 2026; fixed before any test week was read). The earliest time
+    t >= the post's created_utc such that at least 5 distinct outsider accounts (outsider as the alarm defines it:
+    home sub is another tracked sub) comment in the thread within the 30 minutes starting at t, i.e. in [t, t+1800 s).
+    t is taken at an outsider comment: the burst's first comment (a window that holds 5 accounts still holds them
+    when slid forward to its first comment, so this is the earliest burst; a comment at exactly t + 1800 s is
+    outside). Returns (t, accounts in that window), or (None, best count in any 30 minutes) when no burst exists."""
     out = (td["home"] >= 0) & (td["home"] != td["sub_code"])
-    sel = out & (td["t"] >= onset_hour * 3600) & (td["t"] < last_hour * 3600 + 3600)
-    return len(set(td["acc"][sel].tolist()))
+    if created_utc is not None:
+        out &= td["t"] >= int(created_utc)
+    t = td["t"][out].astype(np.int64); a = td["acc"][out]
+    order = np.argsort(t, kind="stable"); t = t[order]; a = a[order]
+    best, j = 0, 0
+    for i in range(len(t)):
+        while j < len(t) and t[j] < t[i] + BURST_S:
+            j += 1
+        n = len(set(a[i:j].tolist()))
+        if n >= BURST_ACC:
+            return int(t[i]), n
+        best = max(best, n)
+    return None, best
 
 
 def timeline(td):
@@ -558,12 +575,12 @@ def scan_bluesky(pid, sub, parts, folder):
 # ----------------------------------------------------------------------------------------------------------------
 # 5. Verdict (fixed rules)
 # ----------------------------------------------------------------------------------------------------------------
-def verdict(links, ws, searches, clipped_before_wave, have_thread, n_wave=None):
-    """(category, evidence). Fixed Nov 30 2026 (wave start and the 5-account floor: owner, 22:15 the same night):
+def verdict(links, ws, searches, clipped_before_wave, have_thread, burst_best=None):
+    """(category, evidence). Categories fixed Nov 30 2026; wave start rule from Dec 1 2026 (wave_start):
       - no thread data for the post                                                         -> insufficient data
       - any counted link (points at this post, from outside its sub): the earliest one decides, but only if the
-        wave start (onset hour's start, wave_onset) is known AND the thread has >= 5 outsider accounts in the wave
-        (onset hour start to alarm hour end); otherwise insufficient data, with the links still listed:
+        thread has a wave start (a 30-minute burst of >= 5 outsider accounts from the post's creation on);
+        otherwise insufficient data, with the links still listed:
             earlier than the wave start -> before the wave; at or after it -> after the wave
       - no counted link: untraced only if every required search ran cleanly (Arctic post lookup, crossposts, URL
         link posts, tracked-sub pulls) and no part of the window before the wave start was cut by a lock;
@@ -574,11 +591,9 @@ def verdict(links, ws, searches, clipped_before_wave, have_thread, n_wave=None):
     if counted:
         L = counted[0]
         if ws is None:
-            return INSUFFICIENT, (f"{len(counted)} counted link(s), earliest {L['utc']}, but the wave start is unknown "
-                                  "(no look-back from the alarm run)")
-        if n_wave is None or n_wave < WAVE_MIN_ACC:
-            return INSUFFICIENT, (f"{len(counted)} counted link(s), earliest {L['utc']}, but only {n_wave} outsider "
-                                  f"account(s) in the thread's wave (fewer than {WAVE_MIN_ACC}): no wave start to compare with")
+            return INSUFFICIENT, (f"{len(counted)} counted link(s), earliest {L['utc']}, but no wave start: the thread never "
+                                  f"had {BURST_ACC} outsider accounts within {BURST_S // 60} minutes (at most {burst_best}; "
+                                  f"fewer than {BURST_ACC})")
         mins = round((L["t"] - ws) / 60, 1)
         cat = BEFORE if L["t"] < ws else AFTER
         return cat, (f"earliest: {L['kind']} in {L['where']} ({L['item_id']}) at {L['utc']}, {abs(mins)} min "
@@ -667,24 +682,25 @@ def deep_dive(entry, out_root, compact=None, pulls=(), crosslinks=None, bluesky=
         thread_err = "no compact dir given"
     have_thread = td is not None and len(td["t"]) > 0
     first = min(entry["alarm_hours"], key=lambda h: h["hour_utc"])
-    onset = wave_onset(first)
-    ws = None if onset is None else onset * 3600
-    n_wave = wave_accounts(td, onset if onset is not None else hours[0], hours[0]) if have_thread else None
-    ref = ws if ws is not None else hours[0] * 3600      # without an onset, judge the clip against the alarm hour
-    clipped_before = any(l.t0 < ref and l.t1 > w0 for l in cut)
+    onset = wave_onset(first)            # sub-wide rise: information only
 
     if offline:
         meta, alinks, dup = None, [], []
         st = {k: "not run: --offline" for k in ("arctic_post", "arctic_crossposts", "arctic_url_links", "arctic_same_link_posts")}
     else:
         meta, alinks, dup, st = search_arctic(pid, sub, parts, fetch, pause, log)
+    # created_utc from Arctic Shift; without it, the thread's first comment in the pull (no comment predates its post)
+    created = (meta or {}).get("created_utc") or (int(td["t"][0]) if have_thread else None)
+    ws, burst_n = wave_start(td, created) if have_thread else (None, None)
+    ref = ws if ws is not None else hours[0] * 3600      # without a wave start, judge the clip against the alarm hour
+    clipped_before = any(l.t0 < ref and l.t1 > w0 for l in cut)
     plinks, st["raw_pulls"], inside, skipped = scan_pulls(pid, sub, parts, pulls)
     clinks, st["crosslinks"] = scan_crosslinks(pid, sub, parts, crosslinks)
     blinks, st["bluesky"] = scan_bluesky(pid, sub, parts, bluesky)
     links = sorted(alinks + plinks + clinks + blinks, key=lambda l: l["t"])
     for l in links:
         l["minutes_from_wave_start"] = None if ws is None else round((l["t"] - ws) / 60, 1)
-    cat, ev = verdict(links, ws, st, clipped_before, have_thread, n_wave)
+    cat, ev = verdict(links, ws, st, clipped_before, have_thread, burst_n)
 
     d = os.path.join(out_root, pid)
     os.makedirs(d, exist_ok=True)
@@ -735,18 +751,22 @@ def deep_dive(entry, out_root, compact=None, pulls=(), crosslinks=None, bluesky=
         L.append(f"- Comments in the week's pull: {len(td['t'])} (first {iso(td['t'][0])}, last {iso(td['t'][-1])}); "
                  f"distinct outsider accounts: {len(set(td['acc'][out].tolist()))}. Outsider = home sub is another "
                  "tracked sub (homes from the alarm run's baseline weeks, as brigade_alarm.py).")
-        L.append(f"- Wave onset (wave start): {iso(ws) if ws is not None else 'unknown (no look-back from the alarm run)'}; "
-                 f"first alarm hour: {iso(hours[0] * 3600)}. Onset = earliest hour of the unbroken run, up to "
-                 f"{ONSET_MAX_H} h before the alarm hour, in which the sub's outsider accounts were above the alarm's "
-                 "expectation (the alarm hour itself if the hour before was not).")
-        L.append(f"- Outsider accounts in this thread in the wave (onset to alarm hour end): {n_wave}"
-                 + (f" (fewer than {WAVE_MIN_ACC}: before/after is not judged)" if n_wave is not None and n_wave < WAVE_MIN_ACC else ""))
+        L.append(f"- Wave start (thread): {iso(ws) if ws is not None else 'none'}; first alarm hour: "
+                 f"{iso(hours[0] * 3600)}; post created {iso(created) if created else 'unknown'}. Wave start = the "
+                 f"earliest time from the post's creation at which {BURST_ACC} or more distinct outsider accounts "
+                 f"comment in the thread within {BURST_S // 60} minutes (the burst's first comment); "
+                 + (f"{burst_n} outsider accounts in that burst." if ws is not None else
+                    f"no such burst (at most {burst_n} in any {BURST_S // 60} minutes): before/after is not judged."))
+        L.append(f"- Sub-wide rise, not used for the verdict: "
+                 + (f"{iso(onset * 3600)} (earliest hour of the unbroken run, up to {ONSET_MAX_H} h before the alarm "
+                    "hour, in which the whole sub's outsider accounts were above the alarm's expectation)."
+                    if onset is not None else "unknown (no look-back from the alarm run)."))
         lb = first.get("lookback_hours")
         if lb:
-            L.append("- Look-back, whole sub (from the alarm run):\n")
+            L.append("- Look-back, whole sub (sub-wide rise, not used for the verdict):\n")
             L.append(_md_table([dict(hour=iso(h * 3600), outsider_accounts=oa, expected=ex, above="yes" if oa > ex else "")
                                 for h, oa, ex in lb], ["hour", "outsider_accounts", "expected", "above"]))
-        L.append("- 15-minute bins from the onset (or 3 h before the first alarm hour, if earlier) to 3 h after the "
+        L.append("- 15-minute bins from the wave start (or 3 h before the first alarm hour, if earlier) to 3 h after the "
                  "alarm hour (all bins: timeline.csv):\n")
         lo = min(hours[0] * 3600 - 3 * 3600, ws if ws is not None else hours[0] * 3600)
         hi = hours[0] * 3600 + 4 * 3600

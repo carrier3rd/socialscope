@@ -53,7 +53,8 @@ size-proxy version is also given, as in M1. A matched comparison uses only group
         placebo names (vis_on against vis_on, inv_on against inv_on). For each statistic: both distributions and
         the chance that a value from the first arm exceeds one from a matched second-arm thread (ties count half),
         combined over groups with weights n1 n0 / (n1 + n0), with a 95% interval from resampling whole subs. Only
-        when each arm has >= 30 eligible threads (design 16); below that, counts only. Eligible shares per arm.
+        when each arm has >= 30 eligible threads AND >= 30 threads inside groups holding both arms (design 16);
+        below that, counts only. Eligible shares per arm.
     P1 (design 9.5): same-poster contrast. CANNOT RUN ON THE CURRENT FILTER OUTPUT: control posts (posts naming
         nobody on the lists) and the top-level comments on them are not kept. It needs the extra pod pass
         (socialscope-private runpod/kwstudy/kwp1.py, owner go-ahead with a price first, design 23 item 8). The code
@@ -334,8 +335,16 @@ def compare(a_th, b_th, stats, tag, nboot, key="gkey", min_arm=MIN_ARM):
         out["note"] = f"counts only: an arm has fewer than {min_arm} eligible threads (design 16)"
         return out
     for st in stats:
-        out[st] = matched_exceedance(((r[key], r["sub"], r.get(st)) for r in a_th),
-                                     ((r[key], r["sub"], r.get(st)) for r in b_th), nboot, rng_for(tag, st, key))
+        r_ = matched_exceedance(((r[key], r["sub"], r.get(st)) for r in a_th),
+                                ((r[key], r["sub"], r.get(st)) for r in b_th), nboot, rng_for(tag, st, key))
+        # the minimum applies to the threads that are actually compared, i.e. after matching
+        if r_ is None:
+            r_ = {"note": "no matching group holds both arms"}
+        elif r_["a_threads_matched"] < min_arm or r_["b_threads_matched"] < min_arm:
+            r_ = {"note": f"counts only: fewer than {min_arm} matched threads in an arm (design 16)",
+                  "groups": r_["groups"], "a_threads_matched": r_["a_threads_matched"],
+                  "b_threads_matched": r_["b_threads_matched"]}
+        out[st] = r_
     return out
 
 
@@ -570,6 +579,7 @@ def ts1_tables(D, nboot=NBOOT, log=print):
                     "eligible_threads_with_outsider_stats": int(sum(r["outsider_delay_median"] is not None for r in recs)),
                     "subs": len({r["sub"] for r in recs}),
                     "top_sub_share_of_eligible_threads": round(collections.Counter(r["sub"] for r in recs).most_common(1)[0][1] / len(recs), 4) if recs else None,
+                    "top5_subs_share_of_eligible_threads": round(sum(c for _, c in collections.Counter(r["sub"] for r in recs).most_common(5)) / len(recs), 4) if recs else None,
                     "distributions_seconds_or_share": describe(recs, TS1_STATS)}
             tag = f"ts1|{unit}|{label}"
             row["vis_on_vs_inv_on"] = compare(th["vis_on"], th["inv_on"], TS1_STATS, tag, nboot)
@@ -639,7 +649,8 @@ class Embedder:
         from sentence_transformers import SentenceTransformer
         if threads:
             torch.set_num_threads(threads)
-        path = snapshot_download(model, revision=revision)
+        path = snapshot_download(model, revision=revision,   # PyTorch weights only; skip the ONNX/OpenVINO/TF copies
+                                 ignore_patterns=["onnx/*", "openvino/*", "*.h5", "*.msgpack", "*.ot", "rust_model*"])
         self.revision = os.path.basename(os.path.normpath(path))
         self.model_name = model
         self.m = SentenceTransformer(path, device="cpu")
@@ -747,6 +758,9 @@ def rs1_tables(D, sel, rec, cov, nboot=NBOOT, log=print):
                     "reply_drops": {k: c[k] for k in ("no_text_id_only_row", "removed_or_deleted",
                                                       "not_first_reply_of_account", "under_8_words")},
                     "eligible_threads_with_baseline": sum(1 for r in recs if r.get("diff_sim_median") is not None),
+                    "subs": len({r["sub"] for r in recs}),
+                    "top_sub_share_of_eligible_threads": round(collections.Counter(r["sub"] for r in recs).most_common(1)[0][1] / len(recs), 4) if recs else None,
+                    "top5_subs_share_of_eligible_threads": round(sum(c for _, c in collections.Counter(r["sub"] for r in recs).most_common(5)) / len(recs), 4) if recs else None,
                     "distributions": describe(recs, RS1_ALL),
                     "outsider_vs_regular_within_thread": {
                         "outsider_pair_median": quantiles([r.get("outsider_pair_median") for r in recs]),

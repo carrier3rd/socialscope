@@ -9,6 +9,8 @@
 # 2026-11-30  MEMBER RULE: with --member-table, source members follow Kumar et al. 2018 too (a comment in S and
 #             none in H in the 30 days before the link, ignoring the 3 days next to it). Without it, the old
 #             member rule below is used and the summary says so.
+# 2026-11-30  OUTPUT: new column link_utc (time of the first link, epoch seconds) so the brigade alarm can run
+#             the Kumar check after each cross-link (brigade_alarm.py --crosslinks). No other column changes.
 """Cross-link mobilization test, after Kumar, Hamilton, Leskovec & Jurafsky (2018),
 "Community Interaction and Conflict on the Web".
 
@@ -159,7 +161,7 @@ def main():
         rem = lambda cs: round(100 * sum(c["removed"] for c in cs) / len(cs), 1) if cs else ""
         results.append({
             "from": src, "to": host, "thread": t, "title": threads[t]["title"][:120],
-            "link_hours_after_post": round((L - threads[t]["created"]) / 3600, 1),
+            "link_hours_after_post": round((L - threads[t]["created"]) / 3600, 1), "link_utc": int(L),
             "members_before": b, "members_after": len(after), "control_threads": len(ctrl),
             "thread_ratio": ratio_or_blank(b, len(after)), "before_zero": b == 0,
             "control_ratio": ratio_or_blank(sum(cb for cb, _ in ctrl), sum(ca for _, ca in ctrl)),

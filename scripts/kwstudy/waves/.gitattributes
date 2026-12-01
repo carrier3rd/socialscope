@@ -1,0 +1,3 @@
+wave_constants.py -text
+wave_constants_lock.py -text
+*.py eol=lf

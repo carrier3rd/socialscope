@@ -1,5 +1,9 @@
 """Wave attribution (keyword study design, section 9.6): every rule, threshold, window, label definition, clustering
-setting and seed, VERSION 1 (Dec 1 2026). DATA ONLY: no code runs here.
+setting and seed, VERSION 2 (Dec 1 2026). DATA ONLY: no code runs here.
+
+Version history: v1 (sha256 8a19ccdc..., git fab22a1, never run) -> v2 (owner, Dec 1 2026): September 2026 is the
+month and the clustering month (in place of May); t0 is the deep dive's thread-level burst start (the sub-wide
+onset is kept as information only); acts and footprint tables are deleted 90 days after the run.
 
 Owner rule (Dec 1 2026): this module and the design's version-1 table are the only places these values live. The
 programs take only input paths, output paths and the month; no flag, environment variable or config file changes a
@@ -13,13 +17,14 @@ the table is silent. They are listed for the owner's dated design entry (they ar
 Dodge spellings are NOT here (design 6.1): they come from the private terms file, pinned below by its sha256.
 """
 
-VERSION = 1
+VERSION = 2
 FROZEN_ON = "2026-12-01"
-DESIGN = "docs/drafts/keyword-bot-study-design.md section 9.6 (commits 604f184, beac293)"
+DESIGN = "docs/drafts/keyword-bot-study-design.md section 9.6 (commits 604f184, beac293) + owner decisions Dec 1 2026"
 
 # ---------------------------------------------------------------- months and locks
-CLUSTER_MONTH = "2026-05"                 # sub clusters are built from May 2026 only
-FIRST_MONTH = "2026-05"                   # May first; later months only by a dated owner decision
+CLUSTER_MONTH = "2026-09"                 # sub clusters are built from September 2026 only (owner, Dec 1, v2)
+FIRST_MONTH = "2026-09"                   # September first (owner, Dec 1, v2); later months only by a dated decision
+DELETE_AFTER_DAYS = 90                    # acts and footprint tables (and the work dir) deleted 90 days after the run
 # Locked windows, epoch seconds UTC, [start, end); never read (design 9.6 "Months never read"; brigade locks.py)
 SEALED_WINDOWS = (
     ("sealed reserve test window, Oct 6-19 2026 US Eastern", 1791259200, 1792468800),
@@ -57,6 +62,12 @@ END_MAX_HOURS = 12                        # walk forward the same way
 #        over the wave thread's accounts is recorded beside it)
 WAVE_THREAD_MIN_ACCOUNTS = 5              # wave's thread: most distinct outsider accounts in the wave, at least 5
 # [impl] tie between threads: the one whose first outsider arrival in the wave is earliest, then lowest thread id
+# t0 (v2, owner Dec 1 2026; the brigade deep dive's rule): the earliest time t >= the thread post's created_utc at
+# which >= BURST_MIN_ACCOUNTS distinct outsider accounts (new to the sub, 7.1) comment in the wave thread within
+# [t, t + BURST_S); t is the burst's first comment; any outsider comment in the month counts. No such burst ->
+# "insufficient data" (no burst). The sub-wide walk-back onset is still computed and reported, as information only.
+BURST_MIN_ACCOUNTS = 5
+BURST_S = 1800
 
 # ---------------------------------------------------------------- triggers
 TRIGGER_WINDOW_S = 12 * 3600              # a trigger counts only in the 12 h before t0
@@ -98,7 +109,8 @@ LINK_KIND = {"comment": 1, "post_body": 2, "post_url": 3, "crosspost": 4, "share
 # ---------------------------------------------------------------- labels (design 9.6, exact order)
 LABELS = ("insufficient data", "link-traced", "stream-traced", "search-reachable only", "untraced")
 SPREAD_LABEL = "spread over threads"      # no thread with >= 5 outsider accounts: counted, not labelled
-# insufficient data: onset within 12 h of the start of the usable data; or the hours involved fail completeness;
+# insufficient data: (v2) t0 within 12 h of the start of the usable data, or no burst; or the hours involved fail
+# completeness;
 # or the thread hit the comment cap without pre-cap fields (never true here: the pass keeps every row, no cap)
 INSUFFICIENT_EDGE_HOURS = 12
 # [impl] completeness: an hour fails when the sitewide count of comments in it is below

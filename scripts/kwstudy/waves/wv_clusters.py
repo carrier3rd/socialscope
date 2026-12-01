@@ -1,11 +1,11 @@
-"""Shared-audience sub clusters for wave attribution (keyword study design 9.6). Dec 1 2026. Built ONCE, from May 2026
-only, then frozen by sha256.
+"""Shared-audience sub clusters for wave attribution (keyword study design 9.6). Dec 1 2026. Built ONCE, from one month
+only (constants CLUSTER_MONTH; September 2026 since v2), then frozen by sha256.
 
   python -I wv_clusters.py FIRSTSEEN_MONTH_DIR OUT_DIR MONTH
 
 FIRSTSEEN_MONTH_DIR is the month's first-seen index (firstseen.py output: firstseen/bNN.fsx.zst, subs.tsv.zst,
 manifest.json). Its rows are exactly the account-days of design 9.6: one row per (hashed account, sub, UTC day) with
-any post or comment. MONTH must be the constants' CLUSTER_MONTH (2026-05); anything else is refused. OUT_DIR must not
+any post or comment. MONTH must be the constants' CLUSTER_MONTH (2026-09 since v2); anything else is refused. OUT_DIR must not
 already hold a table: a frozen table is never rebuilt or overwritten.
 
 Rule (constants): subs with >= 200 active accounts enter; likeness = cosine between account-day vectors; average-
@@ -15,7 +15,7 @@ cluster of the entering sub it is most like (none in common: unclustered); below
 
 Output (OUT_DIR): clusters.npz.zst (sub_hash, name, accounts, account_days, role, fine, coarse; stamped),
 clusters.json (counts, silhouettes, chosen cut, code and table sha256), FROZEN.sha256 (the table's sha256).
-Sub names are public; no account appears in any output. RAM: about 4 bytes x n(n-1)/2 for n entering subs (May 2026:
+Sub names are public; no account appears in any output. RAM: about 4 bytes x n(n-1)/2 for n entering subs (May 2026 measured:
 about 47,700 subs, 4.6 GB) plus about 1 GB, and the same again on disk while it runs; run it on a machine with
 >= 7 GB free (not the 7 GB server while anything else runs there).
 """

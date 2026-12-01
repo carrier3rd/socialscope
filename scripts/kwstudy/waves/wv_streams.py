@@ -21,7 +21,7 @@ FORMAT (STREAMS_DIR/<source>/, source in constants STREAM_SOURCES; any other exp
 All files carry the constants stamp. MONTH limits the export to [month start - 1 day, month end + 1 day) and is
 checked against the locks first.
 Known limit (Hasan archive): chat and transcript times are the video's start + the offset in the video; for trimmed
-re-uploads that can be off (the archive's chat_anchors are not applied here); May 2026 has no videos in the archive.
+re-uploads that can be off (the archive's chat_anchors are not applied here).
 """
 import gzip, json, os, secrets, sqlite3, sys, hashlib
 import numpy as np

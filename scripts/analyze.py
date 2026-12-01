@@ -244,8 +244,12 @@ class Ids:
     def __init__(self, salt, reveal):
         self.salt, self.reveal = salt, reveal
 
-    def show(self, author, tier=None):
-        if self.reveal == "all" or (self.reveal == "bots" and tier in ("high", "known")):
+    def show(self, author, known=False):
+        # Fixed Nov 30 2026 (Argon review 2.1): "bots" used to show every high-tier account too, but a detector
+        # tier is a lead, not a confirmation (README ground rule 7), and narratives.csv and coordination.graphml
+        # passed the tier, so they hid Bot Bouncer-banned accounts that weren't high tier. "bots" now shows only
+        # accounts on the --known-bots list (Bot Bouncer "banned"), in every output. Only names change, no numbers.
+        if self.reveal == "all" or (self.reveal == "bots" and known):
             return author
         return "acct_" + hashlib.sha256((self.salt + author).encode()).hexdigest()[:10]
 
@@ -468,7 +472,7 @@ def narratives(rows, clusters, accounts, ids):
             "spread_order": " > ".join(label(k) for k in order),
             "first_seen_utc": int(items[0]["created"]),
             "span_hours": round((items[-1]["created"] - items[0]["created"]) / 3600, 1),
-            "first_author": ids.show(first, accounts.get(first, {}).get("tier")),
+            "first_author": ids.show(first, bool(accounts.get(first, {}).get("known_bot"))),
             "example": items[0]["text"][:200].replace("\n", " "),
         })
     narr.sort(key=lambda d: (d["communities"], d["accounts"]), reverse=True)
@@ -496,7 +500,8 @@ def main():
     ap.add_argument("--x-community", choices=["hashtag", "conversation"], default="hashtag",
                     help="what counts as a 'community' on X for the spread map")
     ap.add_argument("--reveal", choices=["none", "bots", "all"], default="none",
-                    help="none: hash all usernames; bots: show only high-tier; all: own-community moderation only")
+                    help="none: hash all usernames; bots: show only Bot Bouncer-banned accounts from --known-bots; "
+                         "all: own-community moderation only")
     ap.add_argument("--salt", default=None, help="hash salt (saved to out/.salt; reuse it to keep IDs stable)")
     ap.add_argument("--skip-authors", default="", help="comma-separated accounts to exclude (disclosed bots)")
     ap.add_argument("--known-bots", nargs="*", default=[],
@@ -533,14 +538,14 @@ def main():
     write_csv(os.path.join(a.out, "narratives.csv"), narr)
     write_csv(os.path.join(a.out, "community_flow.csv"),
               [{"from": x, "to": y, "talking_points": n} for (x, y), n in flow.most_common()])
-    acc_rows = [{"account": ids.show(au, "known" if d["known_bot"] else d["tier"]), **d} for au, d in accounts.items()]
+    acc_rows = [{"account": ids.show(au, bool(d["known_bot"])), **d} for au, d in accounts.items()]
     acc_rows.sort(key=lambda d: (d["signal_families"], d["sync_partners"], d["dup_ratio"]), reverse=True)
     write_csv(os.path.join(a.out, "accounts.csv"), acc_rows)
 
     h = nx.Graph()
     for u, v, d in g.edges(data=True):
         if d["weight"] >= a.min_edge_weight:
-            h.add_edge(ids.show(u, accounts[u]["tier"]), ids.show(v, accounts[v]["tier"]), **d)
+            h.add_edge(ids.show(u, bool(accounts[u]["known_bot"])), ids.show(v, bool(accounts[v]["known_bot"])), **d)
     nx.write_graphml(h, os.path.join(a.out, "coordination.graphml"))
 
     tiers = Counter(d["tier"] for d in accounts.values() if d["tier"])

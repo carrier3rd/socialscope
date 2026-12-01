@@ -31,3 +31,5 @@ bluesky/data/
 
 # transcript script debug output
 *.raw
+# claims.spread output: per-item rows with comment text (and plain names when reveal="all")
+matches.csv

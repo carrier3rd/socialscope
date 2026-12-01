@@ -149,8 +149,12 @@ def spread(inputs, claims_csv, out_dir="claims", reveal="none", salt=None, stanc
         x["stance"] = st.get((x["claim_id"], x["item"]), "" if x["claim_id"] not in reviewed else "other")
     os.makedirs(out_dir, exist_ok=True)
     keys = ["claim_id", "rating", "direction", "item", "account", "sub", "created", "score", "corrected", "first_correction", "stance"]
+    # Fixed Nov 30 2026 (Argon review 4.1): matches.csv always carried the raw "author" column, even with
+    # reveal="none", so the hashed "account" column hid nothing. The plain name is now written only with
+    # reveal="all"; it stays in memory for the per-claim account counts below, so no number changes.
+    cols = keys + (["author"] if reveal == "all" else []) + ["text"]
     with open(os.path.join(out_dir, "matches.csv"), "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=keys + ["author", "text"]); w.writeheader(); w.writerows(matches)
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore"); w.writeheader(); w.writerows(matches)
     rows = []
     for c in claims:
         allm = [x for x in matches if x["claim_id"] == c["id"]]
@@ -184,7 +188,7 @@ def accounts(matches_csv, out_dir="claims", bot_flags=None, keep_names=False):
     m = list(csv.DictReader(open(matches_csv, encoding="utf-8")))
     by = defaultdict(list)
     for x in m:
-        by[x["author"]].append(x)
+        by[x.get("author") or x["account"]].append(x)   # hashed files (reveal="none") group by the hashed id
     global AI_RE_LOCAL
     from .history import AI_RE as AI_RE_LOCAL
     flagged, ai_hist = {}, {}
@@ -208,7 +212,7 @@ def accounts(matches_csv, out_dir="claims", bot_flags=None, keep_names=False):
                 repeat_after = True
         level = "repeat_spreader" if len(distinct) >= 3 or repeat_after else \
                 "one_directional" if len(distinct) >= 2 and len(dirs) == 1 else "one_off"
-        rows.append({"account": xs[0]["account"], **({"author": a} if keep_names else {}), "level": level,
+        rows.append({"account": xs[0]["account"], **({"author": xs[0].get("author") or ""} if keep_names else {}), "level": level,
                      "false_or_misleading_claims": len(distinct), "items": len(bad), "direction": "; ".join(sorted(dirs)),
                      "repeated_after_correction": int(repeat_after), "subs": "; ".join(sorted({x["sub"] for x in bad})),
                      "bot_flags": flagged.get(xs[0]["account"], flagged.get(a, "")),

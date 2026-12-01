@@ -170,6 +170,11 @@ signed off on seven on Nov 30 (afternoon), with K6 restored to primary; Q1 and C
 throughout this file and listed in the change log in section 22. The seven primaries are unchanged as a list; the
 wording, counting unit and scoring of several of them changed.
 
+**On Dec 1 2026 the owner reduced the primary set** (section 22). The one primary is **M1b**, the search contrast
+with similar-sub matching. **P1-NE**, a natural-experiment version of the same-poster contrast, is a conditional
+primary: it joins when its design is written and frozen before test data is read. M1a, U1, K3, K6, K7, C1, S1 and
+every secondary are now descriptive: reported if cheap, with no verdict. Their text is kept and marked.
+
 ## 3. Data, and what the API closure changes
 
 **Sources.** Sitewide data comes from Arctic Shift monthly dump files, filtered on a rented CPU pod (section 20).
@@ -601,7 +606,11 @@ Step zero confirmed token matching for **post** search only (section 22, parts 1
 is done, the exposed flag is computed in two versions: token in the post title or body (confirmed), and token only in
 an earlier comment (unconfirmed, reported separately).
 
-**M1a, the headline comparison (primary).** In wrong-person threads, count replies from new-to-sub accounts that
+**M1a, the wrong-person comparison (was primary and the headline; DEMOTED to descriptive on Dec 1 2026, section
+22).** It is still run and reported first among the descriptive measures, because it is the one comparison with no
+difference in tone or topic between its arms. It is not primary because its counts are expected to be in single
+figures and every counted reply needs two hand labels; it can be promoted again only by a dated decision before
+the freeze. In wrong-person threads, count replies from new-to-sub accounts that
 are *about the target* and do not engage the thread's actual subject. Every counted reply is hand-coded by two
 labellers, blind, names masked, with jokes about the name mix-up coded separately and excluded. The written rule first asks who the reply is aimed at (the target, or the person being replied to); only the first counts. The unit counted is the thread with at least one such reply (section 16). Compared with:
 - matched threads **in the same subs** (tolerance in section 9.1) that do not contain the token (how often does anyone bring the target up
@@ -612,7 +621,7 @@ labellers, blind, names masked, with jokes about the name mix-up coded separatel
 A reply that pushes claims about a streamer into a thread about a senator or a comedian is explained by a string
 match and by very little else. Expected to be rare.
 
-**M1b (secondary).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
+**M1b (PRIMARY since Dec 1 2026; section 15).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
 threads. The two arms are compared only inside matching groups, and the comparisons are combined into one
 Mantel-Haenszel risk ratio: an average of the within-group comparisons in which a group that holds plenty of both
 arms counts for more.
@@ -865,9 +874,9 @@ Pote et al. 2025 (section 24). That study's code repository carries no licence, 
 ideas are used and cited, and everything here is written fresh. The study worked on Twitter with platform-labelled
 operations; its scores were measured on balanced data and fell sharply across campaigns, and its authors warn
 against use "without thorough human verification". None of the three measures below is evidence of coordination
-or automation, none is a kind of evidence in section 10.4, and none is in the Holm-corrected primary set.
+or automation, none is a kind of evidence in section 10.4, and none was in the primary set when written (for P1 see the Dec 1 2026 status below).
 
-**P1. Same-poster contrast (secondary).**
+**P1. Same-poster contrast (descriptive as written; conditional primary as P1-NE, below).**
 - *Idea.* Hold the poster fixed. Take people who, in the same period, made both a post that names the target and
   posts that name nobody on our lists, and ask whether the naming posts draw outsiders more often. The published
   study used the same author's other posts as its control in the same way.
@@ -897,6 +906,26 @@ or automation, none is a kind of evidence in section 10.4, and none is in the Ho
   published. It needs the owner's go-ahead before it is run (section 23).
 - *Minimum sizes.* At least 30 eligible posters and 100 threads of each kind; the placebo ratio needs the same.
   Below that, counts only.
+- **P1-NE: the natural-experiment version (CONDITIONAL PRIMARY, owner decision Dec 1 2026).** P1 as written cannot
+  be primary, because naming the target changes the topic as well as what search can find. A version that holds
+  the topic constant and lets only searchability change **becomes primary when its natural-experiment design is
+  written and frozen before test data is read**. Until then it is not primary and the primary set is M1b alone.
+  The design is being informed by a literature and design search that was running when this was written. What it
+  must contain:
+  - **A dated change in searchability with the topic held constant.** The leading candidate is the appearance of
+    the S1 string among the search box's suggestions (first archived Jul 5, 2026): the same poster's
+    target-naming posts against their control posts, before and after, against the same before-and-after for
+    placebo names.
+  - **An answer to the publicity problem.** The known dates (Jul 5, Jul 20, Sep 21) are also publicity dates, so
+    interest in the topic moved on the same days. The design must say what separates the two, or say that it
+    cannot.
+  - **An answer to the dating problem.** "First archived" is not "first appeared". The design must say how the
+    date is fixed and what a wrong date would do.
+  - **An honest statement of what has been read.** Those dates lie in development months, and P1's pooled
+    development numbers for those months have been read. A before-and-after there is a development-period
+    analysis like M1c unless the design shows that its own contrast was not computed before it was frozen, or it
+    rests on a change that falls in data not yet read.
+  - Placebo dates, the exact test, the minimum sizes and r0, as for any primary (section 16).
 
 **TS1. Reply-timing shape. FOLDED into section 9.6 on Dec 1 2026; not a separate measure.** Its six statistics
 are now computed for each wave's thread as part of the wave description. The visible-against-invisible and
@@ -957,7 +986,7 @@ the record:
 ### 9.6 Wave attribution (one-month sitewide pass; description only)
 
 Approved by the owner on Dec 1 2026 (early); see section 22. **This section makes no prediction and gives no
-verdict on any hypothesis.** It describes. Nothing in it is one of the seven primaries, a secondary, or a kind of
+verdict on any hypothesis.** It describes. Nothing in it is a primary, a former secondary, or a kind of
 evidence in section 10.4, and no label below says that anyone searched, coordinated or automated anything.
 
 **Why.** Two development numbers leave the main question open. The pooled M1 contrast for July to September came
@@ -1524,7 +1553,8 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    version and full call, section 10.3), the false-discovery method (Benjamini-Yekutieli) and level, and the
    number of tests (all account pairs), the CooRTweet version for the cross-check, the three-kinds rule, the type
    rules, and the smallest ratio worth caring about (r0) for each ratio
-   prediction.
+   prediction. Since Dec 1 2026: r0 is needed for M1b, and for P1-NE if it joins, together with P1-NE's written
+   natural-experiment design.
 5. The written labelling rules (off-context, wrong-person replies, stance) and the confidence wording of 1.1.
 6. The claim index: a **public** version (claim ID, target, direction, broad type, counts) and the sha256 of the
    **private** version (wording and exemplars).
@@ -1599,11 +1629,20 @@ rules:
 ## 15. Predictions to be written
 
 Forms only. Each range is set from the named development number: the centre from the development windows, the
-width from their spread and from the rehearsal miss, whichever is wider. **P** marks the seven primary predictions.
-Each is scored separately for T1, T2a and T2b. The claim label each result will carry is in the last column.
+width from their spread and from the rehearsal miss, whichever is wider. **P** marks a primary prediction. Since Dec 1 2026 there is
+one, M1b, and one conditional one, P1-NE (section 9.5). The rows first written as primary or secondary keep
+their text and are marked. M1b is scored once on the test windows pooled; descriptive rows are reported for T1,
+T2a and T2b separately. The claim label each result will carry is in the last column.
 For M1a, M1b and M1d the development number is the pooled one defined in section 14.
 
-Ratio predictions (primaries M1a, U1, K3; secondaries Q1, Q3, K4) are scored on the lower confidence limit of the ratio and have four outcomes: hit,
+**Explore wide, confirm narrow (owner decision, Dec 1 2026).** Only the primary set gets a verdict. Every other
+row below is **descriptive**: its number and interval are reported, beside its comparison groups, if it is cheap
+to compute, and no hit or miss is declared. In those rows the words "scored", "hit", "range" and "unscorable" now
+mean only "reported" or "not reported". The reason is multiplicity: seven primaries and some twenty secondaries,
+each over three windows, leave little that a correction can confirm at the counts this study expects.
+
+As first written (kept as the record; it now governs only how intervals are reported): ratio predictions
+(primaries M1a, U1, K3; secondaries Q1, Q3, K4) are scored on the lower confidence limit of the ratio and have four outcomes: hit,
 miss, undetermined, unscorable (section 16). Count ranges in those rows are descriptive. The rare-count tests count
 threads and accounts, not replies.
 
@@ -1611,11 +1650,11 @@ threads and accounts, not replies.
 
 | # | Form | Range set from | Label |
 |---|---|---|---|
-| **M1a P** | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
-| M1b | The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), is between r1 and r2. Scored on the three invisible groups pooled; each group, and the same-sub version, are reported beside it as checks. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
+| M1a (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
+| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a and T2b pooled, for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
-| P1 | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
-| **U1 P** | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
+| P1 (descriptive as written, no verdict; its natural-experiment version P1-NE is a CONDITIONAL PRIMARY, section 9.5) | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
+| U1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
 | Q1 | For S1: x-y per 100,000 mentioning accounts meet the query-fit rule (descriptive), and the ratio of that rate to the rate under placebo exclusion sets, and to the rate for placebo names, each has a lower confidence limit above 1 (exact test, one-sided at 5%; secondary, so not Holm-corrected; outcomes hit, miss, undetermined or unscorable, section 16). **Scored only if step zero confirms the exclusion operator** (confirmed for post search; post triggers only until part 4 is done). (Was primary.) | E3-W5 | search-driven |
 | Q2 | Exclusion signature: hunters make x-y% of their target mentions in the excluded subs, against u-v% for other mentioning accounts. Same condition. | E3-W5 | search-driven |
 | Q3 | For query-fit accounts, the ratio of their reply rate to match items in dead threads to the baseline's has a lower confidence limit above 1 (exact test, one-sided at 5%; secondary, so not Holm-corrected; outcomes hit, miss, undetermined or unscorable, section 16), and their median delay differs between dead and busy threads by less than d hours. | E3-W5 | search-driven |
@@ -1628,11 +1667,11 @@ threads and accounts, not replies.
 |---|---|---|---|
 | K1 | Precision of tiers A, B, C in the test, on a blind sample of 100 per cell, stays within the development interval for that cell. | tier tables, three strata | behavior only |
 | K2 | Hunting arrivals per 100,000 triggered replies are between a and b, per primary target, **in each bin**. | E3-W6 rates | behavior only |
-| **K3 P** | Hunter account-windows per 100,000 mentioning accounts: for each primary target, the ratio to the pooled placebo-name rate has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. | E3-W5 target and placebo rates | behavior only |
+| K3 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Hunter account-windows per 100,000 mentioning accounts: for each primary target, the ratio to the pooled placebo-name rate has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. | E3-W5 target and placebo rates | behavior only |
 | K4 | Among arrivals, the ratio of the off-context share to that of same-thread others has a lower confidence limit above 1 (exact test, one-sided at 5%; secondary, so not Holm-corrected; outcomes hit, miss, undetermined or unscorable, section 16), at the 10th- and at the 25th-percentile cut. (Unscorable if the score failed validation.) | validation result; E3-W5 ratio | behavior only |
 | K5 | The top 1% of arriving accounts supply x-y% of hunting arrivals. | E3-W5 | behavior only |
-| **K6 P** | x-y% of hunters have zero items in the S1 excluded subs in the window, against u-v% of mentioners matched 3:1 on target mentions outside the feud subs, on total comments in the window, and on stance direction. The same shares are computed for the placebo exclusion sets of section 8.3 (b). A hit only if the hunter-against-matched gap for the real excluded subs is larger than the gap for every placebo exclusion set. Reported separately for hunters whose coded replies are for the target and against it, and for post triggers and comment triggers. Balance between hunters and matched mentioners is shown as standardized differences. The banned-user explanation cannot be removed and is stated beside the result. **Read as following the string only for post triggers until step zero part 4 (comment search) is done** (parts 1 to 3 confirmed the operator for post search, Nov 30). (Demoted in this revision, restored to primary by the owner Nov 30; section 22.) | E3-W5 | behavior only |
-| **K7 P** | Blind read of up to 60 hunters and 60 matched-volume mentioners, mixed, unmarked, names masked, dates and times hidden, two labellers with the written rule (which first asks who the reply is aimed at: the target, or the person being replied to): "replies ignore the thread and push claims about the target" is judged true for at least p% of hunters and at most q% of the others. **Scored on hunters who qualify on dead-thread arrivals alone** (three or more dead-thread arrivals in three or more rare-bin subs, ignoring the off-context score). Hunters who needed the off-context score to qualify are read and reported separately and do not count toward the verdict. If fewer than 20 dead-thread-only hunters exist, K7 is scored on all hunters, the result is marked "partly circular", and its confidence is capped at low. | rehearsal read of 30 + 30 in W4-W5 | behavior only |
+| K6 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | x-y% of hunters have zero items in the S1 excluded subs in the window, against u-v% of mentioners matched 3:1 on target mentions outside the feud subs, on total comments in the window, and on stance direction. The same shares are computed for the placebo exclusion sets of section 8.3 (b). A hit only if the hunter-against-matched gap for the real excluded subs is larger than the gap for every placebo exclusion set. Reported separately for hunters whose coded replies are for the target and against it, and for post triggers and comment triggers. Balance between hunters and matched mentioners is shown as standardized differences. The banned-user explanation cannot be removed and is stated beside the result. **Read as following the string only for post triggers until step zero part 4 (comment search) is done** (parts 1 to 3 confirmed the operator for post search, Nov 30). (Demoted in this revision, restored to primary by the owner Nov 30; section 22.) | E3-W5 | behavior only |
+| K7 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Blind read of up to 60 hunters and 60 matched-volume mentioners, mixed, unmarked, names masked, dates and times hidden, two labellers with the written rule (which first asks who the reply is aimed at: the target, or the person being replied to): "replies ignore the thread and push claims about the target" is judged true for at least p% of hunters and at most q% of the others. **Scored on hunters who qualify on dead-thread arrivals alone** (three or more dead-thread arrivals in three or more rare-bin subs, ignoring the off-context score). Hunters who needed the off-context score to qualify are read and reported separately and do not count toward the verdict. If fewer than 20 dead-thread-only hunters exist, K7 is scored on all hunters, the result is marked "partly circular", and its confidence is capped at low. | rehearsal read of 30 + 30 in W4-W5 | behavior only |
 | K8 | x-y% of development-period hunters are hunters again in the test window, compared with the recurrence of baseline accounts picked by the same rule (accounts picked for being extreme look less extreme next time for purely statistical reasons). | recurrence across development windows | behavior only |
 
 **Routes and discovery**
@@ -1649,7 +1688,7 @@ threads and accounts, not replies.
 
 | # | Form | Range set from | Label |
 |---|---|---|---|
-| **C1 P** | The DCI for untraced hunting arrivals, pooled over primary targets, is between a and b, and differs from the same index for placebo names and for matched-volume mentioners (expected higher; read two-sided, section 8.3). The comparison-group indexes are reported with their ranges and are not expected to equal 1. Scored on chance model A (keeps the day) at the 24-hour window; the other models and windows are description (section 10.3). | E3-W5 DCI in all three groups | coordinated |
+| C1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | The DCI for untraced hunting arrivals, pooled over primary targets, is between a and b, and differs from the same index for placebo names and for matched-volume mentioners (expected higher; read two-sided, section 8.3). The comparison-group indexes are reported with their ranges and are not expected to equal 1. Scored on chance model A (keeps the day) at the 24-hour window; the other models and windows are description (section 10.3). | E3-W5 DCI in all three groups | coordinated |
 | C2 | Between m and n candidate groups per window, and between m' and n' meet the type 3 rule with three kinds of evidence; the placebo pipeline yields at most z, and the count is at or above the 95th percentile of the counts the same pipeline finds on shuffled data. (Was primary.) | E3-W5 counts | coordinated |
 | C3 | Share of hunter account-windows by type: lone x-y%, in a swarm x-y%, in a candidate group x-y%, in a type 3 group x-y%, unsorted x-y%. | E3-W5 split | coordinated |
 | C4 | The number of hunter pairs above the home-regular claim-mix cut is r1-r2 times the number expected from home-sub regulars. | E3-W5 | coordinated |
@@ -1663,7 +1702,7 @@ threads and accounts, not replies.
 
 | # | Form | Range set from | Label |
 |---|---|---|---|
-| **S1 P** | For each primary target, each hunter's "against" share is computed from that account's coded replies, and the average across hunter accounts is between a and b (interval by resampling accounts; scored on the estimate, descriptive sense, section 16). The reply-weighted share is reported beside it. Two-sided for each target; all four cells (2 targets x 2 directions) are reported with counts of accounts and replies, whichever way they fall. Read only after the audit by direction (section 10.2). | E3-W5 stance split | behavior only |
+| S1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | For each primary target, each hunter's "against" share is computed from that account's coded replies, and the average across hunter accounts is between a and b (interval by resampling accounts; scored on the estimate, descriptive sense, section 16). The reply-weighted share is reported beside it. Two-sided for each target; all four cells (2 targets x 2 directions) are reported with counts of accounts and replies, whichever way they fall. Read only after the audit by direction (section 10.2). | E3-W5 stance split | behavior only |
 | S2 | Stance agreement: kappa at least 0.6. | rehearsal double-coding | n/a |
 | H1 | Arriving accounts are r1-r2 times as clustered in ID space as first-time commenters in the same subs and weeks; x-y% of hunters' target replies are self-deleted within 36 hours against u-v% of their other comments. (Scored only if the calibration and field checks pass.) | E3-W5 | inauthentic (signs) |
 | R1 (PARKED Dec 1 2026; not run) | Arrivals' replies end with a score of 0 or less in x-y% of cases, against u-v% for regulars' replies in the same threads; the ratio has a lower confidence limit above 1 (exact test stratified by thread, one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Reported by direction, per sub, beside placebo-name arrivals, and with the share of replies showing any vote activity. Unscorable if the score-field check fails. | E3-W5 | behavior only |
@@ -1674,20 +1713,27 @@ threads and accounts, not replies.
 Old A2 (timing rhythm) is gone. M1c is a development-period analysis and M3 has its own pre-registration; neither
 is in this list.
 
-With seven primary predictions, the headline count is "N of 7 primary hit", with the missed, undetermined and unscorable ones counted and named beside it. Secondary ones are listed in full and
-never promoted afterwards. Where a p-value is used, the primary set is corrected with Holm's method. The headline
-is a statement about behavior and the search channel. Even 7 of 7 does not license "bots", "paid" or a named
-source.
+**The headline since Dec 1 2026** is the outcome of M1b, and of P1-NE if it has joined the primary set: hit,
+miss, undetermined or unscorable for each, stated with the ratio and its interval. Everything else is reported
+as description and is never promoted to a finding afterwards. With one primary no correction is needed; with two,
+Holm's method is used (section 16). The headline is a statement about the search channel. Even a hit on both
+does not license "bots", "paid" or a named source. (Before Dec 1 the headline was "N of 7 primary hit", with
+Holm across seven.)
 
 ## 16. Scoring rules, unscorable rules, minimum sizes
 
+- **Scope since Dec 1 2026.** Verdicts (hit, miss, undetermined, unscorable) are given only for the primary set:
+  M1b, and P1-NE if it has joined. For every descriptive measure the same estimates and intervals are computed
+  where cheap and printed with their comparison groups, with no verdict; a descriptive measure below its minimum
+  size is printed as counts only. The rules below that speak of "primaries" and "secondaries" are kept as
+  written and now apply as reporting rules.
 - Range ends count as inside. Rates are counts divided, with 95% Wilson intervals; rare-event counts (M1a, U1,
   C5, C6) use exact intervals. Shuffle results give the observed value, the shuffle mean and the 95% shuffle
   range. Every rate is printed with its placebo and comparison-group rate (section 1.1).
-- **Ratio predictions have four outcomes** (primaries M1a, U1, K3; secondaries Q1, Q3, K4, P1 (R1 is parked); the secondaries use a
-  one-sided 5% limit with no Holm correction, and are scored on accounts, their natural unit). To compare two small counts the exact test asks: given
+- **Ratio predictions have four outcomes** (since Dec 1 2026 a verdict is given only for the primary set, M1b and P1-NE if it joins; for every
+  other ratio measure the same interval is computed and reported with no verdict). To compare two small counts the exact test asks: given
   the total number of events, is the share that fell on the target side bigger than chance would give? *Hit*: the
-  lower limit of the ratio is above 1 (one-sided, Holm-corrected across the seven primaries). *Miss*: the upper
+  lower limit of the ratio is above 1 (one-sided at 5% for a single primary; at its Holm level if there are two). *Miss*: the upper
   limit is below the smallest ratio worth caring about (r0, fixed in the predictions file from the development
   months). *Undetermined*: the interval contains both 1 and r0, so the data cannot tell. *Unscorable*: as defined
   below. A count range ("between m and n") is scored on the estimate only and is labelled descriptive: it has no
@@ -1702,16 +1748,18 @@ source.
     Poisson counts with unequal exposure.
   - **Interval.** The Clopper-Pearson interval for the binomial share p is mapped to the rate ratio by
     (p / (1 - p)) x (E0 / E1). The two-sided 95% interval is reported. "Lower limit above 1" is the same thing as
-    the p-value passing its level (0.05 after Holm for a primary, 0.05 for a secondary). "Upper limit below r0"
+    the p-value passing its level (0.05 for a single primary, or its Holm level if there are two; descriptive measures have no level). "Upper limit below r0"
     uses the one-sided 95% upper limit.
   - **When events are not rare.** If the event rate in either arm is above 5%, a count can no longer be treated
     as Poisson. Then Fisher's exact test on the two-by-two table of units with and without the event gives the
     p-value (one-sided), and the risk ratio is reported with the interval from
     `scipy.stats.contingency.relative_risk`. M1a, U1, K3 and Q1 are expected to be far below 5%; K4 may not be.
     R1 and P1 have their own stratified tests (sections 11.2 and 9.5).
-  - **Holm.** The seven primary p-values are ordered from smallest to largest and compared with 0.05/7, 0.05/6,
-    and so on, stopping at the first that fails. A primary with two comparisons (U1) passes only if both do, and
-    enters Holm with the larger of its two p-values.
+  - **Multiple testing since Dec 1 2026.** With one primary (M1b) there is nothing to correct: it is tested
+    one-sided at 5%. If P1-NE joins before the freeze there are two: the smaller p-value is compared with 0.025
+    and, if it passes, the larger with 0.05 (Holm). M1b is scored once, on the test windows pooled, so the three
+    windows do not add tests. Descriptive measures are outside this and carry no verdict. (As first written,
+    Holm ran across seven primaries: 0.05/7, 0.05/6 and so on.)
   - **Pooled placebo arm.** Events and exposures are summed over the four placebo names. A unit is counted once:
     an account-window that mentions several placebo names is one unit of exposure and at most one event, and a
     thread with several placebo names is one thread. A unit that involves both a target and a placebo name (an
@@ -1725,7 +1773,8 @@ source.
   first Holm step (one-sided 0.05/7): against 5 comparison events, 18 target events are needed to show "more
   than" (32 to show "at least twice"); power is about 0.08, 0.35 and 0.89 for true ratios of 2, 3 and 5. A
   comparison arm with three times the exposure lowers the 18 to 8, so comparison arms are made as large as the
-  data allow.
+  data allow. (These orientation figures were for seven primaries and for ratios of two
+  counts. Since Dec 1 2026 the one scored ratio is M1b; its power is given with its minimum below.)
 - **Unit for rare-count tests.** The test for M1a and U1 counts **threads with at least one qualifying reply**
   (and, as a second version, **accounts with at least one**), not replies: replies come in clumps, and one busy
   account or one thread can supply most of them. Every count in the results is printed with three numbers beside
@@ -1753,6 +1802,12 @@ source.
     1.33 with 150 and 450, and about 1.8 with the 31 and 302 that same-sub matching gave. Threads cluster within
     subs, which widens all of these. So the lower minimum costs little power; the real cost of the change is the
     weaker control for sub differences (section 8.2).
+    **Power as the single primary (Dec 1 2026).** Tested one-sided at 5%, the smallest detectable ratio is as
+    above: about 1.33 at the minimum, and about 1.16 at the ceiling of 570 invisible threads with three times as
+    many visible ones. The pooled development estimate for July to September was 1.12 (interval 0.91 to 1.41). If
+    the true ratio is near 1.12, power is about 25% at the minimum and about 60% at the ceiling, before allowing
+    for clustering within subs. So "undetermined" is the likeliest outcome, and it will be reported as that. If
+    P1-NE joins and M1b must pass 0.025, the detectable ratio at the minimum rises to about 1.38.
   - P1: at least 30 eligible posters and 100 threads of each kind (target-naming and control), and the same for
     the placebo names; unscorable if the extra data pass was not run.
   - TS1 (folded into section 9.6 on Dec 1 2026; no minimum of its own): threads need at least 5 direct replies
@@ -1875,7 +1930,9 @@ source.
 | **Deleted and removed content** | Dumps hold a comment as first seen plus a 36-hour re-read. Comments removed at once are missing, so prevalence is a floor. Removed parents get no score. The floor is uneven: subs with strict automatic filters under-count, and the gap may differ by direction. |
 | **Missing parents and posts** | Earlier months as look-back (June for July); real records preferred over ID estimates. |
 | **Partisan framing** | Symmetric cuts, all cells shown, direction prediction two-sided and computed per account, upstream steps audited by direction, platform action reported by direction, blind coding, placebo names. |
-| **Multiple comparisons** | Seven named primary predictions, Holm correction, everything else labelled secondary. |
+| **Multiple comparisons** | Since Dec 1 2026: one primary (M1b), scored once on the test windows pooled, and one conditional primary (P1-NE); Holm only if there are two; everything else descriptive with no verdict. (Before: seven primaries with Holm, the rest secondary.) |
+| **A wide design read as many confirmations** | Explore wide, confirm narrow: descriptive results are labelled as such in every table and are never promoted to findings afterwards; a pattern seen there can be confirmed only by a new, dated prediction on data not yet read. |
+| **The single primary may be underpowered** | Stated in advance (section 16): at the development estimate of about 1.12 the likeliest outcome is "undetermined". The minimum sizes, the pooled test windows and r0 are fixed before the test data is read. |
 | **No ground truth** | The blind read, M1a and natural bait are the nearest things; the planted-group test bounds what the coordination pipeline can see; M3 if it runs; rates against comparison groups, never "bots found". |
 | **Selection on one known case** | The origin case shaped the definitions; it and its echo are excluded from scoring. |
 | **Sources we cannot see** (Discord, X, private chats) | Trace and origin tests read one way only. |
@@ -1889,7 +1946,7 @@ source.
 1. **The panel cannot see the phenomenon.** The origin case happened in a dead sub outside the 18. In the
    feasibility week 93% of triggered replies were in five home subs. **The sitewide dumps are the study**, and
    they are the part now at risk.
-2. **The strongest observational test is a rare event.** M1a may produce single-digit counts. It is primary
+2. **The strongest observational test is a rare event.** M1a may produce single-digit counts. It was primary (demoted to descriptive on Dec 1 2026)
    because of what one such reply means, not because there will be many. At about 5 comparison events, only a true
    ratio near 5 is likely to register in one window (section 16), so "undetermined" is a likely outcome for the
    ratio primaries in T1.
@@ -1980,7 +2037,8 @@ blind read per test.
 ## 21. Order of work and owner decisions
 
 1. **Now.** Owner reads this revision. **Decision 1:** the reply unit (section 4). **Decision 2:** the primary
-   predictions: settled Nov 30 (afternoon) as seven, M1a, U1, K3, K6, K7, C1, S1 (section 22). **Decision 11:** the wording for swarms and for type 4
+   predictions: settled Nov 30 (afternoon) as seven, M1a, U1, K3, K6, K7, C1, S1 (section 22). Reduced on Dec 1 2026 to one
+   primary, M1b, with P1-NE conditional (section 22). **Decision 11:** the wording for swarms and for type 4
    (section 1.2).
 2. **Step zero, first week of December.** **Decision 3:** go ahead by hand; whether the public search URL may be
    opened in a browser given the Nov 13 no-API decision; whether a test post in the owner's own sub is allowed. Parts 1 to 3 were done on
@@ -2263,6 +2321,33 @@ text of each stays in place, marked with its status and the reason.
 | R7-2 | **RS1 (within-thread reply similarity) dropped, not run.** Reasons: near zero on the September development month; overlaps the co-text work | 9.5, 15 (row RS1), 16 |
 | R7-3 | **TS1 (reply-timing shape) folded into section 9.6.** Its timing statistics are now part of each wave's description; it is no longer a separate measure and has no row of its own. The statistics were added to the 9.6 constants table before the constants module was written, so they are part of version 1 | 2 (note), 9.5, 9.6, 15 (row TS1), 16 |
 
+### Owner decision, Dec 1 2026: the primary set is reduced
+Dec 1 2026: the owner reduced the primaries. Reason: multiplicity; explore wide, confirm narrow.
+- **Primary:** M1b, the M1 search contrast with similar-sub matching, as specified in section 8.2.
+- **Conditional primary:** P1-NE, the same-poster contrast in a version that isolates search from topic through
+  a natural experiment (a dated change in searchability with the topic held constant, for example the July 2026
+  appearance of the S1 string among the search suggestions). It becomes primary when its natural-experiment
+  design is written and frozen before test data is read. A literature and design search for it was running at
+  the time of this entry.
+- **Demoted to descriptive** (reported if cheap, no verdicts, text kept and marked): U1, K3, K6, K7, C1, S1, and
+  all secondaries. M1a is demoted as well: the owner left it to judgement, and it was judged not essential as a
+  primary. It is the wrong-person arm of the same idea, but it has a different outcome that needs two hand labels
+  for every counted reply, and its counts are expected in single figures, so it would almost always end
+  "undetermined". It stays the first descriptive measure reported and can be promoted again by a dated decision
+  before the freeze.
+- **Wave attribution (section 9.6)** stays descriptive, May 2026 first.
+- Two choices made in applying this, for the owner to confirm: M1b is scored **once**, on T1, T2a and T2b pooled
+  (three separate verdicts would bring the multiplicity back, and no single window is likely to reach the
+  minimum); and it is scored for the one target whose name the S1 string searches, since the other targets have
+  almost no invisible spellings in the development data.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R8-1 | M1b made the single primary: lower limit of the Mantel-Haenszel ratio above 1, one verdict on the pooled test windows; power stated | 2, 8.2, 15 (row M1b, intro, headline), 16, 18 |
+| R8-2 | P1-NE written as a conditional primary, with what its natural-experiment design must contain | 9.5, 14, 15 (row P1), 16 |
+| R8-3 | M1a, U1, K3, K6, K7, C1, S1 and all secondaries demoted to descriptive, no verdicts; rows and text marked with date and reason | 8.2, 15 (rows), 16, 19, 21 |
+| R8-4 | Multiple-testing text rewritten for one primary, or two with Holm; freeze list and threats updated | 14, 15, 16, 18 |
+
 ## 23. Owner to-dos from the literature-review changes
 
 1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
@@ -2296,6 +2381,9 @@ text of each stays in place, marked with its status and the reason.
     say which stream and chat sources cover May. Record the constants module's version and sha256 in section 22
     when it is first committed; the pass may not run before that. Later: decide whether the coarse audience clusters replace the
     five topic groups for M1b.
+11. **After the primary set was reduced (Dec 1 2026).** Confirm the two choices in the section 22 entry (M1b
+    scored once on the pooled test windows; one target). Fix r0 and the power table for M1b only. Write and freeze
+    the P1-NE natural-experiment design before any test data is read, or record that P1-NE did not become primary.
 
 ## 24. References added with direct approvals
 

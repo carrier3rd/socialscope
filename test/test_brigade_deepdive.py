@@ -75,16 +75,54 @@ class Verdict(unittest.TestCase):
     def test_no_thread(self):
         self.assertEqual(DD.verdict([self.L(5)], None, self.ok, False, False)[0], DD.INSUFFICIENT)
 
-    def test_fewer_than_five_wave_accounts(self):
-        cat, ev = DD.verdict([self.L(900)], 1000, self.ok, False, True, 4)
+    def test_no_burst_with_links(self):
+        cat, ev = DD.verdict([self.L(900)], None, self.ok, False, True, 4)
         self.assertEqual(cat, DD.INSUFFICIENT)
-        self.assertIn("only 4", ev)
+        self.assertIn("at most 4", ev)
 
-    def test_unknown_wave_start_with_links(self):
-        self.assertEqual(DD.verdict([self.L(900)], None, self.ok, False, True, 20)[0], DD.INSUFFICIENT)
-
-    def test_untraced_needs_no_wave(self):   # the floor only blocks before/after
+    def test_untraced_needs_no_wave(self):   # a missing burst only blocks before/after
         self.assertEqual(DD.verdict([], None, self.ok, False, True, 0)[0], DD.UNTRACED)
+
+
+class Burst(unittest.TestCase):
+    """Thread-level wave start (Dec 1 2026): earliest t >= created with >= 5 distinct outsider accounts in [t, t+30 min)."""
+    SUB = 0
+
+    def td(self, rows):   # rows: (t, account, home); home 0 = the post's own sub (insider), -1 = no home
+        rows = sorted(rows)
+        return dict(t=np.array([r[0] for r in rows], np.int64), acc=np.array([r[1] for r in rows], np.int64),
+                    home=np.array([r[2] for r in rows], np.int64), sub_code=self.SUB)
+
+    def test_burst_found(self):
+        rows = [(100, 1, 3), (5000, 2, 3), (6000, 3, 3), (6100, 4, 3), (6200, 5, 3), (6300, 6, 3), (6400, 6, 3)]
+        self.assertEqual(DD.wave_start(self.td(rows), 0), (5000, 5))
+
+    def test_no_burst(self):
+        rows = [(i * 2000, i, 3) for i in range(10)]                     # one outsider per 33 minutes
+        self.assertEqual(DD.wave_start(self.td(rows), 0), (None, 1))
+
+    def test_insiders_and_no_home_do_not_count(self):
+        rows = [(10 * i, i, h) for i, h in enumerate([3, 3, 3, 3, 0, -1, 0])]
+        self.assertEqual(DD.wave_start(self.td(rows), 0), (None, 4))
+
+    def test_repeat_account_counts_once(self):
+        rows = [(10, 1, 3), (20, 1, 3), (30, 2, 3), (40, 3, 3), (50, 4, 3)]
+        self.assertEqual(DD.wave_start(self.td(rows), 0)[0], None)
+
+    def test_four_vs_five(self):
+        four = [(1000 + i, i, 3) for i in range(4)]
+        self.assertEqual(DD.wave_start(self.td(four), 0), (None, 4))
+        self.assertEqual(DD.wave_start(self.td(four + [(1100, 9, 3)]), 0), (1000, 5))
+
+    def test_exact_30_minute_edge(self):
+        base = [(1000 + i, i, 3) for i in range(4)]
+        self.assertEqual(DD.wave_start(self.td(base + [(1000 + 1800, 9, 3)]), 0), (None, 4))  # t+1800 is outside
+        self.assertEqual(DD.wave_start(self.td(base + [(1000 + 1799, 9, 3)]), 0)[0], 1000)   # just inside
+
+    def test_never_before_creation(self):
+        rows = [(100 + i, i, 3) for i in range(5)] + [(9000 + i, 10 + i, 3) for i in range(5)]
+        self.assertEqual(DD.wave_start(self.td(rows), 0)[0], 100)
+        self.assertEqual(DD.wave_start(self.td(rows), 102)[0], 9000)     # comments before creation are ignored
 
     def test_only_fixed_categories(self):
         self.assertEqual(set(DD.VERDICTS), {DD.BEFORE, DD.AFTER, DD.UNTRACED, DD.INSUFFICIENT})
@@ -283,7 +321,7 @@ class EndToEnd(unittest.TestCase):
         return cat, ev, os.path.join(root, "7pr")
 
     def ws(self):
-        return DD.wave_onset(self.entry()["alarm_hours"][0]) * 3600
+        return DD.wave_start(DD.thread_comments(self.comp, self.entry()), 1729810000)[0]
 
     def test_link_before_wave(self):
         rows = [self.comment(self.ws() - 1800, "lol look https://www.reddit.com/r/Asmongold/comments/7pr/title/", cid="a1"),
@@ -297,7 +335,7 @@ class EndToEnd(unittest.TestCase):
         for f in os.listdir(d):
             self.assertNotIn(SECRET, open(os.path.join(d, f), encoding="utf-8").read(), f)
         s = open(os.path.join(d, "summary.md"), encoding="utf-8").read()
-        for part in ("Wave onset (wave start)", "first alarm hour", "Look-back, whole sub", "## Thread timeline", "## Where the outsiders came from", "## Traced links", "## Manual searches",
+        for part in ("Wave start (thread)", "first alarm hour", "Sub-wide rise, not used for the verdict", "## Thread timeline", "## Where the outsiders came from", "## Traced links", "## Manual searches",
                      "Destiny", '"7pr"'):
             self.assertIn(part, s)
         self.assertTrue(os.path.exists(os.path.join(d, "timeline.csv")))
@@ -334,12 +372,10 @@ class EndToEnd(unittest.TestCase):
         for d in self.R["alarms_nb"]:
             self.assertNotIn("lookback_hours", d)
 
-    def test_wave_onset_and_accounts(self):
-        e = self.entry()
-        onset = DD.wave_onset(e["alarm_hours"][0])
-        self.assertTrue(self.start + 88 <= onset <= self.start + 100)
-        td = DD.thread_comments(self.comp, e)
-        self.assertEqual(DD.wave_accounts(td, onset, self.start + 100), 20)
+    def test_wave_start_in_brigade_hour(self):
+        ws, n = DD.wave_start(DD.thread_comments(self.comp, self.entry()), 1729810000)
+        self.assertTrue(self.H <= ws < self.H + 3600)
+        self.assertGreaterEqual(n, 5)
 
     def test_small_wave_links_insufficient(self):
         # the 4-account thread (8888, hour 50) is not a v2 alarm; queue it by hand from the results file
@@ -352,7 +388,7 @@ class EndToEnd(unittest.TestCase):
         cat, ev = DD.deep_dive(e, os.path.join(self.tmp.name, "small"), compact=self.comp, pulls=[p],
                                fetch=FakeArctic(), pause=0)
         self.assertEqual(cat, DD.INSUFFICIENT, ev)
-        self.assertIn("fewer than 5", ev)
+        self.assertIn("fewer than 5", ev)   # 4 accounts in that hour: no 30-minute burst of 5
         self.assertEqual(len(json.load(open(os.path.join(self.tmp.name, "small", "6uw", "links.json")))["links"]), 1)
 
 

@@ -809,49 +809,118 @@ def p1_kind(row, tiers=P1_TIERS):
     return None, "names_both_or_off_tier"
 
 
+def p1_post_record(p, botlist_hashes=frozenset(), item_range=None, drops=None):
+    """One P1 pass post row -> record without the outcome, or None (reason counted in drops)."""
+    drops = drops if drops is not None else collections.Counter()
+    t = int(p.get("created_utc") or 0)
+    sub = (p.get("subreddit") or "").lower()
+    ah = p.get("ah")
+    if ah in (None, ""):
+        drops["deleted_author"] += 1; return None
+    if ah in botlist_hashes:
+        drops["utility_bot"] += 1; return None
+    if p.get("distinguished") == "moderator":
+        drops["mod_distinguished"] += 1; return None
+    if sub in m1.FEUD:
+        drops["feud_sub"] += 1; return None
+    if m1.touches_seal(t):
+        drops["touches_seal"] += 1; return None
+    if item_range and not (item_range[0] <= t < item_range[1]):
+        drops["outside_item_range"] += 1; return None
+    kind, name = p1_kind(p)
+    if kind is None:
+        drops[name] += 1; return None
+    return dict(id="t3_" + p["id"], poster=ah, sub=sub, t=t, window=p1_window(t), kind=kind, name=name,
+                outsider=False, outsider_comments=0, unknown=0, outsider_accounts=set(), comments_checked=0)
+
+
+def p1_add_outcomes(by_id, comments, index, botlist_hashes=frozenset(), follow_h=m1.FOLLOW_H):
+    """Fill the outcome of the records in by_id (post id -> record) from top-level comment rows: at least one
+    comment within 7 days by an account new to the sub (index.new_to_sub); the poster's own comments, moderator
+    comments and utility bots excluded. -> number of comments checked."""
+    n = 0
+    for c in comments:
+        r = by_id.get(c.get("link_id"))
+        if r is None:
+            continue
+        if c.get("distinguished") == "moderator" or c.get("ah") in (None, "") or c.get("ah") in botlist_hashes:
+            continue
+        ct = int(c.get("created_utc") or 0)
+        if not (0 <= ct - r["t"] <= follow_h * 3600) or c["ah"] == r["poster"]:
+            continue
+        n += 1
+        r["comments_checked"] += 1
+        o = index.new_to_sub(c["ah"], (c.get("subreddit") or r["sub"]).lower(), ct)
+        if o is None:
+            r["unknown"] += 1
+        elif o:
+            r["outsider_comments"] += 1; r["outsider_accounts"].add(c["ah"]); r["outsider"] = True
+    return n
+
+
 def p1_posts(posts, comments, index, botlist_hashes=frozenset(), follow_h=m1.FOLLOW_H, item_range=None):
     """posts: P1 pass rows {id, created_utc, subreddit, ah, kw, vis, distinguished}; comments: top-level comments
     {created_utc, subreddit, ah, link_id, distinguished}. -> list of post records with the outcome, drops."""
     drops = collections.Counter()
-    tl = collections.defaultdict(list)
-    for c in comments:
-        if c.get("distinguished") == "moderator" or c.get("ah") in (None, "") or c.get("ah") in botlist_hashes:
-            continue
-        tl[c.get("link_id")].append(c)
-    out = []
-    for p in posts:
-        t = int(p.get("created_utc") or 0)
-        sub = (p.get("subreddit") or "").lower()
-        ah = p.get("ah")
-        if ah in (None, ""):
-            drops["deleted_author"] += 1; continue
-        if ah in botlist_hashes:
-            drops["utility_bot"] += 1; continue
-        if p.get("distinguished") == "moderator":
-            drops["mod_distinguished"] += 1; continue
-        if sub in m1.FEUD:
-            drops["feud_sub"] += 1; continue
-        if m1.touches_seal(t):
-            drops["touches_seal"] += 1; continue
-        if item_range and not (item_range[0] <= t < item_range[1]):
-            drops["outside_item_range"] += 1; continue
-        kind, name = p1_kind(p)
-        if kind is None:
-            drops[name] += 1; continue
-        k = "t3_" + p["id"]
-        outs, unk, accts = 0, 0, set()
-        for c in tl.get(k, ()):
-            ct = int(c.get("created_utc") or 0)
-            if not (0 <= ct - t <= follow_h * 3600) or c["ah"] == ah:
-                continue
-            o = index.new_to_sub(c["ah"], (c.get("subreddit") or sub).lower(), ct)
-            if o is None:
-                unk += 1
-            elif o:
-                outs += 1; accts.add(c["ah"])
-        out.append(dict(id=k, poster=ah, sub=sub, t=t, window=p1_window(t), kind=kind, name=name,
-                        outsider=outs > 0, outsider_comments=outs, unknown=unk, outsider_accounts=accts))
+    out = [r for r in (p1_post_record(p, botlist_hashes, item_range, drops) for p in posts) if r is not None]
+    p1_add_outcomes({r["id"]: r for r in out}, comments, index, botlist_hashes, follow_h)
     return out, drops
+
+
+def p1_selected(recs):
+    """Ids of every post some P1 comparison uses (each target, and the placebo pool). Selection does not depend on
+    the outcome, so outcomes are needed for these posts only."""
+    ids = set()
+    for nm in m1.TARGETS:
+        ids |= {r["id"] for r, _ in p1_select(recs, "target", nm)}
+    ids |= {r["id"] for r, _ in p1_select(recs, "placebo", set(m1.PLACEBOS))}
+    return ids
+
+
+def p1_pooled(months, read_posts, read_comments, open_index, botlist=None, log=print):
+    """Pool several months for P1 (design 9.5 pools E3-W3). read_posts(month) / read_comments(month) yield that
+    month's P1 pass rows (author hash as int); open_index(month) returns that month's new-to-sub index, opened in
+    turn and let go, as m1_sep.py --months does. A post counts only when its 7-day follow window ends inside its
+    month (its comments are in that month's file). Streaming, in three passes, so that control posts are kept only
+    in (poster, window) pairs that also hold a naming post (no other post can be eligible). 14-day windows may span two months. -> (records, drops, per-month
+    info)."""
+    ranges = {m: m1.month_bounds(m)[:2] for m in months}
+    bh = frozenset()
+    if botlist:
+        ix0 = open_index(months[0])
+        bh = frozenset(ix0.author_hash(b) for b in botlist)   # the study salt: the same hash in every month
+        del ix0
+    info = {m: {} for m in months}
+    namers = set()                                    # pass 1: (poster, 14-day window) pairs holding a naming post
+    for m in months:
+        d0 = collections.Counter()
+        for p in read_posts(m):
+            r = p1_post_record(p, bh, ranges[m], d0)
+            if r is not None and r["kind"] in ("target", "placebo"):
+                namers.add((r["poster"], r["window"]))
+        info[m]["post_drops_all_posters"] = dict(d0)
+    log(f"P1: {len(namers):,} poster-windows with a naming post ({len({p for p, _ in namers}):,} posters)")
+    recs, drops = [], collections.Counter()           # pass 2: their naming and control posts
+    for m in months:
+        n0 = len(recs)
+        for p in read_posts(m):
+            if (p.get("ah"), p1_window(int(p.get("created_utc") or 0))) not in namers:
+                continue                              # no naming post in that window: cannot be eligible
+            r = p1_post_record(p, bh, ranges[m], drops)
+            if r is not None:
+                r["month"] = m
+                recs.append(r)
+        info[m]["posts_of_naming_posters"] = len(recs) - n0
+    sel = p1_selected(recs)
+    log(f"P1: {len(recs):,} posts by naming posters, {len(sel):,} used by some comparison")
+    for m in months:                                  # pass 3: outcomes, with that month's index
+        ix = open_index(m)
+        by_id = {r["id"]: r for r in recs if r["month"] == m and r["id"] in sel}
+        n = p1_add_outcomes(by_id, read_comments(m), ix, bh)
+        info[m].update(selected_posts=len(by_id), comments_checked=n, index=getattr(ix, "label", type(ix).__name__))
+        log(f"P1 {m}: {len(by_id):,} selected posts, {n:,} top-level comments checked")
+        del ix
+    return recs, drops, info
 
 
 def p1_select(recs, name_kind, name):
@@ -980,8 +1049,8 @@ def run_p1(recs, nboot=NBOOT, subgroup=None):
     return res
 
 
-def p1_from_folder(base, index, botlist_hashes=frozenset(), item_range=None):
-    """Read the kwp1.py output folder (p1/posts/*.jsonl.zst, p1/toplevel/*.jsonl.zst). Raises P1InputMissing."""
+def p1_folder_check(base):
+    """Raise P1InputMissing unless base holds the kwp1.py output (p1/posts and p1/toplevel)."""
     if not base:
         raise P1InputMissing(P1_MISSING_MSG.format(what="no --p1-base given"))
     m1.check_base(base)
@@ -989,11 +1058,20 @@ def p1_from_folder(base, index, botlist_hashes=frozenset(), item_range=None):
                if not os.path.isdir(os.path.join(base, s)) or not any(f.endswith(".jsonl.zst") for f in os.listdir(os.path.join(base, s)))]
     if missing:
         raise P1InputMissing(P1_MISSING_MSG.format(what=", ".join(os.path.join(base, s) for s in missing)))
-    src = m1.file_source(base)
-    conv = lambda d: dict(d, ah=int(d["ah"], 16) if d.get("ah") else None)
-    posts = [conv(d) for d in m1.guarded(src, "p1/posts")]
-    comments = [conv(d) for d in m1.guarded(src, "p1/toplevel")]
-    return p1_posts(posts, comments, index, botlist_hashes, item_range=item_range)
+
+
+def p1_rows(base, stream):
+    """Rows of one kwp1.py stream, author hash as an int (the first-seen index's form)."""
+    for d in m1.guarded(m1.file_source(base), stream):
+        d["ah"] = int(d["ah"], 16) if d.get("ah") else None
+        yield d
+
+
+def p1_from_folder(base, index, botlist_hashes=frozenset(), item_range=None):
+    """One month's kwp1.py output folder. Raises P1InputMissing."""
+    p1_folder_check(base)
+    return p1_posts(list(p1_rows(base, "p1/posts")), p1_rows(base, "p1/toplevel"), index, botlist_hashes,
+                    item_range=item_range)
 
 
 # ---------------------------------------------------------------- main
@@ -1016,7 +1094,9 @@ def main(argv=None):
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--max-embed-hours", type=float, default=6.0,
                     help="rs1/both: time a sample first (--time-sample texts) and skip RS1 if the full run would take longer")
-    ap.add_argument("--p1-base", default=None, help="kwp1.py output folder (P1 only)")
+    ap.add_argument("--p1-base", default=None, help="kwp1.py output folder (P1, one month)")
+    ap.add_argument("--p1-base-root", default=None, help="folder holding <YYYY-MM> kwp1.py outputs (P1, --months)")
+    ap.add_argument("--months", default=None, help="YYYY-MM,YYYY-MM,... (P1 only: pool these months)")
     ap.add_argument("--nboot", type=int, default=NBOOT)
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -1030,6 +1110,7 @@ def main(argv=None):
 
     t_start = time.time()
     cfg, anchors, info = m1.load_config(a.private_terms)
+    info_cfg = dict(info)
     for want, have, what in ((a.expect_terms_sha256, info["terms_file_sha256"], "private terms file"),
                              (a.expect_cfg_sha256, info["cfg_sha256"], "term configuration")):
         if want and want != have:
@@ -1037,22 +1118,43 @@ def main(argv=None):
     botlist, bot_sha = m1.load_bot_list(a.utility_bots)
     if a.expect_bots_sha256 and bot_sha != a.expect_bots_sha256:
         sys.exit(f"utility-bot list sha256 {bot_sha} does not match the frozen {a.expect_bots_sha256}; stopping")
-    index = m1.load_index(a.index, a.month)
+    index = None if a.measure == "p1" else m1.load_index(a.index, a.month)   # P1 opens each month's index itself
     if getattr(index, "coverage_biased", False):
         log("WARNING: no first-seen index; outsider flags are coverage-biased, do not read them")
 
     if a.measure == "p1":
-        hashes = frozenset(index.author_hash(b) for b in (botlist or ()))
+        months = [m.strip() for m in a.months.split(",")] if a.months else [a.month]
         try:
-            recs, drops = p1_from_folder(a.p1_base, index, hashes)
+            if a.months:
+                if not a.p1_base_root:
+                    raise P1InputMissing(P1_MISSING_MSG.format(what="--months given without --p1-base-root"))
+                bases = {m: os.path.join(a.p1_base_root, m) for m in months}
+            else:
+                bases = {a.month: a.p1_base}
+            for m in months:
+                p1_folder_check(bases[m])
         except P1InputMissing as e:
             log(str(e))
             sys.exit(2)
+        log(f"P1 start: months {','.join(months)}")
+
+        def open_ix(m):
+            ix = m1.load_index(a.index, m)
+            if getattr(ix, "coverage_biased", False):
+                log("WARNING: no first-seen index; outsider flags are coverage-biased, do not read them")
+            return ix
+        recs, drops, info = p1_pooled(months, lambda m: p1_rows(bases[m], "p1/posts"),
+                                      lambda m: p1_rows(bases[m], "p1/toplevel"), open_ix, botlist, log)
         res = run_p1(recs, a.nboot)
-        res["post_drops"] = dict(drops)
+        res.update(label="DEVELOPMENT DATA - P1 secondary, not a registered test",
+                   source_idea="Pote, Elmas, Flammini, Menczer (2025), ICWSM 19, arXiv:2410.19272 (ideas only; no code used)",
+                   months=months, per_month=info, post_drops=dict(drops),
+                   outcome="post drew >= 1 top-level comment within 7 days from an account new to the sub (28-day first-seen index)",
+                   index=a.index, generated=datetime.datetime.now().isoformat(timespec="seconds"),
+                   frozen=dict(info_cfg, utility_bots={"file_sha256": bot_sha} if botlist is not None else "none"))
         with open(os.path.join(a.out, "pote_p1.json"), "w", encoding="utf-8") as fh:
             json.dump(res, fh, indent=1, default=str)
-        log("P1 done")
+        log(f"P1 done in {time.time() - t_start:.0f} s; wrote pote_p1.json")
         return
 
     base = a.base or os.path.expanduser(f"~/socialscope_data/dumps/kwstudy/{a.month}")

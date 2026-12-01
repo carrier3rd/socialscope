@@ -139,6 +139,14 @@ class TestExceedance(Base):
         self.assertIn("counts only", out["note"])
         self.assertNotIn("x", out)
 
+    def test_minimum_applies_after_matching(self):
+        a = [dict(gkey=("s", k), sub="s", x=1.0) for k in range(40)]
+        b = [dict(gkey=("s", k), sub="s", x=0.0) for k in range(10)] +             [dict(gkey=("t", k), sub="t", x=0.0) for k in range(30)]          # 30 b threads have no a partner
+        out = self.pm.compare(a, b, ["x"], "t", 10)
+        self.assertIn("counts only", out["x"]["note"])
+        self.assertEqual(out["x"]["b_threads_matched"], 10)
+        self.assertNotIn("p_a_exceeds_b", out["x"])
+
 
 class TestCleaning(Base):
     def test_quotes_links_markup_and_names(self):

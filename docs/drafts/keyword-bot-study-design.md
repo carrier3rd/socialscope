@@ -1106,6 +1106,12 @@ built on untouched data, and this is said wherever the clusters are used.
   17,988, 11,688 and 7,824 of the 49,113 entering subs, and the coarse cut puts 49,105 of them in one group. Owner
   decision (Dec 1 2026): keep them as frozen, no new clustering method; the coarse cut does not replace the topic
   groups in M1b. Reports that split by home cluster say the clusters are weak.
+- **When clustering is rebuilt** (owner, Dec 1 2026; written before any attribution result was read). Only if
+  (a) in a reported month, at least 20% of the arriving accounts in waves on threads naming a target are flagged
+  "account with a home cluster elsewhere", or (b) the five topic groups fail the similar-sub check of section 8.2 on
+  development data. Better-looking tables are not a reason. A rebuild needs a new method written here and frozen by
+  sha256 before it runs, a development month only (never a test window), judging by cluster quality only (never by
+  its effect on results), and a dated owner decision before it is used.
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account

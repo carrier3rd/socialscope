@@ -53,10 +53,10 @@ class Verdict(unittest.TestCase):
         return dict(kind="comment in tracked-sub pull", where=where, item_id="t1_x", utc=DD.iso(t), t=t, counted=counted)
 
     def test_before(self):
-        self.assertEqual(DD.verdict([self.L(900), self.L(2000)], 1000, self.ok, False, True)[0], DD.BEFORE)
+        self.assertEqual(DD.verdict([self.L(900), self.L(2000)], 1000, self.ok, False, True, 5)[0], DD.BEFORE)
 
     def test_after_includes_equal(self):
-        self.assertEqual(DD.verdict([self.L(1000)], 1000, self.ok, False, True)[0], DD.AFTER)
+        self.assertEqual(DD.verdict([self.L(1000)], 1000, self.ok, False, True, 20)[0], DD.AFTER)
 
     def test_uncounted_links_ignored(self):
         self.assertEqual(DD.verdict([self.L(10, counted=False)], 1000, self.ok, False, True)[0], DD.UNTRACED)
@@ -67,7 +67,7 @@ class Verdict(unittest.TestCase):
 
     def test_link_found_even_if_a_search_failed(self):
         st = dict(self.ok, arctic_url_links="failed: Throttled")
-        self.assertEqual(DD.verdict([self.L(500)], 1000, st, False, True)[0], DD.BEFORE)
+        self.assertEqual(DD.verdict([self.L(500)], 1000, st, False, True, 20)[0], DD.BEFORE)
 
     def test_clipped_before_wave_means_insufficient(self):
         self.assertEqual(DD.verdict([], 1000, self.ok, True, True)[0], DD.INSUFFICIENT)
@@ -75,8 +75,43 @@ class Verdict(unittest.TestCase):
     def test_no_thread(self):
         self.assertEqual(DD.verdict([self.L(5)], None, self.ok, False, False)[0], DD.INSUFFICIENT)
 
+    def test_fewer_than_five_wave_accounts(self):
+        cat, ev = DD.verdict([self.L(900)], 1000, self.ok, False, True, 4)
+        self.assertEqual(cat, DD.INSUFFICIENT)
+        self.assertIn("only 4", ev)
+
+    def test_unknown_wave_start_with_links(self):
+        self.assertEqual(DD.verdict([self.L(900)], None, self.ok, False, True, 20)[0], DD.INSUFFICIENT)
+
+    def test_untraced_needs_no_wave(self):   # the floor only blocks before/after
+        self.assertEqual(DD.verdict([], None, self.ok, False, True, 0)[0], DD.UNTRACED)
+
     def test_only_fixed_categories(self):
         self.assertEqual(set(DD.VERDICTS), {DD.BEFORE, DD.AFTER, DD.UNTRACED, DD.INSUFFICIENT})
+
+
+class Onset(unittest.TestCase):
+    H = 1000
+
+    def rec(self, lb):
+        return dict(hour_utc=self.H, lookback_hours=[[self.H - k, oa, ex] for k, oa, ex in lb])
+
+    def test_unbroken_run(self):
+        # H-1 and H-2 above, H-3 not, H-4 above again: onset = H-2
+        r = self.rec([(4, 9, 2.0), (3, 2, 2.0), (2, 5, 2.0), (1, 6, 2.0)])
+        self.assertEqual(DD.wave_onset(r), self.H - 2)
+
+    def test_equal_is_not_above(self):
+        self.assertEqual(DD.wave_onset(self.rec([(1, 2, 2.0)])), self.H)
+
+    def test_at_most_twelve_hours(self):
+        self.assertEqual(DD.wave_onset(self.rec([(k, 9, 1.0) for k in range(14, 0, -1)])), self.H - 12)
+
+    def test_gap_ends_run(self):
+        self.assertEqual(DD.wave_onset(self.rec([(3, 9, 1.0), (1, 9, 1.0)])), self.H - 1)
+
+    def test_no_lookback(self):
+        self.assertIsNone(DD.wave_onset(dict(hour_utc=self.H)))
 
 
 class Locks(unittest.TestCase):
@@ -247,10 +282,13 @@ class EndToEnd(unittest.TestCase):
                                fetch=fetch or FakeArctic(), pause=0, bluesky=None, **kw)
         return cat, ev, os.path.join(root, "7pr")
 
+    def ws(self):
+        return DD.wave_onset(self.entry()["alarm_hours"][0]) * 3600
+
     def test_link_before_wave(self):
-        rows = [self.comment(self.H - 3 * 3600, "lol look https://www.reddit.com/r/Asmongold/comments/7pr/title/", cid="a1"),
+        rows = [self.comment(self.ws() - 1800, "lol look https://www.reddit.com/r/Asmongold/comments/7pr/title/", cid="a1"),
                 self.comment(self.H + 60, "7pr mentioned inside the thread", link_id="t3_7pr", sub="Asmongold", cid="a2"),
-                self.comment(self.H - 4 * 3600, "unrelated 7prx and x7pr", cid="a3")]
+                self.comment(self.ws() - 3600, "unrelated 7prx and x7pr", cid="a3")]
         cat, ev, d = self.dive("before", rows)
         self.assertEqual(cat, DD.BEFORE, ev)
         links = json.load(open(os.path.join(d, "links.json")))
@@ -259,7 +297,7 @@ class EndToEnd(unittest.TestCase):
         for f in os.listdir(d):
             self.assertNotIn(SECRET, open(os.path.join(d, f), encoding="utf-8").read(), f)
         s = open(os.path.join(d, "summary.md"), encoding="utf-8").read()
-        for part in ("## Thread timeline", "## Where the outsiders came from", "## Traced links", "## Manual searches",
+        for part in ("Wave onset (wave start)", "first alarm hour", "Look-back, whole sub", "## Thread timeline", "## Where the outsiders came from", "## Traced links", "## Manual searches",
                      "Destiny", '"7pr"'):
             self.assertIn(part, s)
         self.assertTrue(os.path.exists(os.path.join(d, "timeline.csv")))
@@ -270,7 +308,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(cat, DD.AFTER, ev)
 
     def test_crosspost_counts(self):
-        fa = FakeArctic(crossposts=[dict(id="xp1", subreddit="Destiny", created_utc=self.H - 600)])
+        fa = FakeArctic(crossposts=[dict(id="xp1", subreddit="Destiny", created_utc=self.ws() - 600)])
         cat, ev, _ = self.dive("xpost", [], fetch=fa)
         self.assertEqual(cat, DD.BEFORE, ev)
         self.assertTrue(any(e == "posts/search" and "url" in p for e, p in fa.calls))
@@ -290,10 +328,32 @@ class EndToEnd(unittest.TestCase):
         cat, _ = DD.deep_dive(self.entry(), root, compact=None, fetch=FakeArctic(), pause=0)
         self.assertEqual(cat, DD.INSUFFICIENT)
 
-    def test_wave_start_is_an_alarm_hour_arrival(self):
-        td = DD.thread_comments(self.comp, self.entry())
-        ws = DD.wave_start(td, self.start + 100)
-        self.assertTrue(self.H <= ws < self.H + 3600)
+    def test_alarm_rows_carry_lookback(self):
+        row = next(a for a in self.R["rules"]["v2"]["alarms"] if a["hour_utc"] == self.start + 100)
+        self.assertEqual([h for h, _, _ in row["lookback_hours"]], list(range(self.start + 88, self.start + 100)))
+        for d in self.R["alarms_nb"]:
+            self.assertNotIn("lookback_hours", d)
+
+    def test_wave_onset_and_accounts(self):
+        e = self.entry()
+        onset = DD.wave_onset(e["alarm_hours"][0])
+        self.assertTrue(self.start + 88 <= onset <= self.start + 100)
+        td = DD.thread_comments(self.comp, e)
+        self.assertEqual(DD.wave_accounts(td, onset, self.start + 100), 20)
+
+    def test_small_wave_links_insufficient(self):
+        # the 4-account thread (8888, hour 50) is not a v2 alarm; queue it by hand from the results file
+        q = os.path.join(self.tmp.name, "q_small.jsonl")
+        DD.add_manual(q, "6uw", "Asmongold", DD.iso((self.start + 50) * 3600)[:-1], "w4", week_start=WEEK_START,
+                      results=self.results)
+        e = DD.read_queue(q)[0]
+        self.assertIsNotNone(e["alarm_hours"][0]["lookback_hours"])
+        p = self.pulls("small_pulls", [self.comment((self.start + 50) * 3600 - 5000, "https://redd.it/6uw")])
+        cat, ev = DD.deep_dive(e, os.path.join(self.tmp.name, "small"), compact=self.comp, pulls=[p],
+                               fetch=FakeArctic(), pause=0)
+        self.assertEqual(cat, DD.INSUFFICIENT, ev)
+        self.assertIn("fewer than 5", ev)
+        self.assertEqual(len(json.load(open(os.path.join(self.tmp.name, "small", "6uw", "links.json")))["links"]), 1)
 
 
 class BlueskyScan(unittest.TestCase):

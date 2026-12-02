@@ -581,7 +581,9 @@ def main(argv):
     if len(thr.get("th", [])):
         for i in np.flatnonzero(np.isin(thr["s"], wsubs)).tolist():      # wave subs only (RAM)
             thr_by_sub.setdefault(int(thr["s"][i]), []).append(i)
+    prog.start("deletion/removal vs matched threads", len(W_))     # was silent for minutes (owner rule, Dec 2 2026)
     for w in W_:
+        prog.step()
         if w.get("label") is None:
             continue
         ti = thr_i(w["thread"])

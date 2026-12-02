@@ -36,7 +36,7 @@ in the section headings and in the code. Names change nothing about any method.
 | **Lamp** | M1b, the search contrast (visible against invisible spellings); the primary | 8.2 |
 | **Misprint** | NE2, regular commenters as the control for M1b | 9.5 |
 | **Tripwire** | the brigade alarm: hourly outsider spikes per sub (`docs/brigade-alarm-*`) | 11.3 |
-| **Flytrap** | M3, our own bait subs: a check for crude bots and for people searching keywords (working name; was "tripwire subs") | 12 |
+| **Pitcher Plant** | M3, our own bait subs. Passive like the plant: nothing is promoted and nobody is engaged, so whatever arrives came looking on its own; and like the plant, it catches more than one kind of visitor (crude bots, people searching keywords). Was "tripwire subs" | 12 |
 | **Fault Line** | wave attribution. Its terms: *epicentre* = the trigger a wave is attributed to (link, stream mention, search-like roaming); *landfall* = the thread the wave hits; *untraced epicentre* = no visible trigger | 9.6 |
 
 ## 1. What is being studied
@@ -1620,7 +1620,7 @@ alarm hour, against the share of all comments that do; and the share of alarm ho
 group activity. Expected: the alarm overlaps with swarms and barely with hunters and diffuse groups. The alarm's
 own Bot Bouncer step is skipped or run through `Guard`.
 
-## 12. M3: Flytrap, controlled bait subs (called "tripwire subs" before Dec 2 2026)
+## 12. M3: Pitcher Plant, controlled bait subs (called "tripwire subs" before Dec 2 2026)
 
 **Last, small, and only if the conditions below are met.** M3 is the only source of ground truth, and the only
 place a statement about automation could come from. It also has low power and an unclear position under Reddit's
@@ -1670,7 +1670,7 @@ carries no prediction in section 15.
    outsider within 7 days? The main comparison is each name post against its misspelled twin (8 arrivals against 0 gives p = 0.5^8 = 0.0039). If the name posts together cannot expect at least 8 arrivals, do not run. Fewer names, more repeats of each.
 9. **Check the live rules.** The moderator code of conduct, the spam page, the data terms and the public content
    policy were seen only second-hand in the review. The owner reads the live pages before posting.
-10. **Time limit.** Collection would use the archive for the flytrap subs plus logged-out viewing by hand. The
+10. **Time limit.** Collection would use the archive for the pitcher subs plus logged-out viewing by hand. The
     archive may stop in early 2027, and whether reading the subs through it fits the user agreement is itself
     unclear. If M3 cannot be finished while a permitted collection route exists, it is not started.
 

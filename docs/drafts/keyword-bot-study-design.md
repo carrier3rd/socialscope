@@ -1154,6 +1154,13 @@ built on untouched data, and this is said wherever the clusters are used.
     `412308d4cb8c68446c2af1bf9c3bf5e43e79d75721731fd935ed2de1370bdd3b`**; `wv_clusters2.py` checks it before opening any data and
     takes no flags. Tests on synthetic data: `test/test_kwstudy_clusters2.py`. An independent review of the code
     comes before the run.
+  - **Addendum, Dec 2 2026 (before any run; owner decision: [PENDING - date and owner's words go here]).** Version 1 of
+    these constants (sha256 `412308d4cb8c68446c2af1bf9c3bf5e43e79d75721731fd935ed2de1370bdd3b`) counted every account
+    once per pair of its subs, so an account active in k subs carried weight k(k-1). Measured on September 2026 before
+    any clustering ran: accounts in 21-100 entering subs are 8% of the accounts used but made 78% of all overlap;
+    accounts in 2-5 subs are 63% of accounts and made 2.6%. Version 2 weights each account by 1/(k-1) (Newman 2001's
+    rule for projecting a bipartite network), which brings those shares to 38% and 24%. Nothing else changes. Constants
+    **version 2, sha256 `df8894a05a3a332604350b083d53cbce04e7cfd39d93739da08bb2ecf9d344c8`**. The literature review behind it is in the private research notes.
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account

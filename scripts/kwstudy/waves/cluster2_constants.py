@@ -9,10 +9,13 @@ edited in place: a change is a dated design addendum plus a new VERSION with a n
 A table built under this module is a CANDIDATE. It is not read by any wave program. Adoption needs every acceptance
 check to pass, a dated owner decision, and a new wave_constants version by a dated design addendum.
 
+Version history: v1 (sha256 412308d4..., commit 9023fb4, never run) counted every account once per pair of its
+subs; v2 weights each account by 1/(k-1) (research report Dec 2 2026; owner decision pending). Nothing else changed.
+
 Items marked [impl] are the concrete readings the code needed where the design text is silent.
 """
 
-VERSION = 1
+VERSION = 2
 FROZEN_ON = "2026-12-02"
 DESIGN = "docs/drafts/keyword-bot-study-design.md section 9.6, 'Sub clusters, version 2' (owner decisions Dec 2 2026)"
 
@@ -27,7 +30,10 @@ ACCOUNT_MIN_SUBS = 2                      # accounts used: active in 2..100 ente
 ACCOUNT_MAX_SUBS = 100                    # (no sampling)
 
 # ---------------------------------------------------------------- likeness and sub vectors
-# C[i, j] = accounts used that were active in both subs (i != j; an account counts once per pair); r[i] = sum_j C[i, j]
+# C[i, j] = sum over accounts used active in both subs (i != j) of ACCOUNT_WEIGHT, the account's weight
+# 1 / (k - 1), k = the number of entering subs the account was active in (Newman 2001's weighting for projecting
+# a bipartite network: each account spreads a total of 1 over each of its subs' links, so an account in 100 subs
+# no longer counts 4,950 times one in 2 subs); r[i] = sum_j C[i, j] = accounts used in sub i
 # L = (R + tau I)^-1/2  C  (R + tau I)^-1/2, tau = mean of r over the entering subs (regularised spectral clustering,
 # Qin & Rohe 2013; without tau and with the first vector removed this is correspondence analysis of C)
 # sub vector = the sub's row in the DIMS eigenvectors of L with the largest eigenvalues, each eigenvector multiplied
@@ -62,6 +68,7 @@ STREAM_KSCAN = 7
 # ---------------------------------------------------------------- acceptance test (quality only; all must pass)
 A1_MAX_LARGEST_SHARE = (15, 100)          # largest fine cluster holds at most 15% of the entering subs with a vector
 A2_SAMPLE = 20000                         # seeded sample of entering subs; cosine silhouette inside the sample
+ACCOUNT_WEIGHT = "1/(k-1)"                # version 2 (owner decision pending, Dec 2 2026)
 A2_MIN_SILHOUETTE = 0.05                  # and above version 1's fine clusters scored on the same sample and vectors
 A3_MIN_ARI = 0.5                          # two disjoint seeded halves of the accounts used, each rebuilt in full
 A4_MIN_ARI = 0.4                          # rebuilt on STABILITY_MONTH; subs entering (with a vector) in both months

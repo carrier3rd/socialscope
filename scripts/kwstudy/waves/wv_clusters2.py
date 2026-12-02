@@ -8,7 +8,8 @@ OUT_DIR must not already hold a table: a built table is never rebuilt or overwri
 cluster2_constants.py, checked by sha256 before any data is opened.
 
 Method (constants): subs with >= 200 active accounts enter. Accounts used = every account active in 2..100 entering
-subs. C[i, j] = accounts used active in both subs; r = row sums of C; L = (R + tau)^-1/2 C (R + tau)^-1/2 with
+subs. C[i, j] = sum of 1/(k-1) over accounts used active in both subs (k = the account's entering subs); r = row
+sums of C; L = (R + tau)^-1/2 C (R + tau)^-1/2 with
 tau = mean r. Sub vector = the sub's row in the 100 leading eigenvectors of L, each eigenvector times the square
 root of its eigenvalue, the row then scaled to length 1. Fine clusters =
 spherical k-means, k = 40; coarse groups = the 40 centres clustered into 6. Small subs attach as in version 1.
@@ -144,17 +145,21 @@ def read_month(src, month, C, K, prog):
 
 # ---------------------------------------------------------------- sub vectors
 def likeness_operator(X):
-    """-> (matvec for L = (R + tau)^-1/2 C (R + tau)^-1/2, r, tau), C = X'X with the diagonal removed."""
+    """-> (matvec for L = (R + tau)^-1/2 C (R + tau)^-1/2, r, tau), C = X' A X with the diagonal removed, A = diagonal
+    of account weights 1/(k-1) (k = the account's number of entering subs; constants v2)."""
     k = np.diff(X.indptr).astype(np.float64)
-    nacc = np.asarray(X.sum(axis=0)).ravel()                              # accounts used per sub (diagonal of X'X)
-    r = X.T @ (k - 1.0)                                                   # row sums of C
+    if (k < 2).any():
+        raise W.Refused("an account used has fewer than 2 entering subs")
+    aw = 1.0 / (k - 1.0)                                                  # account weights
+    dg = X.T @ aw                                                         # diagonal of X'AX
+    r = X.T @ (aw * (k - 1.0))                                            # row sums of C (= accounts used per sub)
     tau = float(r.mean())
     w = 1.0 / np.sqrt(r + tau) if tau > 0 else np.zeros(len(r))
     XT = X.T                                                              # csc view of the same arrays, no copy
 
     def matvec(v):
         y = w * np.asarray(v, np.float64).ravel()
-        return w * (XT @ (X @ y) - nacc * y)
+        return w * (XT @ (aw * (X @ y)) - dg * y)
     return matvec, r, tau
 
 

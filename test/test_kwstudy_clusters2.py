@@ -132,6 +132,25 @@ class Pieces(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_tampered_constants_never_execute(self):
+        d = tempfile.mkdtemp()
+        try:
+            for f in os.listdir(WAVES):
+                if f.endswith(".py"):
+                    shutil.copy(os.path.join(WAVES, f), d)
+            marker = os.path.join(d, "RAN")
+            for cf in ("cluster2_constants.py", "wave_constants.py"):
+                p = os.path.join(d, cf)
+                b = open(p, "rb").read()
+                open(p, "wb").write(b + ("\nopen(%r, 'w').write('x')\n" % marker).encode())
+                r = subprocess.run([sys.executable, "-I", os.path.join(d, "wv_clusters2.py")] + [os.path.join(d, "nope")] * 4,
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertFalse(os.path.exists(marker), cf)
+                open(p, "wb").write(b)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_programs_take_no_flags(self):
         for prog in ("wv_clusters2.py", "wv_clusters2_a5.py"):
             src = open(os.path.join(WAVES, prog), encoding="utf-8").read()
@@ -405,7 +424,14 @@ class EndToEnd(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.A5.main([o2, yes2, mixed])                                 # scored once
             o3 = os.path.join(d, "o3"); shutil.copytree(self.out, o3)
-            self.A5.main([o3, yes2, yes2])
+            with self.assertRaises(SystemExit):
+                self.A5.main([o3, yes2, yes2])                                   # one rater twice: refused
+            yes2b = os.path.join(d, "a2.txt")
+            open(yes2b, "w").write(open(yes2).read())
+            with self.assertRaises(SystemExit):
+                self.A5.main([o3, yes2, yes2b])                                  # identical copy: refused
+            open(yes2b, "w").write("rater two\n" + open(yes2).read())
+            self.A5.main([o3, yes2, yes2b])
             fin = json.load(open(os.path.join(o3, "acceptance_final.json")))
             self.assertTrue(fin["A5_face_check"]["pass"])
             self.assertEqual(fin["all_pass"], fin["A1_to_A4_all_pass"])

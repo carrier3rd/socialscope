@@ -448,8 +448,12 @@ def main(argv):
         fa, fs_, fn = fp["a"][mf], fp["s"][mf], fp["n"][mf].astype(np.int64)
         fc = np.array([fine_of.get(int(x), 0) for x in fs_], np.int64)
         go = np.argsort(fa, kind="stable"); fa_s = fa[go]       # group rows by account once (order kept)
-        for a in np.unique(fa).tolist():
-            mm = go[np.searchsorted(fa_s, a, "left"):np.searchsorted(fa_s, a, "right")]
+        ua = np.unique(fa)
+        # one vectorized lookup for all accounts: searchsorted with a Python int on a uint64 array converts the whole
+        # array to float64 on every call (the Dec 1 2026 stage-7 slowdown)
+        lo_, hi_ = np.searchsorted(fa_s, ua, "left").tolist(), np.searchsorted(fa_s, ua, "right").tolist()
+        for a, l_, h_ in zip(ua.tolist(), lo_, hi_):
+            mm = go[l_:h_]
             home[a] = (home_cluster(C, fc[mm], fn[mm]), int(fn[mm].sum()))
         # roamers: all of the account's arrivals in the month
         ma = np.isin(ar["a"], mine)
@@ -462,8 +466,9 @@ def main(argv):
             hit = (j < len(nmkey_s)) & (nmkey_s[jj] == q) if len(nmkey_s) else np.zeros(len(q), bool)
             named[:, i] = hit & (nmt_s[jj] < at)
         go = np.argsort(aa, kind="stable"); aa_s = aa[go]
-        for a in mine.tolist():
-            mm = go[np.searchsorted(aa_s, a, "left"):np.searchsorted(aa_s, a, "right")]
+        lo_, hi_ = np.searchsorted(aa_s, mine, "left").tolist(), np.searchsorted(aa_s, mine, "right").tolist()
+        for a, l_, h_ in zip(mine.tolist(), lo_, hi_):
+            mm = go[l_:h_]
             roamer[a] = roamer_flags(C, ac[mm], named[mm], home.get(a, (0, 0))[0])
         # active in the linking sub in the 28 days before t0 (first-seen query)
         need = [(a, s) for (a, s) in link_need if (a >> 58) == k]

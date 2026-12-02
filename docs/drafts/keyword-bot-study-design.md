@@ -1112,6 +1112,48 @@ built on untouched data, and this is said wherever the clusters are used.
   development data. Better-looking tables are not a reason. A rebuild needs a new method written here and frozen by
   sha256 before it runs, a development month only (never a test window), judging by cluster quality only (never by
   its effect on results), and a dated owner decision before it is used.
+- **Sub clusters, version 2 (candidate; owner decisions Dec 2 2026; written before the method ran on any data).**
+  Condition (a) was met on the September 2026 attribution: in waves on threads naming a target, 4,275 of 16,882
+  arriving accounts (25%) had a home cluster elsewhere. The method below is the rebuild. It is a candidate: no wave
+  program reads its table, and it is used only if every check of the acceptance test passes **and** the owner gives
+  a dated decision. Until then, and if it fails, version 1 stays.
+  - *Input and entry rules:* as version 1 (September 2026 first-seen index; subs with at least 200 active accounts
+    enter; 30-199 attach by the version 1 rule; under 30 unclustered).
+  - *Accounts used:* every account active in 2 to 100 entering subs in the month (11.2 million in September; one
+    sub carries no overlap, and above 100 is mostly automation). No sampling.
+  - *Likeness:* C is the number of accounts used that were active in both subs. Each sub's total overlap is r. The
+    likeness matrix is C divided by the square roots of (r + tau) of the two subs, tau being the mean of r
+    (regularised spectral clustering, Qin & Rohe 2013). It asks how far two subs' overlap sits above what their
+    sizes predict, which is what takes the giant general subs out; one shared account between two small subs counts
+    for little. An earlier draft used pointwise mutual information on a 3-million-account sample; it was dropped
+    before anything ran, because the full table does not fit the server and PMI overweights single shared accounts.
+  - *Sub vectors:* each sub's row in the 100 leading eigenvectors of that matrix, each eigenvector multiplied by
+    the square root of its eigenvalue, the row scaled to length 1.
+  - *Clusters:* spherical k-means with 40 clusters (fixed, the count of version 1's fine cut; 20 seeded restarts,
+    lowest total distance kept). The 40 centres are clustered again into 6 coarse groups, weighted by size (1,000
+    seeded restarts). Neutral numbers, ordered by each cluster's first sub in name order.
+  - *Acceptance test (cluster quality only; every check must pass):*
+
+    | # | Check | Pass line |
+    |---|---|---|
+    | A1 | Share of entering subs in the largest fine cluster | at most 15% (version 1: 37%) |
+    | A2 | Mean cosine silhouette on a seeded sample of 20,000 entering subs, in the version 2 vectors | at least 0.05, and above version 1's fine clusters scored on the same sample and vectors |
+    | A3 | The accounts used are split into two disjoint seeded halves and each half is rebuilt in full | adjusted Rand index at least 0.5 |
+    | A4 | Rebuilt on August 2026 (development month) | adjusted Rand index at least 0.4 on subs entering in both months |
+    | A5 | Blind face check: 20 seeded subs are drawn for each version and the cluster each sits in is shown as its 5 largest subs plus 5 seeded others, names in alphabetical order, items shuffled, version hidden. Two raters (a Claude instance with no knowledge of the study, and Gemini; public sub names only) answer "one recognisable audience: yes or no" | version 2's yes-share (per draw) at least 20 points above version 1's, for both raters |
+
+    Drawing subs, not clusters, weights each cluster by its size: version 1 has a few giant clusters and many tiny
+    ones, and tiny clusters look coherent for trivial reasons.
+  - *Reported, not used:* the silhouette on the A2 sample for 10, 20, ... 100 clusters (5 restarts each), so that a
+    natural cluster count, if the data has one, is visible. Using another count needs a new dated decision.
+  - *If it fails:* version 1 stays, the failure is reported, and no other method is tried on September without a
+    new dated owner decision. *If it passes and is adopted:* a new wave-constants version by a dated addendum; home
+    clusters, roamer flags and account types are recomputed and reported beside the version 1 results, which stay
+    the record of the first run.
+  - Every setting, seed and pass line is in `scripts/kwstudy/waves/cluster2_constants.py`, **version 1, sha256
+    `412308d4cb8c68446c2af1bf9c3bf5e43e79d75721731fd935ed2de1370bdd3b`**; `wv_clusters2.py` checks it before opening any data and
+    takes no flags. Tests on synthetic data: `test/test_kwstudy_clusters2.py`. An independent review of the code
+    comes before the run.
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account

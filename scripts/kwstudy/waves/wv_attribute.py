@@ -31,6 +31,7 @@ import wvcommon as W  # noqa: E402
 import wv_clusters  # noqa: E402
 import wv_streams  # noqa: E402
 from wv_waves import usable_hours  # noqa: E402
+from wv_outsiders import check_index  # noqa: E402
 
 LBL_INS, LBL_LINK, LBL_STREAM, LBL_SEARCH, LBL_UNTR = range(5)
 
@@ -217,6 +218,11 @@ def main(argv):
     wm = W.load_json(os.path.join(work, "waves.json"), C)
     if not (st["month"] == om["month"] == wm["month"] == month):
         raise W.Refused("work dir steps are for another month")
+    # the other input folders must be the ones the work dir was built from (review finding 3, Dec 2 2026)
+    if W.file_sha256(os.path.join(pdir, "manifest.json")) != st["pass_manifest_sha256"]:
+        raise W.Refused("PASS_DIR is not the pass this work dir was staged from")
+    check_index(C, fs_cur, month, st["pass_salt_check"], "this month's")
+    check_index(C, fs_prev, W.prev_month(month), st["pass_salt_check"], "previous month's")
     clus, cmeta = wv_clusters.load_frozen(C, cdir)
     fine_of = dict(zip(clus["sub_hash"].tolist(), clus["fine"].tolist()))
     subname = dict(zip(clus["sub_hash"].tolist(), clus["name"].tolist()))
@@ -303,10 +309,13 @@ def main(argv):
         for c in OC:
             OC[c].append(oc[c][m])
     OC = {c: (np.concatenate(v) if v else np.empty(0)) for c, v in OC.items()}
+    # grouped by thread once, original order kept within a thread (review finding 9: was one full scan per wave)
+    oco = np.argsort(OC["th"], kind="stable"); oc_th = OC["th"][oco]
     for r in W_:
         if r["thread"] is None:
             continue
-        m = OC["th"] == np.uint64(r["thread"])
+        q = np.array([r["thread"]], OC["th"].dtype)
+        m = oco[np.searchsorted(oc_th, q, "left")[0]:np.searchsorted(oc_th, q, "right")[0]]
         tp = tposts.get(r["thread"])
         r["t0"], r["burst_accounts"] = wave_start(C, OC["t"][m], OC["a"][m], tp["t"] if tp else None)
 
@@ -322,6 +331,7 @@ def main(argv):
         for c in L:
             L[c].append(d[c][m])
     L = {c: (np.concatenate(v) if v else np.empty(0, np.int64)) for c, v in L.items()}
+    lo_o = np.argsort(L["tgt"], kind="stable"); l_tgt = L["tgt"][lo_o]     # grouped by target once (finding 9)
 
     # ---- per wave: triggers. Stream inputs are indexed once: thread id -> message times; title-window hash ->
     #      (time, chatter) for the hashes that occur in some wave thread's title only
@@ -382,7 +392,9 @@ def main(argv):
         if src not in streams:
             return False
         d0 = t // 86400 * 86400
-        return any(a < d0 + 86400 and d0 <= b for a, b in streams[src]["cov"].get(kind, []))
+        # coverage intervals end exclusive: a log day [midnight, next midnight) does not cover the next day
+        # (review finding 4, Dec 2 2026)
+        return any(a < d0 + 86400 and d0 < b for a, b in streams[src]["cov"].get(kind, []))
 
     title_matches = []
     prog.start("6/8 triggers per wave", len(W_))
@@ -393,7 +405,8 @@ def main(argv):
         if w["thread"] is None or w["t0"] is None:
             continue
         th, t0 = w["thread"], w["t0"]
-        m = L["tgt"] == th
+        q = np.array([th], l_tgt.dtype)
+        m = lo_o[np.searchsorted(l_tgt, q, "left")[0]:np.searchsorted(l_tgt, q, "right")[0]]
         lt, ls = L["t"][m].astype(np.int64), L["s"][m]
         bef = before(C, lt, t0, C.TOL_REDDIT_S)
         w["link_t"] = int(lt[bef].min()) if bef.any() else None
@@ -460,10 +473,10 @@ def main(argv):
         aa, as_, ath, at = ar["a"][ma], ar["s"][ma], ar["th"][ma], ar["t"][ma].astype(np.int64)
         ac = np.array([fine_of.get(int(x), 0) for x in as_], np.int64)
         named = np.zeros((len(aa), nk), bool)
-        for i in range(nk):
+        for i in (range(nk) if len(nmkey_s) else ()):      # no searchable name anywhere: nothing is named (finding 6)
             q = ath.astype(np.uint64) * np.uint64(64) + np.uint64(i)
-            j = np.searchsorted(nmkey_s, q); jj = np.minimum(j, max(len(nmkey_s) - 1, 0))
-            hit = (j < len(nmkey_s)) & (nmkey_s[jj] == q) if len(nmkey_s) else np.zeros(len(q), bool)
+            j = np.searchsorted(nmkey_s, q); jj = np.minimum(j, len(nmkey_s) - 1)
+            hit = (j < len(nmkey_s)) & (nmkey_s[jj] == q)
             named[:, i] = hit & (nmt_s[jj] < at)
         go = np.argsort(aa, kind="stable"); aa_s = aa[go]
         lo_, hi_ = np.searchsorted(aa_s, mine, "left").tolist(), np.searchsorted(aa_s, mine, "right").tolist()
@@ -501,6 +514,12 @@ def main(argv):
         return j if j < len(thr["th"]) and int(thr["th"][j]) == th else None
     wave_thread_set = set(int(x) for x in wthreads.tolist())
     s_num, s_den = C.SEARCH_MIN_ROAMER_SHARE
+
+    def first_seen_lb(wv):
+        """Distinct participants of wave wv first seen in the look-back; uses the grouping made for stage 2 (review
+        finding 9: was one full scan of all participant rows per wave)."""
+        m = po[np.searchsorted(pw_s, wv, "left"):np.searchsorted(pw_s, wv, "right")]
+        return int(len(np.unique(P["a"][m][P["fsl"][m].astype(bool)])))
     prog.start("8/8 labels per wave", len(W_))
     for w in W_:
         prog.step()
@@ -515,8 +534,12 @@ def main(argv):
         w["name_group"] = name_group(C, tp["tok"]) if tp else "post not found"
         ti = thr_i(th)
         w["busiest"] = bool(busy[ti]) if ti is not None else False
-        h_lo, h_hi = (t0 - C.TRIGGER_WINDOW_S) // 3600, w["end_h"]
-        comp_ok = all(m0 // 3600 <= h < m1 // 3600 and comp[h - m0 // 3600] for h in range(h_lo, h_hi + 1))
+        # every hour from t0 - 12 h to the later of the wave's end and t0 must be in the month, complete, and usable
+        # (look-back clear of sealed and locked windows). Review findings 1 and 2, Dec 2 2026: with t0 after the
+        # wave's end the range was empty and passed; usable hours were checked only through the edge rule.
+        h_lo, h_hi = (t0 - C.TRIGGER_WINDOW_S) // 3600, max(w["end_h"], t0 // 3600)
+        comp_ok = all(m0 // 3600 <= h < m1 // 3600 and comp[h - m0 // 3600] and ok_h[h - m0 // 3600]
+                      for h in range(h_lo, h_hi + 1))
         no_burst = w["t0"] is None
         edge = usable_start is None or t0 < usable_start + C.INSUFFICIENT_EDGE_HOURS * 3600
         accs = w["accounts"].tolist()
@@ -546,7 +569,7 @@ def main(argv):
             "roamer for a placebo name": sum(bool(roamer.get(a, np.zeros(len(C.NAMES), bool))[len(C.TARGETS):].any()) for a in accs),
             "home cluster elsewhere": sum(1 for a in accs if home.get(a, (0, 0))[0] not in (0, hcw)),
             "too little history": sum(1 for a in accs if home.get(a, (0, 0))[1] < C.HOME_MIN_ITEMS),
-            "first seen in the look-back": int(len(np.unique(P["a"][(P["w"] == w["wave"]) & P["fsl"].astype(bool)]))),
+            "first seen in the look-back": first_seen_lb(w["wave"]),
         }
         w["home_clusters"] = {}
         for a in accs:

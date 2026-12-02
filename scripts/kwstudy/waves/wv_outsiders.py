@@ -68,6 +68,11 @@ def main(argv):
     salt = st["pass_salt_check"]
     check_index(C, fs_cur, month, salt, "this month's")
     check_index(C, fs_prev, pm, salt, "previous month's")
+    # all 64 author buckets must be there (wv_stage.py makes every one); they are deleted only after every output is
+    # saved, so a crash leaves them in place and a rerun of this step alone is safe (review finding 5, Dec 2 2026)
+    missing = [k for k in range(64) if not os.path.exists(os.path.join(work, "ab", f"b{k:02d}.bin"))]
+    if missing:
+        raise W.Refused(f"{len(missing)} author buckets missing (first b{missing[0]:02d}); rerun wv_stage.py first")
     t0 = time.time()
     F = C.FLAGS
     subs = W.read_cols(os.path.join(work, "subs.npz.zst"), C)
@@ -79,7 +84,7 @@ def main(argv):
     tot = {"rows": 0, "comments": 0, "outsider_comments": 0, "arrivals": 0, "accounts": 0}
     for k in range(64):
         p = os.path.join(work, "ab", f"b{k:02d}.bin")
-        r = np.fromfile(p, AB) if os.path.exists(p) else np.empty(0, AB)
+        r = np.fromfile(p, AB)
         ia, is_, it0, it1 = [], [], [], []
         for d in (fs_prev, fs_cur):
             a_, s_, t0_, t1_ = W.read_fsx(os.path.join(d, "firstseen", f"b{k:02d}.fsx.zst"))
@@ -127,12 +132,13 @@ def main(argv):
         tot["rows"] += len(r); tot["comments"] += len(c); tot["outsider_comments"] += int(new[c].sum())
         tot["arrivals"] += len(arr); tot["accounts"] += int(len(np.unique(a)))
         del r, ia, is_, it0, it1
-        os.remove(p) if os.path.exists(p) else None
         if k % 8 == 7:
             print(f"bucket {k + 1}/64, {time.time() - t0:.0f} s", flush=True)
     W.write_cols(os.path.join(work, "oa.npz.zst"), {"s": el, "oa": OA, "comments": subs["comments"][subs["comments"] >= C.MIN_SUB_COMMENTS]}, C)
     W.save_json(os.path.join(work, "outsiders.json"), dict(tot, month=month, eligible_subs=int(len(el)),
                 index_months=[pm, month], index_start=W.month_bounds(pm)[0], seconds=round(time.time() - t0)), C)
+    for k in range(64):                                   # temporary buckets go only after every output is saved
+        os.remove(os.path.join(work, "ab", f"b{k:02d}.bin"))
     print(f"outsiders: {tot}, {time.time() - t0:.0f} s")
 
 

@@ -109,6 +109,10 @@ def main(argv):
                 with open(os.path.join(work, "tb", f"b{k:02d}.bin"), "ab") as fh:
                     fh.write(rec[m].tobytes())
         del d, rec
+    # every author bucket exists, empty or not: wv_outsiders.py refuses a work dir with a missing bucket (review
+    # finding 5, Dec 2 2026: a rerun after a crash read deleted buckets as empty and wrote empty outputs)
+    for k in range(64):
+        open(os.path.join(work, "ab", f"b{k:02d}.bin"), "ab").close()
     # last month's thread posts carry tokens too (old threads)
     pp = os.path.join(src, "threads", "prev.npz.zst")
     if os.path.exists(pp):

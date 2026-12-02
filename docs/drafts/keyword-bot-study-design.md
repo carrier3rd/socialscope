@@ -926,6 +926,33 @@ or automation, none is a kind of evidence in section 10.4, and none was in the p
     analysis like M1c unless the design shows that its own contrast was not computed before it was frozen, or it
     rests on a change that falls in data not yet read.
   - Placebo dates, the exact test, the minimum sizes and r0, as for any primary (section 16).
+- **NE2: regular commenters as a control for M1b (DESCRIPTION; owner go Dec 2 2026).** Asks whether an accidental
+  unsearchable spelling costs outsider commenters more than it costs regulars. Regulars do not need search to find
+  a post in their own sub, so if the spelling lowers both alike, the M1b gap is "this post interests people less",
+  not search. It adds no dated change, so it is **not** P1-NE and joins no primary set; it counts in no scorecard.
+  - *Unit and arms.* Post unit only (a post's direct replies are its top-level comments). Visible arm `vis_on` as
+    M1b. NE2's own invisible arm: glued, misspelt and split spellings, no dodge spelling (dodges are deliberate and
+    start Jul 20 from one side). M1b's pooled arm and the dodge spellings alone are reported beside it, never pooled
+    into NE2's arm.
+  - *Outcomes.* Outsider: M1b's (at least one direct reply within 7 days from an account new to the sub, 28-day
+    look-back). Regular: at least one direct reply within 7 days from an account not new to the sub. Same drops as
+    M1b; replies whose status is unknown are left out of both.
+  - *Estimate.* Mantel-Haenszel risk ratio visible over invisible for outsiders, the same for regulars in the same
+    matching groups, then the first over the second (above 1: the spelling costs outsiders more). Interval by
+    resampling whole subs, the same draws for both outcomes, 2,000 draws, M1's seed.
+  - *Matching levels.* Same sub, and M1b's similar-sub groups (section 8.2). The headline level is the same sub if
+    it holds at least 30 matched invisible threads, else the similar-sub groups if they do; below 30 at both,
+    counts only. The same-poster level of the Dec 1 draft is dropped: September had 21 subs holding both spellings.
+  - *Declared headline* (before any regular number was computed): Hasan, S1 exclusions, post unit, NE2's own arm,
+    at the headline level. Placebo names are computed the same way and expected to be "counts only".
+  - *Dropped from the Dec 1 draft as bloat:* the count version (accounts per thread, capped), the balance table and
+    the label shuffle. The regulars are the control; the rest adds tables without changing what it can show.
+  - *What has been read.* Development months Jul-Sep only (pooled E3-W3, as M1b's development number). The
+    outsider half is M1b's development contrast and has been read; the regular half had not been computed.
+  - *What it cannot show.* Not who searched. Regulars rule out "the post interests members less", **not** "the post
+    travelled less far in feeds that reach non-members" (home feeds reach subscribers, popular feeds reach
+    outsiders). Outside search engines correct typos, so it speaks only to Reddit's own search. Lurkers count as
+    outsiders. Code: `scripts/kwstudy/m1_sep.py` (`NE2_*` constants, `ne2_block`).
 
 **TS1. Reply-timing shape. FOLDED into section 9.6 on Dec 1 2026; not a separate measure.** Its six statistics
 are now computed for each wave's thread as part of the wave description. The visible-against-invisible and

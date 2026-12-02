@@ -700,6 +700,56 @@ class V3SimilarSub(M1Base):
         self.assertNotIn("outsider_rr_over_regular_rr", arm["levels"]["same_sub"])
         self.assertEqual(arm["levels"]["same_sub"]["matched_inv_threads"], 20)
 
+    def ne1_worlds(self):
+        """Hasan posts in sub a around Jul 5 2026, 4 visible + 4 invisible a day. Every thread gets a regular reply.
+        Outsiders: visible 1 in 2 always; invisible 1 in 2 before, 1 in 4 after (outsider after/before 2, regular 1).
+        Replies come 3 days after the post, so June 28-30 posts have theirs in July (the 'next' source only)."""
+        E = self.m.NE1_EVENT
+        jul1 = int(datetime.datetime(2026, 7, 1, tzinfo=datetime.timezone.utc).timestamp())
+        jun, jul, nxt, out = World(), World(), World(), set()
+        jul.n, nxt.n = 10 ** 6, 2 * 10 ** 6
+        c = 0
+        for k in list(range(-15, -1)) + list(range(1, 15)):
+            for j in range(4):
+                t = E + k * D + 8 * H + j * 60
+                w = jun if t < jul1 else jul
+                for kind, title in (("v", "Hasan Piker clip"), ("i", "hasanabi clip")):
+                    p = w.post("a", title, ["hasan.A_name" if kind == "v" else "hasan.A_handle"], t)
+                    tr = t + 3 * D
+                    rw = nxt if (w is jun and tr >= jul1) else w
+                    rw.reply("t3_" + p, "a", f"r{kind}{c}", tr)
+                    if (kind == "v" and c % 2 == 0) or (kind == "i" and c % (2 if k < 0 else 4) == 0):
+                        out.add(f"o{kind}{c}"); rw.reply("t3_" + p, "a", f"o{kind}{c}", tr + 60)
+                c += 1
+        return jun, jul, nxt, out
+
+    def run_ne1(self, with_next):
+        jun, jul, nxt, out = self.ne1_worlds()
+        ix = lambda: StubIndex(lambda ah, sub, t: ah in out)
+        return self.m.run_months([("2026-06", jun.src, ix()), ("2026-07", jul.src, ix())], self.cfg, self.anchors,
+                                 nboot=200, log=lambda *_: None,
+                                 next_replies={"2026-06": nxt.src} if with_next else None)
+
+    def test_ne1_before_after(self):
+        res, _ = self.run_ne1(True)
+        ne = res["tables"]["post|hasan|feud8"]["ne1"]
+        self.assertEqual(ne["inv_threads_matched"], {"before": 56, "after": 56})
+        self.assertAlmostEqual(ne["outsider_after_over_before"], 2.0, places=3)
+        self.assertAlmostEqual(ne["regular_after_over_before"], 1.0, places=3)
+        self.assertAlmostEqual(ne["outsider_over_regular"], 2.0, places=3)
+        self.assertIn("outsider_over_regular", ne["ci_subcluster"])
+        self.assertEqual(res["ne1_headline"]["value"], ne)
+        self.assertEqual(ne["weekly"]["-1"]["inv"]["threads"], 24)        # Jun 28 - Jul 3 (Jul 4 dropped)
+        self.assertNotIn("ne1", res["tables"]["post|hasan|s1"])
+
+    def test_ne1_without_july_replies_is_counts_only(self):
+        # without the next month's replies, June posts after Jun 23 UTC have no outcome window and are left out
+        res, _ = self.run_ne1(False)
+        ne = res["tables"]["post|hasan|feud8"]["ne1"]
+        self.assertEqual(ne["inv_threads_matched"]["before"], 28)          # Jun 20-23 + Jul 1-3
+        self.assertIn("counts only", ne["note"])
+        self.assertNotIn("outsider_over_regular", ne)
+
     def test_helpers(self):
         m = self.m
         ts = lambda *a: int(datetime.datetime(*a, tzinfo=datetime.timezone.utc).timestamp())

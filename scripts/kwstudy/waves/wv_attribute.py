@@ -167,6 +167,40 @@ def summarize(vals):
     return {"n": int(len(v)), "median": float(np.median(v)), "q25": float(np.percentile(v, 25)), "q75": float(np.percentile(v, 75))}
 
 
+class Progress:
+    """Progress lines on stdout while the run goes (owner rule, Dec 1 2026: every job reports progress as it runs).
+    A line at the start of each stage and at most once a minute inside it: items done / total, elapsed, rough ETA.
+    Counts only; never an account, sub or thread."""
+
+    def __init__(self):
+        self.t0 = self.last = time.time()
+        self.stage, self.n, self.i, self.ts = "", 0, 0, self.t0
+
+    def _say(self, msg):
+        print(f"[{time.time() - self.t0:7.0f} s] {msg}", flush=True)
+
+    def start(self, stage, n):
+        if self.stage:
+            self._say(f"{self.stage}: done in {time.time() - self.ts:.0f} s")
+        self.stage, self.n, self.i, self.ts = stage, int(n), 0, time.time()
+        self.last = self.ts
+        self._say(f"{stage}: start, {self.n:,} items")
+
+    def step(self):
+        self.i += 1
+        now = time.time()
+        if now - self.last >= 60:
+            done = self.i - 1
+            eta = (now - self.ts) / done * (self.n - done) if done else float("nan")
+            self._say(f"{self.stage}: {done:,}/{self.n:,} ({100 * done / max(self.n, 1):.0f}%), ETA {eta / 60:.0f} min")
+            self.last = now
+
+    def finish(self):
+        if self.stage:
+            self._say(f"{self.stage}: done in {time.time() - self.ts:.0f} s")
+            self.stage = ""
+
+
 def main(argv):
     if len(argv) != 8:
         sys.exit("usage: python -I wv_attribute.py WORK_DIR PASS_DIR CLUSTERS_DIR STREAMS_DIR FIRSTSEEN_PREV_DIR "
@@ -175,6 +209,8 @@ def main(argv):
     C = W.load_constants()
     W.check_month(C, month)
     t_start = time.time()
+    prog = Progress()
+    prog._say("attribute: loading inputs")
     m0, m1 = W.month_bounds(month)
     st = W.load_json(os.path.join(work, "stage.json"), C)
     om = W.load_json(os.path.join(work, "outsiders.json"), C)
@@ -200,7 +236,9 @@ def main(argv):
     wkey = np.array([ws_idx[int(s)] for s in waves["s"]], np.int64) * (1 << 32) + waves["onset_h"] * 3600
     wo = np.argsort(wkey); wkey_s = wkey[wo]
     P = {"w": [], "a": [], "th": [], "t": [], "fsl": []}
+    prog.start("1/8 wave participants (arrival buckets)", 64)
     for k in range(64):
+        prog.step()
         ar = W.read_cols(os.path.join(work, "arr", f"b{k:02d}.npz.zst"), C)
         m = np.isin(ar["s"], wsubs)
         if not m.any():
@@ -221,7 +259,9 @@ def main(argv):
     # September run scanned all participant rows once per wave (47,055 waves). Same rows, same order, same results.
     po = np.argsort(P["w"], kind="stable") if len(P["w"]) else np.empty(0, np.int64)
     pw_s = P["w"][po] if len(P["w"]) else np.empty(0, np.int64)
+    prog.start("2/8 wave threads", nw)
     for w in range(nw):
+        prog.step()
         lo, hi = np.searchsorted(pw_s, w, "left"), np.searchsorted(pw_s, w, "right")
         m = po[lo:hi]
         accs = np.unique(P["a"][m])
@@ -255,7 +295,9 @@ def main(argv):
 
     # ---- t0: the thread-level burst start (constants v2); the sub-wide onset stays as information only
     OC = {"th": [], "t": [], "a": []}
+    prog.start("3/8 thread-level burst start (comment buckets)", 64)
     for k in range(64):
+        prog.step()
         oc = W.read_cols(os.path.join(work, "oc", f"b{k:02d}.npz.zst"), C)
         m = np.isin(oc["th"], wthreads)
         for c in OC:
@@ -271,7 +313,9 @@ def main(argv):
     # ---- links to the wave threads
     L = {"tgt": [], "t": [], "s": [], "th": []}
     share_unresolved = 0
+    prog.start("4/8 links to wave threads (link files)", len(os.listdir(os.path.join(pdir, "links"))))
     for f in sorted(os.listdir(os.path.join(pdir, "links"))):
+        prog.step()
         d = W.read_cols(os.path.join(pdir, "links", f), C)
         share_unresolved += int((d["kind"] == C.LINK_KIND["share_unresolved"]).sum())
         m = np.isin(d["tgt"], wthreads) & (d["th"] != d["tgt"])
@@ -287,7 +331,9 @@ def main(argv):
             want_sh |= tposts[r["thread"]]["sh"]
     want_th = set(int(x) for x in wthreads.tolist())
     sidx_streams = {}
+    prog.start("5/8 stream indexes (sources)", len(streams))
     for src, S in streams.items():
+        prog.step()
         ch, tr = S["chat"], S["transcript"]
         addr_map, sh_map, tr_map = {}, {}, {}
         rep = np.repeat(np.arange(len(ch["t"])), ch["addr_n"].astype(np.int64))
@@ -339,7 +385,9 @@ def main(argv):
         return any(a < d0 + 86400 and d0 <= b for a, b in streams[src]["cov"].get(kind, []))
 
     title_matches = []
+    prog.start("6/8 triggers per wave", len(W_))
     for w in W_:
+        prog.step()
         w.update(link_t=None, link_sub=None, link_reactive=False, stream_t=None, stream_reactive=False, live=False,
                  covered={})
         if w["thread"] is None or w["t0"] is None:
@@ -387,7 +435,9 @@ def main(argv):
             for a in w["accounts"].tolist():
                 link_need.setdefault((a, w["link_sub"]), []).append((w["wave"], w["t0"]))
     linked_active = {}     # (wave, account) -> bool
+    prog.start("7/8 home clusters, roamers, linking-sub activity (account buckets)", 64)
     for k in range(64):
+        prog.step()
         ar = W.read_cols(os.path.join(work, "arr", f"b{k:02d}.npz.zst"), C)
         fp = W.read_cols(os.path.join(work, "fp", f"b{k:02d}.npz.zst"), C)
         mine = pacc[(pacc >> np.uint64(58)) == np.uint64(k)]
@@ -446,7 +496,9 @@ def main(argv):
         return j if j < len(thr["th"]) and int(thr["th"][j]) == th else None
     wave_thread_set = set(int(x) for x in wthreads.tolist())
     s_num, s_den = C.SEARCH_MIN_ROAMER_SHARE
+    prog.start("8/8 labels per wave", len(W_))
     for w in W_:
+        prog.step()
         w["label"] = None
         if w["thread"] is None:
             continue
@@ -516,6 +568,8 @@ def main(argv):
                         "m_deleted": int(sum(int(thr["deleted"][i]) for i in mt)),
                         "m_removed": int(sum(int(thr["removed"][i]) for i in mt)), "m_threads": len(mt)}
 
+    prog.finish()
+    prog._say("writing reports")
     write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start)
 
 

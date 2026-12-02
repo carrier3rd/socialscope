@@ -27,6 +27,16 @@ Inputs folded in (numbers are quoted here; the files hold the detail):
 
 Numbers that can only come from the sitewide development months are still marked **[dev]**.
 
+**Names (owner, Dec 2 2026).** Each method has a name, used in reports and conversation. The technical label stays
+in the section headings and in the code. Names change nothing about any method.
+
+| Name | Technical label | Section |
+|---|---|---|
+| **Passport** | the first-seen index (account x sub x day from the full monthly dumps); an account is an outsider when it has no "stamp" for the sub in the 28 days before | 7.1, 9.6 |
+| **Lamp** | M1b, the search contrast (visible against invisible spellings); the primary | 8.2 |
+| **Misprint** | NE2, regular commenters as the control for M1b | 9.5 |
+| **Fault Line** | wave attribution. Its terms: *epicentre* = the trigger a wave is attributed to (link, stream mention, search-like roaming); *landfall* = the thread the wave hits; *untraced epicentre* = no visible trigger | 9.6 |
+
 ## 1. What is being studied
 
 **The behavior, not the account type.** The primary outcome is a behavior: accounts that find mentions of certain
@@ -431,7 +441,7 @@ No string is added after the freeze except by dated addendum, for windows not ye
 Everything in sections 7 to 9 is a **single-account, single-reply or single-thread** measure. These establish the
 behavior and the search channel. None of them is evidence of coordination.
 
-### 7.1 Where a reply lands: mention-rate bins
+### 7.1 Where a reply lands: mention-rate bins (outsider status: Passport)
 
 - **Feud subs.** The eight subs named in S1 and S2: destiny, asmongold, livestreamfail, h3h3productions,
   hasan_piker, leftoversh3, dggsnark, fearand. These are comparison ground, never where hunting is looked for.
@@ -577,7 +587,7 @@ old threads has grown, and a drifting base rate would otherwise look like a chan
 The test counts **threads with at least one natural-bait reply**, and the number of accounts behind the count and the
 top account's share are printed with it (section 16).
 
-### 8.2 M1: the literal-string contrast
+### 8.2 M1: the literal-string contrast (M1b: Lamp)
 
 **Idea.** A fan follows a **topic**; a search follows a **string of letters**. The same person, discussed in the
 same kind of thread, is visible to a keyword search or not depending only on spelling. Fans reach both; searchers
@@ -926,7 +936,7 @@ or automation, none is a kind of evidence in section 10.4, and none was in the p
     analysis like M1c unless the design shows that its own contrast was not computed before it was frozen, or it
     rests on a change that falls in data not yet read.
   - Placebo dates, the exact test, the minimum sizes and r0, as for any primary (section 16).
-- **NE2: regular commenters as a control for M1b (DESCRIPTION; owner go Dec 2 2026).** Asks whether an accidental
+- **NE2, "Misprint": regular commenters as a control for M1b (DESCRIPTION; owner go Dec 2 2026).** Asks whether an accidental
   unsearchable spelling costs outsider commenters more than it costs regulars. Regulars do not need search to find
   a post in their own sub, so if the spelling lowers both alike, the M1b gap is "this post interests people less",
   not search. It adds no dated change, so it is **not** P1-NE and joins no primary set; it counts in no scorecard.
@@ -1041,7 +1051,7 @@ the record:
   each arm, the share of direct replies that had usable text and the share of threads that were eligible.
 - *Minimum sizes.* 30 eligible threads in each arm; below that, counts only.
 
-### 9.6 Wave attribution (one-month sitewide pass; description only)
+### 9.6 Wave attribution: Fault Line (one-month sitewide pass; description only)
 
 Approved by the owner on Dec 1 2026 (early); see section 22. **This section makes no prediction and gives no
 verdict on any hypothesis.** It describes. Nothing in it is a primary, a former secondary, or a kind of

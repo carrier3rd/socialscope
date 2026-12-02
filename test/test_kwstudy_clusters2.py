@@ -350,6 +350,15 @@ class EndToEnd(unittest.TestCase):
             self.CL.load_frozen(self.C, self.out)
         self.assertIn("candidate", self.meta["status"])
 
+    def test_wave_programs_read_only_the_adopted_table(self):
+        h = self.W.file_sha256(os.path.join(self.out, "clusters.npz.zst"))
+        tab, meta = self.CL.load_frozen(self.C, self.out, adopted_v2=h)
+        self.assertEqual(tab["fine"].tolist(), self.tab["fine"].tolist())
+        with self.assertRaises(SystemExit):
+            self.CL.load_frozen(self.C, self.out, adopted_v2="0" * 64)
+        v1, _ = self.CL.load_frozen(self.C, os.path.join(self.tmp, "v1"))
+        self.assertEqual(v1["sub_hash"].tolist(), self.tab["sub_hash"].tolist())
+
     def test_acceptance_record(self):
         a = self.acc
         self.assertTrue(a["A1_balance"]["pass"])

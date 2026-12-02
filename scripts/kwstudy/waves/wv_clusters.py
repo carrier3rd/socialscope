@@ -270,18 +270,28 @@ def main(argv):
     print(f"clusters: fine k={kfine} (silhouette {best:.4f}), coarse 6; table sha256 {h}; {time.time() - t0:.0f} s")
 
 
-def load_frozen(C, folder):
+def load_frozen(C, folder, adopted_v2=None):
     """-> (table dict, meta). Refuses a table not built from CLUSTER_MONTH, under other constants, or whose bytes do
-    not match its FROZEN.sha256 / clusters.json record."""
+    not match its FROZEN.sha256 / clusters.json record. A version 2 table (wv_clusters2.py) is accepted only when its
+    bytes hash to the adopted pin (cluster_adoption.V2_TABLE_SHA256; adopted_v2 overrides it in tests only)."""
     tp = os.path.join(folder, "clusters.npz.zst")
     frozen = open(os.path.join(folder, "FROZEN.sha256")).read().split()[0]
-    meta = W.load_json(os.path.join(folder, "clusters.json"), C)
+    mp = os.path.join(folder, "clusters.json")
+    stamp = C
+    if "cluster2_version" in (W.load_json(mp).get("_stamp") or {}):
+        import cluster_adoption
+        import wv_clusters2
+        stamp = wv_clusters2.Stamp(C, wv_clusters2.load_constants2())
+        pin = adopted_v2 or cluster_adoption.V2_TABLE_SHA256
+        if W.file_sha256(tp) != pin:
+            raise W.Refused("this version 2 cluster table is not the adopted one (cluster_adoption.py)")
+    meta = W.load_json(mp, stamp)
     h = W.file_sha256(tp)
     if h != frozen or h != meta["table_sha256"]:
         raise W.Refused(f"cluster table sha256 {h} does not match its frozen record")
     if meta["month"] != C.CLUSTER_MONTH:
         raise W.Refused(f"cluster table was built from {meta['month']}, not {C.CLUSTER_MONTH}")
-    return W.read_cols(tp, C), meta
+    return W.read_cols(tp, stamp), meta
 
 
 if __name__ == "__main__":

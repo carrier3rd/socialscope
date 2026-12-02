@@ -36,7 +36,7 @@ in the section headings and in the code. Names change nothing about any method.
 | **Lamp** | M1b, the search contrast (visible against invisible spellings); the primary | 8.2 |
 | **Misprint** | NE2, regular commenters as the control for M1b | 9.5 |
 | **Tripwire** | the brigade alarm: hourly outsider spikes per sub (`docs/brigade-alarm-*`) | 11.3 |
-| **Pitcher Plant** | M3, our own bait subs. Passive like the plant: nothing is promoted and nobody is engaged, so whatever arrives came looking on its own; and like the plant, it catches more than one kind of visitor (crude bots, people searching keywords). Was "tripwire subs" | 12 |
+| **Pitcher-Plant** | M3, our own bait subs. Passive like the plant: nothing is promoted and nobody is engaged, so whatever arrives came looking on its own; and like the plant, it catches more than one kind of visitor (crude bots, people searching keywords). Was "tripwire subs" | 12 |
 | **Fault Line** | wave attribution. Its terms: *epicentre* = the trigger a wave is attributed to (link, stream mention, search-like roaming); *landfall* = the thread the wave hits; *untraced epicentre* = no visible trigger | 9.6 |
 
 ## 1. What is being studied
@@ -1620,7 +1620,7 @@ alarm hour, against the share of all comments that do; and the share of alarm ho
 group activity. Expected: the alarm overlaps with swarms and barely with hunters and diffuse groups. The alarm's
 own Bot Bouncer step is skipped or run through `Guard`.
 
-## 12. M3: Pitcher Plant, controlled bait subs (called "tripwire subs" before Dec 2 2026)
+## 12. M3: Pitcher-Plant, controlled bait subs (called "tripwire subs" before Dec 2 2026)
 
 **Last, small, and only if the conditions below are met.** M3 is the only source of ground truth, and the only
 place a statement about automation could come from. It also has low power and an unclear position under Reddit's

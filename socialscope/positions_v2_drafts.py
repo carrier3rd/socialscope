@@ -20,7 +20,10 @@ V2 = {
                  r"|\bfuck (?:elon|musk)\b|\b(?:elon|musk)\b.{0,60}\bnazi salute|\bnazi salute\b.{0,60}\b(?:elon|musk)\b",
                  r"\b(?:i'?m on no side|awkward gesture|benefit of the doubt|count dankula)\b"),
     # agency ICE written in capitals; drop "ice walls" and quoted slogans in mockery
-    "anti_ice": (r"\babolish ICE\b|\bICE\b.{0,30}\b(?:gestapo|nazis?|thugs?|thuggery|kidnapp\w*|terrori\w*|fascis\w*)|\bfuck ICE\b",
+    # only "ICE" is case-sensitive; the other words match any case ("Abolish ICE", "FUCK ICE"). Review finding 8,
+    # fixed Dec 2 2026 on the owner's "fix it": the whole pattern had been case-sensitive. The Oct 30 blind read
+    # (16/25) was of the old version; this draft is still not adopted and nothing imports it.
+    "anti_ice": (r"\b(?i:abolish) ICE\b|\bICE\b.{0,30}\b(?i:gestapo|nazis?|thugs?|thuggery|kidnapp\w*|terrori\w*|fascis\w*)|\b(?i:fuck) ICE\b",
                  r"(?:^|\s)>\s*abolish ice|\banti-fascist\b.{0,40}\bfuck ice|\bmyth busted\b"),
     # drop the bare "tankie" clause: in r/TankieTheDeprogram and r/dsa it's self-description, questions or jokes
     "anti_tankie": (r"\b(?:dsa|socialists?|communists?|tankies?|leftists?)\b" + N + r"(?:insane|illiberal|crazy|idiots?|morons?|clowns?|losers?|cringe|antisemit\w*|the problem|useless)\b"

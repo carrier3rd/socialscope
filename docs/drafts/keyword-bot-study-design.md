@@ -1161,6 +1161,15 @@ built on untouched data, and this is said wherever the clusters are used.
     accounts in 2-5 subs are 63% of accounts and made 2.6%. Version 2 weights each account by 1/(k-1) (Newman 2001's
     rule for projecting a bipartite network), which brings those shares to 38% and 24%. Nothing else changes. Constants
     **version 2, sha256 `df8894a05a3a332604350b083d53cbce04e7cfd39d93739da08bb2ecf9d344c8`**. The literature review behind it is in the private research notes.
+  - **Result and adoption, Dec 2 2026.** Run on September 2026 (1,601 s): A1 largest fine cluster 8.8% (pass); A2
+    silhouette 0.352 vs version 1's -0.154 in the same space (pass); A3 split-half ARI 0.724 (pass); A4 August ARI
+    0.685 (pass); A5 yes-share version 2 vs version 1: Claude rater 30% vs 0%, Gemini rater 55% vs 0% (both pass).
+    Table sha256 `844d4f750df594bf70e8ed6eab1980e1541810409759616685d0dbf5bee0d8ce`. The owner said "yes" to adoption
+    after seeing A1-A4 and before A5 was scored, recorded as conditional on A5 passing; A5 passed, so **version 2 is
+    the sub-cluster table** for the wave attribution from here on. Version 1 results for September stay as the record of
+    the first run; version 2 results are reported beside them. Note on A5: the Gemini job's file write was held by its
+    plan mode and never reached disk, so its ratings were taken verbatim from its own saved session (complete, 22
+    lines, written before any score existed).
 
 **How it is reported.** Counts and shares of waves by label, for threads naming a target, a placebo name, a
 wrong-person match, or no listed name; the same split by the home cluster of the arriving accounts and by account

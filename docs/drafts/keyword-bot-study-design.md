@@ -1154,7 +1154,7 @@ built on untouched data, and this is said wherever the clusters are used.
     `412308d4cb8c68446c2af1bf9c3bf5e43e79d75721731fd935ed2de1370bdd3b`**; `wv_clusters2.py` checks it before opening any data and
     takes no flags. Tests on synthetic data: `test/test_kwstudy_clusters2.py`. An independent review of the code
     comes before the run.
-  - **Addendum, Dec 2 2026 (before any run; owner decision: [PENDING - date and owner's words go here]).** Version 1 of
+  - **Addendum, Dec 2 2026 (before any run; owner decision: Dec 2 2026, ~8:10 AM ET, owner chose "Weight accounts (Recommended)" when asked which version to run).** Version 1 of
     these constants (sha256 `412308d4cb8c68446c2af1bf9c3bf5e43e79d75721731fd935ed2de1370bdd3b`) counted every account
     once per pair of its subs, so an account active in k subs carried weight k(k-1). Measured on September 2026 before
     any clustering ran: accounts in 21-100 entering subs are 8% of the accounts used but made 78% of all overlap;

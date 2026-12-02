@@ -158,7 +158,7 @@ def spellings(names, files):
 
 def read_window(files):
     """Listings inside the window, plus counts. Records at or after WIN_END are counted and not looked at."""
-    keep, after, before, n, days = [], 0, 0, 0, set()
+    keep, after, before, n, days, last_hour = [], 0, 0, 0, set(), False
     for r in bi.iter_records(files):
         try:
             t = float(r.get("created_utc"))
@@ -172,11 +172,17 @@ def read_window(files):
             before += 1
             continue
         days.add(datetime.fromtimestamp(t, ET).strftime("%Y-%m-%d"))
+        last_hour = last_hour or t >= WIN_END - 3600
         keep.append(r)
     want = {(datetime(2026, 11, 3) + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(28)}
     missing = sorted(want - days)
     if missing:
         sys.exit(f"the files do not cover every day from Nov 3 to Nov 30; no listing seen on: {', '.join(missing)}")
+    # a pull ended an hour early (reddit_pull.py's -4 default in winter) still has every day; the final hour shows it.
+    # Nov 2026 had at least 57 listings in every hour, 234 in the final one (review finding 5, checked Dec 2 2026).
+    if not last_hour:
+        sys.exit("no listing in the final hour before the window ends: the pull probably stopped an hour early "
+                 "(re-pull with --utc-offset -5)")
     return keep, dict(listing_records_read=n, in_window=len(keep), before_nov3_skipped=before,
                       dec1_or_later_ignored_not_read=after)
 

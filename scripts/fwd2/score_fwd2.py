@@ -96,6 +96,10 @@ def main():
     ap.add_argument("--name", default="fwd2")
     ap.add_argument("--no-exclusion-file", action="store_true", help="tests on other data only")
     a = ap.parse_args()
+    # never overwrite a freeze (review finding 2, Dec 2 2026): the default --out is the frozen folder itself
+    for f in ("scores_frozen.csv", "cohort_private.txt", "freeze_summary.json"):
+        if os.path.exists(os.path.join(a.out, f)):
+            sys.exit(f"{os.path.join(a.out, f)} already exists; a freeze is never overwritten. Use a new --out folder.")
     assert F.sha256_file(F.MODEL) == F.MODEL_SHA256, "site/public/lookup/model.json is not the frozen model"
     M = json.load(open(F.MODEL))
     th = M["thresholds"]

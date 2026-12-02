@@ -100,7 +100,7 @@ class Pieces(unittest.TestCase):
 
     def test_constants_match_design(self):
         K = self.K
-        self.assertEqual((K.VERSION, K.BUILD_MONTH, K.STABILITY_MONTH), (1, "2026-09", "2026-08"))
+        self.assertEqual((K.VERSION, K.BUILD_MONTH, K.STABILITY_MONTH, K.ACCOUNT_WEIGHT), (2, "2026-09", "2026-08", "1/(k-1)"))
         self.assertEqual((K.ENTER_MIN_ACCOUNTS, K.ATTACH_MIN_ACCOUNTS, K.ACCOUNT_MIN_SUBS, K.ACCOUNT_MAX_SUBS), (200, 30, 2, 100))
         self.assertEqual((K.DIMS, K.FINE_K, K.COARSE_K, K.KM_RESTARTS, K.KM_COARSE_RESTARTS), (100, 40, 6, 20, 1000))
         self.assertEqual((K.A1_MAX_LARGEST_SHARE, K.A2_SAMPLE, K.A2_MIN_SILHOUETTE, K.A3_MIN_ARI, K.A4_MIN_ARI), ((15, 100), 20000, 0.05, 0.5, 0.4))
@@ -167,7 +167,7 @@ class Pieces(unittest.TestCase):
                 rows.append(i); cols.append(int(j))
         X = sparse.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(m, n))
         Xd = X.toarray()
-        Cm = Xd.T @ Xd
+        Cm = Xd.T @ np.diag(1.0 / (Xd.sum(axis=1) - 1.0)) @ Xd                  # account weight 1/(k-1)
         np.fill_diagonal(Cm, 0.0)
         r = Cm.sum(axis=1); tau = r.mean()
         w = 1 / np.sqrt(r + tau)

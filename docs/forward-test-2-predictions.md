@@ -92,3 +92,31 @@ called too few to judge.
 - The two base rates quoted work out to 0.05-0.07% a month, not "near 0.05%". The predictions are unchanged.
 - Prediction 5, the comparison sample: the cohort accounts below the 5% line are sorted by hashed id and the
   sample is taken with Python's `random.Random(20261128).sample`.
+
+## Addendum, Dec 1, 2026: scores frozen (nothing above is changed)
+
+- Frozen Dec 1, 2026, 7:03-7:24 PM ET on the server (`scripts/fwd2/score_fwd2.py`), after forward test 1 was
+  scored (`docs/forward-test-results.md`, `d2f85ab`). A second run at 7:24-7:45 PM gave byte-identical
+  `scores_frozen.csv` and `cohort_private.txt`.
+- Cohort: 2,000 of the 2,100 drawn accounts. Left out: 0 listed on Bot Bouncer before Dec 1 (Nov 2-30 listings,
+  136,209 records, file sha256 `2d5a7cce55ebe1a54ec05c7c3d86c219a672f3910ed1be9b90bc186341fd1f1a`; 0 dated
+  Dec 1 or later read), 0 with an unfinished pull, 0 with no items. The other 100 drawn accounts are past the
+  cohort size of 2,000 and were not looked at.
+- Model: `model.json` sha256 `ed30f5b1a21a67b74ef0c96a1e20267e0b90117a50f3fbb385882a9ec449335d`, checked at run
+  start.
+- Flags (95% Wilson intervals):
+
+| | count | share | 95% CI | predicted | verdict |
+|---|---|---|---|---|---|
+| 2a strict line | 39 | 1.95% | 1.43-2.65% | 1-4% | **hit** |
+| 2b 5% line | 131 | 6.55% | 5.55-7.72% | 4-10% | **hit** |
+| 2c gate | 22 | 1.10% | 0.73-1.66% | at most 1.5% | **hit** |
+
+  (The 2% line flags 61.)
+- `scores_frozen.csv` sha256 **`61723f86ee4793ce76ae84904b36cbc59bb455a1303f1705a3db13c48d168780`**;
+  `cohort_private.txt` `e2e96d617469831ece2b1b08cf1247544c15a63f9e7971946b3861c7b7c78e6b`;
+  `freeze_summary.json` `a82baf2818f40eea8b84537c10cc7c39ee3b578d0d4e051d45e9cf94795e58bd`.
+- Kept on the server (`socialscope_data/forward_test_2/frozen/`, with `SHA256SUMS.txt`) and on Google Drive
+  (`socialscope_data/forward_test_2/`, `rclone check`: 0 differences, Dec 1 7:45 PM ET). Not in this repo: the
+  cohort file holds hashed account ids of real accounts.
+- Predictions 1, 3, 4 and 5 are scored on or after Jan 1, 2027; prediction 6 on or after Mar 1, 2027.

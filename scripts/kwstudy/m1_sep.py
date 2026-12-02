@@ -177,6 +177,24 @@ NE2_HEADLINE = {"table": "post|hasan|s1", "arm": "inv_accidental",
                 "note": "declared Dec 2 2026 before any regular-commenter number was computed; the outsider half is "
                         "M1b's development contrast and has been read; description only, counts in no scorecard"}
 
+# NE1 (owner go Dec 2 2026, "ne1 on victoire"; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
+# Jul 5 2026. DESCRIPTION, no verdict. Post unit, Hasan outside the eight feud subs, vis_on against NE2's accidental
+# arm, matched within the same sub (the similar-sub groups need May mention counts, which were never filtered).
+# Estimate: (outsider RR after / before) / (regular RR after / before), MH within sub, subs resampled jointly over
+# both periods and both outcomes. June posts need the July replies pass (dumps\kwstudy\2026-06_julreplies).
+NE1_EVENT = 1783224000                       # 2026-07-05 00:00 US Eastern (EDT)
+NE1_BEFORE = (NE1_EVENT - 15 * 86400, NE1_EVENT - 86400)    # Jun 20 - Jul 3 (Jul 4 and Jul 5 dropped)
+NE1_AFTER = (NE1_EVENT + 86400, NE1_EVENT + 15 * 86400)     # Jul 6 - Jul 19 (stops before the Jul 20 switch)
+NE1_PLOT_WEEKS = range(-4, 3)                # 7-day bins from the event day; week -1 is the reference
+NE1_MIN_INV = 30                             # invisible threads in EACH period for any ratio; counts only below
+NE1_AVOID = (1783224000, 1784520000, 1785988800, 1789963200)   # Jul 5, Jul 20, Aug 6, Sep 21 (00:00 ET)
+NE1_TABLES = ("post|hasan|feud8", "post|placebo_pool|feud8")
+NE1_HEADLINE = {"table": "post|hasan|feud8", "arm": "inv_accidental",
+                "statistic": "(outsider MH RR after / before) / (regular MH RR after / before), vis_on over "
+                             "inv_accidental, matched within sub",
+                "note": "declared Dec 2 2026 before any NE1 outcome was computed (a counts-only look was done); "
+                        "development months, description only, counts in no scorecard"}
+
 # [v3] design 8.2 (b4d67bb): similar-sub matching groups for M1b
 WINDOW0 = 1780358400                # 2026-06-02 00:00 UTC, start of window E1; windows are 14 days (design calendar)
 WINDOW_S = 14 * 86400
@@ -597,10 +615,13 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print, *
 
 
 def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activity=None, topics=None,
-               items_range=None):
+               items_range=None, next_replies=None):
     """activity: object with account_days(sub, lo, hi) -> int | None and label (or a callable months -> such an
     object, called after all months are read); topics: (groups dict, sha256, status) from load_topics; items_range:
-    (lo, hi) epoch limits on item times (e.g. the design's pooled E3-W3)."""
+    (lo, hi) epoch limits on item times (e.g. the design's pooled E3-W3); next_replies: {month: src} where src(stream)
+    yields the NEXT month's direct replies to this month's posts (NE1: the July pass for June). For such a month,
+    POSTS up to the month's end are eligible; comment items keep the 7-day month-end rule."""
+    next_replies = next_replies or {}
     """Several months pooled. parts: iterable of (month, src, index), consumed one month at a time (a caller can
     open each month's index lazily and let it go after). All months' items, threads and replies go into one set of
     tables; matching strata stay within sub with no month term, so threads are pooled across months."""
@@ -639,11 +660,14 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             baselines.append(month)
         n_items_before = len(items)
 
-        def eligible_time(t, T0=T0, ITEM_END=ITEM_END):
-            # items in the month whose 7-day follow window fits in the month and that are clear of the sealed window
+        def eligible_time(t, unit="comment", T0=T0, ITEM_END=ITEM_END, MONTH_END=MONTH_END,
+                          ext=month in next_replies):
+            # items in the month whose 7-day follow window fits in the month (or, for posts of a month with the
+            # next month's replies supplied, in the month) and that are clear of the sealed window
             if items_range and not (items_range[0] <= t < items_range[1]):
                 return False
-            return T0 <= t < ITEM_END and not touches_seal(t)
+            end = MONTH_END if (ext and unit == "post") else ITEM_END
+            return T0 <= t < end and not touches_seal(t)
 
         mention_days.update(range(T0 // 86400, MONTH_END // 86400))
 
@@ -681,7 +705,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             t_item = int(d.get("created_utc") or 0)
             items[key] = dict(unit=unit, sub=sr, t=t_item, a=index.author_hash(a), thread=thread, month=month,
                               parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
-                              per=per, vis=visible_names(cfg, text), elig=eligible_time(t_item),
+                              per=per, vis=visible_names(cfg, text), elig=eligible_time(t_item, unit),
                               size=(0 if unit == "post" else thread_size_at(thread, t_item)) if thread_size_at else None)
             if an:
                 a_names_all[key] = an
@@ -750,7 +774,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         # ------------------------------------------------ 2. replies
         replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
         n = 0
-        for d in guarded(src, "comments/replies"):
+        nxt = next_replies.get(month)
+        streams = [guarded(src, "comments/replies")] + ([guarded(nxt, "comments/replies")] if nxt else [])
+        for d in (row for s_ in streams for row in s_):
             n += 1
             if observe: observe(d, "t1_")
             it = items.get(d.get("parent_id"))
@@ -1145,6 +1171,110 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             res["arms"][arm] = {"levels": levels, "headline_level": head or "none: counts only"}
         return res
 
+    def ne1_parts(thv, thu, lo, hi):
+        """Per sub: MH numerator and denominator (outsider, regular) for threads with t_item in [lo, hi), strata
+        within the sub (posts: stratum = sub)."""
+        st = collections.defaultdict(lambda: np.zeros((2, 2, 2)))     # stratum -> [arm][outcome][has, n]
+        for arm, th in ((0, thv), (1, thu)):
+            for r in th.values():
+                if lo <= r["t_item"] < hi:
+                    s = st[r["stratum"]]
+                    for o, f in enumerate(("out", "reg")):
+                        s[arm, o, 0] += r[f] > 0; s[arm, o, 1] += 1
+        per_sub = collections.defaultdict(lambda: np.zeros((2, 2)))   # sub -> [outcome][num, den]
+        n_inv = 0
+        for k, s in st.items():
+            n1, n0 = s[0, 0, 1], s[1, 0, 1]
+            if not (n1 and n0):
+                continue
+            n_inv += n0
+            for o in range(2):
+                per_sub[k[0]][o, 0] += s[0, o, 0] * n0 / (n1 + n0)
+                per_sub[k[0]][o, 1] += s[1, o, 0] * n1 / (n1 + n0)
+        return per_sub, int(n_inv)
+
+    def ne1_did(thv, thu, event):
+        """-> (dict of point estimates, draws dict or None) for an event day; periods as NE1_BEFORE/AFTER shifted."""
+        b0, b1 = event - 15 * 86400, event - 86400
+        a0, a1 = event + 86400, event + 15 * 86400
+        pb, nb = ne1_parts(thv, thu, b0, b1)
+        pa, na = ne1_parts(thv, thu, a0, a1)
+        subs = sorted(set(pb) | set(pa))
+        arr = np.zeros((len(subs), 2, 2, 2))                           # sub, period(before, after), outcome, num/den
+        for i, s in enumerate(subs):
+            if s in pb: arr[i, 0] = pb[s]
+            if s in pa: arr[i, 1] = pa[s]
+        tot = arr.sum(axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rr = tot[:, :, 0] / tot[:, :, 1]                           # period x outcome
+        f = lambda x: round(float(x), 4) if np.isfinite(x) else None
+        pt = {"inv_threads_matched": {"before": nb, "after": na},
+              "outsider_rr": {"before": f(rr[0, 0]), "after": f(rr[1, 0])},
+              "regular_rr": {"before": f(rr[0, 1]), "after": f(rr[1, 1])}}
+        with np.errstate(divide="ignore", invalid="ignore"):
+            d_out, d_reg = rr[1, 0] / rr[0, 0], rr[1, 1] / rr[0, 1]
+            pt["outsider_after_over_before"], pt["regular_after_over_before"] = f(d_out), f(d_reg)
+            pt["outsider_over_regular"] = f(d_out / d_reg)
+        return pt, arr, subs
+
+    def ne1_block(thv, thu, tag):
+        res = {"declared": NE1_HEADLINE if tag == NE1_HEADLINE["table"] else None,
+               "event": "first publicity of the S1 string, Jul 5 2026 00:00 ET (owner decision Dec 2 2026)",
+               "matching": "same sub only (similar-sub groups need May mention counts, never filtered)"}
+        pt, arr, subs = ne1_did(thv, thu, NE1_EVENT)
+        res.update(pt)
+        nb, na = pt["inv_threads_matched"]["before"], pt["inv_threads_matched"]["after"]
+        if min(nb, na) < NE1_MIN_INV:
+            for k in ("outsider_rr", "regular_rr", "outsider_after_over_before", "regular_after_over_before",
+                      "outsider_over_regular"):
+                res.pop(k, None)
+            res["note"] = f"counts only: under {NE1_MIN_INV} matched invisible threads in a period"
+        else:
+            rng = rng_for("ne1|" + tag)
+            idx = rng.integers(0, len(subs), (nboot, len(subs)))
+            S = arr[idx].sum(axis=1)                                   # draw, period, outcome, num/den
+            rr = ratio_draws(S[..., 0], S[..., 1])
+            d_out, d_reg = ratio_draws(rr[:, 1, 0], rr[:, 0, 0]), ratio_draws(rr[:, 1, 1], rr[:, 0, 1])
+            res["ci_subcluster"] = {"outsider_after_over_before": ci_ratio(d_out),
+                                    "regular_after_over_before": ci_ratio(d_reg),
+                                    "outsider_over_regular": ci_ratio(ratio_draws(d_out, d_reg)),
+                                    "subs": len(subs), "nboot": nboot}
+        # weekly description (crude, unmatched): threads and share with an outsider / a regular, per arm
+        wk = {}
+        for k in NE1_PLOT_WEEKS:
+            lo, hi = NE1_EVENT + k * 7 * 86400, NE1_EVENT + (k + 1) * 7 * 86400
+            row = {}
+            for nm, th in (("vis", thv), ("inv", thu)):
+                rs = [r for r in th.values() if lo <= r["t_item"] < hi
+                      and not (NE1_EVENT - 86400 <= r["t_item"] < NE1_EVENT + 86400)]
+                row[nm] = {"threads": len(rs), "with_outsider": sum(r["out"] > 0 for r in rs),
+                           "with_regular": sum(r["reg"] > 0 for r in rs)}
+            tot = row["vis"]["threads"] + row["inv"]["threads"]
+            row["invisible_share_of_threads"] = round(row["inv"]["threads"] / tot, 4) if tot else None
+            wk[str(k)] = row
+        res["weekly"] = wk
+        # placebo dates: every day whose 14 + 14 windows lie inside a stretch of item days with outcomes for posts
+        # (no month-end gap: an item day counts when eligible posts exist on it), not within 7 days of NE1_AVOID
+        days = sorted({(r["t_item"] - NE1_EVENT) // 86400 for th in (thv, thu) for r in th.values()})
+        dayset = set(days)
+        plac = []
+        for dd in range(min(days, default=0), max(days, default=0) + 1):
+            e = NE1_EVENT + dd * 86400
+            if any(abs(e - x) <= 7 * 86400 for x in NE1_AVOID):
+                continue
+            if not all((dd + j) in dayset for j in range(-15, 15) if j not in (-1, 0)):
+                continue
+            p, _, _ = ne1_did(thv, thu, e)
+            plac.append({"day": datetime.datetime.fromtimestamp(e, datetime.timezone.utc).strftime("%Y-%m-%d"),
+                         "outsider_over_regular": p["outsider_over_regular"],
+                         "inv_threads_matched": p["inv_threads_matched"]})
+        real = res.get("outsider_over_regular")
+        vals = [p["outsider_over_regular"] for p in plac if p["outsider_over_regular"] is not None]
+        res["placebo_dates"] = {"n": len(plac), "dates": plac,
+                                "real_rank_from_top": (1 + sum(v > real for v in vals)) if real is not None else None,
+                                "note": "description: placebo windows overlap each other heavily"}
+        return res
+
     results_tables, mh_store, crude_store = {}, {}, {}
     sim_store = {}
     arm_drops = {}
@@ -1184,6 +1314,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     row["mh_similar_sub"] = {"strata": 0, "note": "an arm is empty"}
                 if unit == "post":
                     row["ne2_regulars"] = ne2_block(ths, tag, group)
+                if tag in NE1_TABLES and "vis_on" in ths and "inv_accidental" in ths:
+                    row["ne1"] = ne1_block(ths["vis_on"], ths["inv_accidental"], tag)
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
                 results_tables[tag] = row
         # each target against the pooled placebo names
@@ -1264,6 +1396,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                              same_sub_check=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
         "ne2_headline": dict(NE2_HEADLINE, value=(results_tables.get(NE2_HEADLINE["table"], {}).get("ne2_regulars")
                                                   or {}).get("arms", {}).get(NE2_HEADLINE["arm"])),
+        "ne1_headline": dict(NE1_HEADLINE, value=results_tables.get(NE1_HEADLINE["table"], {}).get("ne1")),
         "matching": {"primary": "mh_similar_sub" if sim_ready else "NONE: similar-sub " + str(sim_why),
                      "check": "mh_matched (same sub)",
                      "activity_source": getattr(act, "label", None) if act is not None else None,
@@ -1326,6 +1459,9 @@ def main(argv=None):
     ap.add_argument("--items-from", default=None, help="YYYY-MM-DD (UTC): first item day, e.g. 2026-06-30 for E3")
     ap.add_argument("--items-to", default=None, help="YYYY-MM-DD (UTC): items before this day, e.g. 2026-10-06")
     ap.add_argument("--nboot", type=int, default=NBOOT)
+    ap.add_argument("--next-replies", action="append", default=[],
+                    help="MONTH=FOLDER: the next month's direct replies to MONTH's posts (NE1: "
+                         "2026-06=...dumps/kwstudy/2026-06_julreplies); checked against its SHA256SUMS")
     a = ap.parse_args(argv)
     months = [m.strip() for m in a.months.split(",") if m.strip()] if a.months else [a.month]
     for m in months:
@@ -1381,9 +1517,22 @@ def main(argv=None):
             yield m, file_source(bases[m]), ix
             del ix
 
+    nxt = {}
+    for spec in a.next_replies:
+        m, _, folder = spec.partition("=")
+        if m not in months or not os.path.isdir(folder):
+            sys.exit(f"--next-replies {spec}: month not read or folder missing")
+        for line in open(os.path.join(folder, "SHA256SUMS"), encoding="utf-8"):
+            h, f = line.rstrip().split("  ", 1)
+            with open(os.path.join(folder, f), "rb") as fh:
+                if sha256_bytes(fh.read()) != h:
+                    sys.exit(f"--next-replies {m}: {f} does not match SHA256SUMS; stopping")
+        nxt[m] = file_source(folder)
+        log(f"{m}: next month's replies to its posts from {folder} (sha256 checked)")
     activity = load_activity(a.index, SEALED)
     results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log, activity=activity,
-                                topics=topics if topics[0] is not None else None, items_range=items_range)
+                                topics=topics if topics[0] is not None else None, items_range=items_range,
+                                next_replies=nxt)
     with open(__file__, "rb") as fh:
         script_sha = sha256_bytes(fh.read())
     results["frozen"] = dict(info, script_sha256=script_sha,

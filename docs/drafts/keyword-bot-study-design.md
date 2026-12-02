@@ -953,6 +953,37 @@ or automation, none is a kind of evidence in section 10.4, and none was in the p
     travelled less far in feeds that reach non-members" (home feeds reach subscribers, popular feeds reach
     outsiders). Outside search engines correct typos, so it speaks only to Reddit's own search. Lurkers count as
     outsiders. Code: `scripts/kwstudy/m1_sep.py` (`NE2_*` constants, `ne2_block`).
+- **NE1: before and after first publicity of the S1 string (DESCRIPTION; owner go Dec 2 2026).** The owner fixed
+  the event as **first publicity, Jul 5 2026, 00:00 US Eastern** (first archived sighting; the date the string
+  "appeared" is unknown, so this is a publicity date, not an onset date). Asks whether searchable spellings pulled
+  further ahead of accidental unsearchable ones in drawing outsiders after that day, more than they did for
+  regulars. Not P1-NE: publicity moved interest in the topic on the same day, which this cannot separate from
+  search. Counts in no scorecard.
+  - *Unit, arms, outcomes.* As NE2: post unit, Hasan outside the eight feud subs, `vis_on` against NE2's
+    accidental arm (no dodge spelling), outsider and regular outcomes within 7 days.
+  - *Windows.* Before Jun 20 - Jul 3, after Jul 6 - Jul 19 (14 days each); Jul 4 and Jul 5 dropped (discovery
+    days); the after window stops before the Jul 20 publicity and spelling switch. Weekly description from 4 weeks
+    before to 2 after, 7-day bins from the event day.
+  - *Estimate.* Mantel-Haenszel risk ratio visible over invisible within each sub, per period and outcome; then
+    (outsider after/before) / (regular after/before). Interval by resampling whole subs, jointly over both periods
+    and both outcomes, 2,000 draws, M1's seed. Same-sub matching only: M1b's similar-sub groups need the 28 days of
+    mention counts before each window, and May was never filtered. At least 30 matched invisible threads in each
+    period, else counts only.
+  - *Month-end gap fixed.* June posts from Jun 23 (UTC) have their 7-day replies partly in the July dump, which the
+    June filter never read. One extra pass over the July 2026 comments dump, run on the owner's PC Dec 2 2026,
+    kept every direct reply to those posts (`dumps\kwstudy\2026-06_julreplies`, sha256-checked). With it, June
+    posts are eligible up to the month's end; comment items keep the 7-day rule.
+  - *Placebo dates.* Every day whose two 14-day windows fall on item days that all have outcomes, not within 7
+    days of Jul 5, Jul 20, Aug 6 or Sep 21. Point estimates and the real date's rank, as description; the windows
+    overlap heavily, so they are not independent.
+  - *Declared before any NE1 outcome was computed:* the estimate above for `post|hasan|feud8`. A counts-only look
+    (threads per arm per week, no outcomes) was done first: 83 accidental-invisible posts before, 59 after.
+  - *What has been read.* June items never entered the pooled M1 run; July items did. No before-and-after
+    contrast had been computed.
+  - *What it cannot show.* Not that anyone used the string; not the effect of searchability (the event is
+    publicity). It leans on the accidental arm carrying the publicity interest as much as the visible arm, which
+    is doubtful because different people write the two. One event, a small arm, two weeks each side: low
+    confidence whatever it shows. Code: `m1_sep.py` (`NE1_*` constants, `ne1_block`, `--next-replies`).
 
 **TS1. Reply-timing shape. FOLDED into section 9.6 on Dec 1 2026; not a separate measure.** Its six statistics
 are now computed for each wave's thread as part of the wave description. The visible-against-invisible and

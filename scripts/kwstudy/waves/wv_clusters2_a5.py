@@ -4,6 +4,7 @@
 
 OUT_DIR is wv_clusters2.py's output folder. Each ratings file is one rater's answers to a5_sheet.txt: one line per
 item, "<item number> yes" or "<item number> no" (other lines are ignored; every item must be answered exactly once).
+The two files must differ (the same file twice, or byte-identical files, is refused: review finding 8, Dec 2 2026).
 This is the only program that opens a5_key_DO_NOT_OPEN.json. It writes acceptance_final.json and refuses to
 overwrite it. No flags: the pass line is in cluster2_constants.py.
 
@@ -62,6 +63,8 @@ def main(argv):
         raise W.Refused("the cluster table does not match its frozen record")
     key = json.load(open(os.path.join(out, "a5_key_DO_NOT_OPEN.json"), encoding="utf-8"))
     items, draws = key["items"], key["draws_per_version"]
+    if os.path.abspath(r1) == os.path.abspath(r2) or W.file_sha256(r1) == W.file_sha256(r2):
+        raise W.Refused("the two ratings files are the same file or identical; A5 needs two separate raters")
     raters = []
     for path in (r1, r2):
         got = read_ratings(path, items)

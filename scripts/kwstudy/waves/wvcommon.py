@@ -28,16 +28,35 @@ def _load(path, name):
     return raw, mod
 
 
+def load_checked(folder, const_file, lock_file, name):
+    """-> (constants module, sha256). The lock file is READ, never executed (two lines are parsed); the constants'
+    bytes are hashed and compared BEFORE they are executed, so an edited constants file never runs (review finding
+    7, Dec 2 2026). Then the very bytes that were hashed are executed. Refused on any mismatch."""
+    import re
+    with open(os.path.join(folder, lock_file), encoding="utf-8") as fh:
+        lock = fh.read()
+    ms = re.findall(r'^EXPECTED_SHA256 = "([0-9a-f]{64})"$', lock, re.M)
+    mv = re.findall(r"^VERSION = (\d+)$", lock, re.M)
+    if len(ms) != 1 or len(mv) != 1:
+        raise Refused(f"{lock_file}: cannot read exactly one EXPECTED_SHA256 and one VERSION")
+    path = os.path.join(folder, const_file)
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    have = hashlib.sha256(raw).hexdigest()
+    if have != ms[0]:
+        raise Refused(f"{const_file} sha256 {have} does not match the recorded {ms[0]} "
+                      "(constants are never edited in place: dated design addendum + new version)")
+    mod = types.ModuleType(name)
+    mod.__file__ = path
+    exec(compile(raw, path, "exec"), mod.__dict__)
+    if getattr(mod, "VERSION", None) != int(mv[0]):
+        raise Refused(f"{const_file} VERSION {getattr(mod, 'VERSION', None)} != lock VERSION {mv[0]}")
+    return mod, have
+
+
 def load_constants(folder=HERE):
     """-> constants module with C.SHA256 and C.STAMP set; Refused when the hash does not match the lock."""
-    raw, C = _load(os.path.join(folder, "wave_constants.py"), "wave_constants")
-    _, L = _load(os.path.join(folder, "wave_constants_lock.py"), "wave_constants_lock")
-    have = hashlib.sha256(raw).hexdigest()
-    if have != L.EXPECTED_SHA256:
-        raise Refused(f"wave_constants.py sha256 {have} does not match the recorded {L.EXPECTED_SHA256} "
-                      "(constants are never edited in place: dated design addendum + new version)")
-    if C.VERSION != L.VERSION:
-        raise Refused(f"wave_constants.py VERSION {C.VERSION} != lock VERSION {L.VERSION}")
+    C, have = load_checked(folder, "wave_constants.py", "wave_constants_lock.py", "wave_constants")
     C.SHA256 = have
     C.STAMP = {"constants_version": C.VERSION, "constants_sha256": have}
     return C

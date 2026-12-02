@@ -27,7 +27,7 @@ Outputs (OUT_DIR), none of which holds an account:
 RAM: about 13 bytes per (account used, sub) pair; September 2026 measured 87.7 million pairs = about 1.2 GB, peak
 under 3 GB. Progress lines go to stdout at every stage and at most once a minute inside one (owner rule).
 """
-import hashlib, json, os, sys, time
+import json, os, sys, time
 import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh
@@ -43,14 +43,7 @@ DAY = 86400
 # ---------------------------------------------------------------- constants gate and progress
 def load_constants2(folder=HERE):
     """-> the cluster2 constants module with SHA256 set; Refused when the hash does not match the lock."""
-    raw, K = W._load(os.path.join(folder, "cluster2_constants.py"), "cluster2_constants")
-    _, L = W._load(os.path.join(folder, "cluster2_constants_lock.py"), "cluster2_constants_lock")
-    have = hashlib.sha256(raw).hexdigest()
-    if have != L.EXPECTED_SHA256:
-        raise W.Refused(f"cluster2_constants.py sha256 {have} does not match the recorded {L.EXPECTED_SHA256} "
-                        "(constants are never edited in place: dated design addendum + new version)")
-    if K.VERSION != L.VERSION:
-        raise W.Refused(f"cluster2_constants.py VERSION {K.VERSION} != lock VERSION {L.VERSION}")
+    K, have = W.load_checked(folder, "cluster2_constants.py", "cluster2_constants_lock.py", "cluster2_constants")
     K.SHA256 = have
     return K
 

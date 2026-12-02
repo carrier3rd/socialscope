@@ -217,12 +217,17 @@ def main(argv):
 
     # ---- wave threads and t0
     W_ = []
+    # participants grouped by wave once (stable sort keeps each wave's rows in their original order); the Dec 1 2026
+    # September run scanned all participant rows once per wave (47,055 waves). Same rows, same order, same results.
+    po = np.argsort(P["w"], kind="stable") if len(P["w"]) else np.empty(0, np.int64)
+    pw_s = P["w"][po] if len(P["w"]) else np.empty(0, np.int64)
     for w in range(nw):
-        m = P["w"] == w
+        lo, hi = np.searchsorted(pw_s, w, "left"), np.searchsorted(pw_s, w, "right")
+        m = po[lo:hi]
         accs = np.unique(P["a"][m])
         rec = {"wave": w, "s": int(waves["s"][w]), "onset_h": int(waves["onset_h"][w]), "peak_h": int(waves["peak_h"][w]),
                "end_h": int(waves["end_h"][w]), "accounts": accs, "thread": None}
-        if m.any():
+        if len(m):
             th, a, t = P["th"][m], P["a"][m], P["t"][m]
             best = None
             for x in np.unique(th):
@@ -392,8 +397,9 @@ def main(argv):
         mf = np.isin(fp["a"], mine)
         fa, fs_, fn = fp["a"][mf], fp["s"][mf], fp["n"][mf].astype(np.int64)
         fc = np.array([fine_of.get(int(x), 0) for x in fs_], np.int64)
+        go = np.argsort(fa, kind="stable"); fa_s = fa[go]       # group rows by account once (order kept)
         for a in np.unique(fa).tolist():
-            mm = fa == a
+            mm = go[np.searchsorted(fa_s, a, "left"):np.searchsorted(fa_s, a, "right")]
             home[a] = (home_cluster(C, fc[mm], fn[mm]), int(fn[mm].sum()))
         # roamers: all of the account's arrivals in the month
         ma = np.isin(ar["a"], mine)
@@ -405,8 +411,9 @@ def main(argv):
             j = np.searchsorted(nmkey_s, q); jj = np.minimum(j, max(len(nmkey_s) - 1, 0))
             hit = (j < len(nmkey_s)) & (nmkey_s[jj] == q) if len(nmkey_s) else np.zeros(len(q), bool)
             named[:, i] = hit & (nmt_s[jj] < at)
+        go = np.argsort(aa, kind="stable"); aa_s = aa[go]
         for a in mine.tolist():
-            mm = aa == a
+            mm = go[np.searchsorted(aa_s, a, "left"):np.searchsorted(aa_s, a, "right")]
             roamer[a] = roamer_flags(C, ac[mm], named[mm], home.get(a, (0, 0))[0])
         # active in the linking sub in the 28 days before t0 (first-seen query)
         need = [(a, s) for (a, s) in link_need if (a >> 58) == k]
@@ -416,8 +423,12 @@ def main(argv):
                 x = W.read_fsx(os.path.join(d, "firstseen", f"b{k:02d}.fsx.zst"))
                 ia.append(x[0]); is_.append(x[1]); it0.append(x[2]); it1.append(x[3])
             ia, is_, it0, it1 = (np.concatenate(x) for x in (ia, is_, it0, it1))
+            # sort the index rows by (account, sub) once, then look each pair up; the Dec 1 2026 run scanned every
+            # index row once per pair. Only .any() is taken over the rows, so their order does not matter.
+            io = np.lexsort((is_, ia)); ia, is_, it0, it1 = ia[io], is_[io], it0[io], it1[io]
             for a, s in need:
-                mm = (ia == np.uint64(a)) & (is_ == np.uint64(s))
+                lo, hi = np.searchsorted(ia, np.uint64(a), "left"), np.searchsorted(ia, np.uint64(a), "right")
+                mm = lo + np.flatnonzero(is_[lo:hi] == np.uint64(s))
                 for wv, t0 in link_need[(a, s)]:
                     linked_active[(wv, a)] = bool(((it0[mm].astype(np.int64) < t0) &
                                                   (it1[mm].astype(np.int64) >= t0 - C.LOOKBACK_S)).any())

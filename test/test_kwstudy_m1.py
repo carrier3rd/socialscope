@@ -654,6 +654,52 @@ class V3SimilarSub(M1Base):
         self.assertIn("not available", row["mh_matched"]["check_status"])
         self.assertIsNone(row["mh_similar_sub"]["low_confidence_same_sub_interval_excludes_estimate"])
 
+    def ne2_world(self, reg_inv_every, n=40):
+        """Same sub for both arms. Outsiders: visible 1 in 2, invisible 1 in 4 (outsider RR 2). Regulars: every
+        visible thread, invisible every reg_inv_every-th thread."""
+        w, out = World(), set()
+        t0 = T0 + 22 * D
+        for k in range(n):
+            t = t0 + k * 60
+            p = w.post("a", "Hasan Piker clip", ["hasan.A_name"], t)
+            q = w.post("a", "hasanabi clip", ["hasan.A_handle"], t)
+            w.reply("t3_" + p, "a", f"rv{k}", t + 300)
+            if k % reg_inv_every == 0:
+                w.reply("t3_" + q, "a", f"ri{k}", t + 300)
+            if k % 2 == 0:
+                out.add(f"v{k}"); w.reply("t3_" + p, "a", f"v{k}", t + 600)
+            if k % 4 == 0:
+                out.add(f"i{k}"); w.reply("t3_" + q, "a", f"i{k}", t + 600)
+        return w, out
+
+    def test_ne2_regulars_control(self):
+        # regulars unaffected by spelling: outsider RR 2, regular RR 1, ratio 2
+        w, out = self.ne2_world(1)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        ne = res["tables"]["post|hasan|s1"]["ne2_regulars"]
+        self.assertEqual(ne["declared"]["arm"], "inv_accidental")
+        arm = ne["arms"]["inv_accidental"]
+        self.assertEqual(arm["headline_level"], "same_sub")
+        lv = arm["levels"]["same_sub"]
+        self.assertAlmostEqual(lv["outsiders"]["rr_mh"], 2.0, places=3)
+        self.assertAlmostEqual(lv["regulars"]["rr_mh"], 1.0, places=3)
+        self.assertAlmostEqual(lv["outsider_rr_over_regular_rr"]["est"], 2.0, places=3)
+        self.assertEqual(res["ne2_headline"]["value"], arm)
+        self.assertNotIn("ne2_regulars", res["tables"]["comment|hasan|s1"])        # post unit only
+        # regulars hit as hard as outsiders (1 in 2): the spelling costs both alike, ratio 1
+        w, out = self.ne2_world(2)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        lv = res["tables"]["post|hasan|s1"]["ne2_regulars"]["arms"]["inv_accidental"]["levels"]["same_sub"]
+        self.assertAlmostEqual(lv["outsider_rr_over_regular_rr"]["est"], 1.0, places=3)
+
+    def test_ne2_small_arm_is_counts_only(self):
+        w, out = self.ne2_world(1, n=20)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        arm = res["tables"]["post|hasan|s1"]["ne2_regulars"]["arms"]["inv_accidental"]
+        self.assertEqual(arm["headline_level"], "none: counts only")
+        self.assertNotIn("outsider_rr_over_regular_rr", arm["levels"]["same_sub"])
+        self.assertEqual(arm["levels"]["same_sub"]["matched_inv_threads"], 20)
+
     def test_helpers(self):
         m = self.m
         ts = lambda *a: int(datetime.datetime(*a, tzinfo=datetime.timezone.utc).timestamp())

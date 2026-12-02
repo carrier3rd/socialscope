@@ -161,6 +161,22 @@ DEV_HEADLINE = {"table": "post|hasan|s1",
                         "same-sub output was read, so September is not clean for the same-sub check; every other "
                         "number is exploratory."}
 
+# NE2 (owner go Dec 2 2026; design 9.5 "NE2"): regular commenters as a built-in control for M1b. Post unit only,
+# DESCRIPTION, no verdict. Regular outcome = the thread post drew at least one direct reply within 7 days from an
+# account NOT new to the sub (new_to_sub False; unknown left out). Per arm and matching level: the outsider MH ratio,
+# the regular MH ratio (same groups, same sub resampling draws) and outsider ratio / regular ratio. Above 1 = the
+# spelling costs outsiders more than regulars. Arms: inv_accidental (glued, misspelt, split; no dodge spelling) is
+# NE2's own; inv_on (M1b's pooled arm) for comparison; dodge spellings apart, never pooled into NE2's arm.
+# Levels: same sub (L2) and M1b's similar subs (L3); the same-poster level of the draft (L1) is dropped (September
+# had 21 subs holding both spellings at all). Headline level = same sub if it has NE2_MIN_INV matched invisible
+# threads, else similar subs if it has; else counts only.
+NE2_MIN_INV = 30
+NE2_ARMS = ("inv_accidental", "inv_on", "inv_on:dodge")
+NE2_HEADLINE = {"table": "post|hasan|s1", "arm": "inv_accidental",
+                "statistic": "outsider MH ratio / regular MH ratio, vis_on over inv_accidental, at the headline level",
+                "note": "declared Dec 2 2026 before any regular-commenter number was computed; the outsider half is "
+                        "M1b's development contrast and has been read; description only, counts in no scorecard"}
+
 # [v3] design 8.2 (b4d67bb): similar-sub matching groups for M1b
 WINDOW0 = 1780358400                # 2026-06-02 00:00 UTC, start of window E1; windows are 14 days (design calendar)
 WINDOW_S = 14 * 86400
@@ -841,6 +857,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 drops["invisible_item_in_comment_exposed_thread"] += 1; continue
             if kinds & HEADLINE_KINDS:
                 arms["inv_on"].append(key)
+                if "dodge" not in kinds:
+                    arms["inv_accidental"].append(key)      # NE2: accidental spellings only
                 if any(it["per"][nm][2] == "A" for nm, _ in inv_on):
                     arms["inv_A"].append(key)
             else:
@@ -881,7 +899,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                   age=age, size=size_bin(it["size"]),
                                   stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
                                   stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
-                                  items=n_items, rep=0, out=0, unknown=0, comment_exposed_out=0,
+                                  items=n_items, rep=0, out=0, reg=0, unknown=0, comment_exposed_out=0,
                                   out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
                                   base=[], drops=collections.Counter(reply_drops.get(key, {})))
             for ah, out, t, am, bm, hb, sub, b in reps.get(key, ()):
@@ -904,6 +922,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                             r["out_anchor"] += 1
                         elif bm & gbits:
                             r["out_bare_only"] += 1
+                else:
+                    r["reg"] += 1                    # NE2: a reply from an account not new to the sub
         return th
 
     def summarize(th, tag, nboot):
@@ -941,11 +961,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
              "top5_subs_share_of_threads": round(sum(c for _, c in subs.most_common(5)) / n, 4)}
         return s, boot_means(y, rng_for("crude|" + tag), nboot)
 
-    def mh_matched(thv, thu, tag, nboot, key="stratum", min_vis=30, min_inv=200, note=None):
+    def mh_matched(thv, thu, tag, nboot, key="stratum", min_vis=30, min_inv=200, note=None, outcome="out"):
         """MH risk ratio of threads with an outsider reply within matching groups; interval by resampling whole subs
         (design 8.2: threads in one sub are not independent). key: a record field, or a function record -> group
         (None = the thread cannot be placed and is counted as unmatched). Every thread of both arms in a group that
-        holds both arms is used (no sampling down); a one-arm group adds nothing."""
+        holds both arms is used (no sampling down); a one-arm group adds nothing. outcome "reg" (NE2) counts threads
+        with a regular reply instead; the groups and, for the same tag, the resampling draws are the same."""
         kf = key if callable(key) else (lambda r: r[key])
         st = collections.defaultdict(lambda: [0, 0, 0, 0])
         rec = []
@@ -956,11 +977,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 if g is None:
                     unplaced[arm] += 1; continue
                 s = st[g]
+                y = r[outcome] > 0
                 if arm == 0:
-                    s[0] += r["out"] > 0; s[1] += 1
+                    s[0] += y; s[1] += 1
                 else:
-                    s[2] += r["out"] > 0; s[3] += 1
-                rec.append((arm, g, r["sub"], r["out"] > 0))
+                    s[2] += y; s[3] += 1
+                rec.append((arm, g, r["sub"], y))
         both = {k: v for k, v in st.items() if v[1] and v[3]}
         if not both:
             return {"strata": 0, "threads_not_placed": unplaced, "note": note}, None
@@ -1087,6 +1109,42 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                                             "inv_threads_with_outsider")}
         return sim, dd, same, sd
 
+    def ne2_block(ths, tag, group):
+        """NE2 (design 9.5): outsiders against regulars, per arm and matching level; description only."""
+        res = {"declared": NE2_HEADLINE if tag == NE2_HEADLINE["table"] else None, "arms": {}}
+        for arm in NE2_ARMS:
+            if arm not in ths or "vis_on" not in ths:
+                res["arms"][arm] = {"note": "an arm is empty"}; continue
+            levels = {}
+            for lvl, key, sfx in (("same_sub", "stratum", ""),
+                                  ("similar_sub", sim_key_for(group) if sim_ready else None, "|sim")):
+                if key is None:
+                    levels[lvl] = {"matched_inv_threads": 0, "note": "similar-sub matching " + str(sim_why)}; continue
+                t = f"{tag}|ne2|{arm}{sfx}"        # one tag for both outcomes: same sub draws, so the ratio pairs
+                o, do = mh_matched(ths["vis_on"], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
+                                   min_inv=NE2_MIN_INV, outcome="out")
+                g, dg = mh_matched(ths["vis_on"], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
+                                   min_inv=NE2_MIN_INV, outcome="reg")
+                n_inv = o.get("inv_threads", 0)
+                lv = {"matched_inv_threads": n_inv, "matched_vis_threads": o.get("vis_threads", 0),
+                      "strata": o.get("strata", 0), "subs": o.get("subs")}
+                if n_inv < NE2_MIN_INV:
+                    lv["note"] = f"counts only: under {NE2_MIN_INV} matched invisible threads"
+                else:
+                    for nm_, row_ in (("outsiders", o), ("regulars", g)):
+                        lv[nm_] = {"rr_mh": row_.get("rr_mh"), "ci_subcluster": row_.get("ci_subcluster"),
+                                   "vis_threads_with": row_.get("vis_threads_with_outsider"),
+                                   "inv_threads_with": row_.get("inv_threads_with_outsider")}
+                    ro, rg = o.get("rr_mh"), g.get("rr_mh")
+                    lv["outsider_rr_over_regular_rr"] = {
+                        "est": round(ro / rg, 4) if (ro is not None and rg) else None,
+                        "ci": ci_ratio(ratio_draws(do, dg)) if (do is not None and dg is not None) else None}
+                levels[lvl] = lv
+            head = next((l for l in ("same_sub", "similar_sub") if levels[l]["matched_inv_threads"] >= NE2_MIN_INV),
+                        None)
+            res["arms"][arm] = {"levels": levels, "headline_level": head or "none: counts only"}
+        return res
+
     results_tables, mh_store, crude_store = {}, {}, {}
     sim_store = {}
     arm_drops = {}
@@ -1124,6 +1182,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 else:
                     row["mh_matched"] = {"strata": 0, "note": "an arm is empty"}
                     row["mh_similar_sub"] = {"strata": 0, "note": "an arm is empty"}
+                if unit == "post":
+                    row["ne2_regulars"] = ne2_block(ths, tag, group)
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
                 results_tables[tag] = row
         # each target against the pooled placebo names
@@ -1202,6 +1262,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                     if biased else "first-seen index"},
         "dev_headline": dict(DEV_HEADLINE, value=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_similar_sub"),
                              same_sub_check=results_tables.get(DEV_HEADLINE["table"], {}).get("mh_matched")),
+        "ne2_headline": dict(NE2_HEADLINE, value=(results_tables.get(NE2_HEADLINE["table"], {}).get("ne2_regulars")
+                                                  or {}).get("arms", {}).get(NE2_HEADLINE["arm"])),
         "matching": {"primary": "mh_similar_sub" if sim_ready else "NONE: similar-sub " + str(sim_why),
                      "check": "mh_matched (same sub)",
                      "activity_source": getattr(act, "label", None) if act is not None else None,

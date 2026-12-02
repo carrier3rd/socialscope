@@ -37,7 +37,7 @@ def main():
     if os.path.exists(F.EXCLUDED):
         sys.exit("the exclusion file already exists; not writing it again")
     drawn = {u.lower(): u for u in F.read_users()}
-    first, days, ignored, n = {}, set(), 0, 0
+    first, days, ignored, n, last_hour = {}, set(), 0, 0, False
     for r in bi.iter_records(files):
         try:
             t = float(r.get("created_utc") or 0)
@@ -49,6 +49,7 @@ def main():
             continue
         if t >= F.OLD_TEST_START:
             days.add(datetime.fromtimestamp(t, F.ET).strftime("%Y-%m-%d"))
+            last_hour = last_hour or t >= F.OUTCOME_START - 3600
         u = bi.extract_username(r)
         if u and u.lower() in drawn:
             first[u.lower()] = min(first.get(u.lower(), t), t)
@@ -56,6 +57,11 @@ def main():
     missing = sorted(want - days)
     if missing:
         sys.exit(f"the files do not cover every day from Nov 3 to Nov 30; no listing seen on: {', '.join(missing)}")
+    # review finding 5 (Dec 2 2026): every day present does not mean the last hour is; Nov 2026 had >= 57 listings
+    # in every hour, so an empty final hour means the pull stopped early
+    if not last_hour:
+        sys.exit("no listing in the final hour before Dec 1: the pull probably stopped an hour early "
+                 "(re-pull with --utc-offset -5)")
     with open(F.EXCLUDED, "w", encoding="utf-8", newline="\n") as fh:
         for k in sorted(first):
             fh.write(drawn[k] + "\n")

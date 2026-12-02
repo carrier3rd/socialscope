@@ -110,6 +110,10 @@ class TestFwd1Rules(unittest.TestCase):
                 fh.write("".join(json.dumps(r) + "\n" for r in recs[1:]))
             with self.assertRaises(SystemExit):
                 S1.read_window([p])                        # Nov 3 has no listing
+            with open(p, "w") as fh:                       # every day, but nothing in the final hour (finding 5)
+                fh.write("".join(json.dumps(r) + "\n" for r in recs[:-1]))
+            with self.assertRaises(SystemExit):
+                S1.read_window([p])
 
 
 class TestSums(unittest.TestCase):

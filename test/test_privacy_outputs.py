@@ -64,13 +64,20 @@ class ClaimsMatchesAreHashed(unittest.TestCase):
                              open(os.path.join(named, "spread.csv"), encoding="utf-8").read())
             # account levels from the hashed file match the named file
             claims.accounts(os.path.join(hashed, "matches.csv"), out_dir=hashed)
-            claims.accounts(os.path.join(named, "matches.csv"), out_dir=named)
+            claims.accounts(os.path.join(named, "matches.csv"), out_dir=named, salt="test-salt")
             lh, ln = _levels(os.path.join(hashed, "accounts.csv")), _levels(os.path.join(named, "accounts.csv"))
             self.assertEqual(lh, ln)
             self.assertEqual(len(lh), 3)
             acc = open(os.path.join(hashed, "accounts.csv"), encoding="utf-8").read()
             for n in NAMES:
                 self.assertNotIn(n, acc)
+            # review finding 6: from the NAMED matches.csv, a name-free accounts.csv still has no plain name, and its
+            # hashed ids are the same as the hashed run's
+            acc_n = open(os.path.join(named, "accounts.csv"), encoding="utf-8").read()
+            for n in NAMES:
+                self.assertNotIn(n, acc_n)
+            ids = lambda p: sorted(r["account"] for r in csv.DictReader(open(p, encoding="utf-8")))
+            self.assertEqual(ids(os.path.join(named, "accounts.csv")), ids(os.path.join(hashed, "accounts.csv")))
 
 
 def _load_analyze():

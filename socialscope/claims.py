@@ -182,7 +182,7 @@ def _authenticity(items, hist_share=None):
             "authenticity": level}
 
 
-def accounts(matches_csv, out_dir="claims", bot_flags=None, keep_names=False):
+def accounts(matches_csv, out_dir="claims", bot_flags=None, keep_names=False, salt=None):
     """Account pattern levels from matches.csv. bot_flags: a history.score or analyze.py accounts.csv to cross-check
     (matched on the same hashed or plain names). Writes accounts.csv (names dropped unless keep_names)."""
     m = list(csv.DictReader(open(matches_csv, encoding="utf-8")))
@@ -218,6 +218,13 @@ def accounts(matches_csv, out_dir="claims", bot_flags=None, keep_names=False):
                      "bot_flags": flagged.get(xs[0]["account"], flagged.get(a, "")),
                      **_authenticity(bad, ai_hist.get(xs[0]["account"], ai_hist.get(a)))})
     rows.sort(key=lambda r: ({"repeat_spreader": 0, "one_directional": 1, "one_off": 2}[r["level"]], -r["items"]))
+    # review finding 6 (Dec 2 2026): from a reveal="all" matches.csv the "account" column IS the plain name, so a
+    # name-free accounts.csv (keep_names=False) must hash it, exactly as spread(reveal="none") would have
+    if not keep_names and any(x.get("author") for x in m):
+        from . import salt as _salt
+        s = _salt.get(salt)
+        for r in rows:
+            r["account"] = _hash(s, r["account"])
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "accounts.csv"), "w", newline="", encoding="utf-8") as fh:
         if rows:

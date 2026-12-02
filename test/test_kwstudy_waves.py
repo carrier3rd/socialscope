@@ -488,11 +488,29 @@ class EndToEnd(unittest.TestCase):
                  os.path.join(t, "fs08"), os.path.join(t, "fs09"), os.path.join(t, "out"), "2026-09"])
         cls.detail = json.load(open(os.path.join(t, "out", "waves_detail_PRIVATE.json")))
         cls.report = json.load(open(os.path.join(t, "out", "report.json")))
-        cls.CL = CL
+        cls.CL, cls.OUT, cls.AT = CL, OUT, AT
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_outsiders_rerun_without_stage_is_refused(self):
+        # review finding 5: buckets are gone after a finished run; a rerun of this step alone must refuse, not read
+        # them as empty and overwrite good outputs
+        t = self.tmp
+        before = open(os.path.join(t, "work", "outsiders.json"), "rb").read()
+        with self.assertRaises(SystemExit):
+            self.OUT.main([os.path.join(t, "work"), os.path.join(t, "fs08"), os.path.join(t, "fs09"), "2026-09"])
+        self.assertEqual(open(os.path.join(t, "work", "outsiders.json"), "rb").read(), before)
+
+    def test_attribute_refuses_inputs_from_another_month(self):
+        # review finding 3: first-seen folders swapped (or another pass) are refused before anything is written
+        t = self.tmp
+        with self.assertRaises(SystemExit):
+            self.AT.main([os.path.join(t, "work"), os.path.join(t, "pass"), os.path.join(t, "clusters"),
+                          os.path.join(t, "streams"), os.path.join(t, "fs09"), os.path.join(t, "fs08"),
+                          os.path.join(t, "out_swapped"), "2026-09"])
+        self.assertFalse(os.path.exists(os.path.join(t, "out_swapped", "report.json")))
 
     def wave(self, key):
         th = np.base_repr(self.waves[key], 36).lower()

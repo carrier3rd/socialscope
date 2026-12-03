@@ -887,6 +887,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     arms["inv_accidental"].append(key)      # NE2: accidental spellings only
                 if any(it["per"][nm][2] == "A" for nm, _ in inv_on):
                     arms["inv_A"].append(key)
+                    if "dodge" not in kinds:
+                        arms["inv_A_accidental"].append(key)   # strict: tier A and an accidental spelling
             else:
                 arms["inv_other"].append(key)
             for k in kinds:
@@ -1138,21 +1140,22 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                                             "inv_threads_with_outsider")}
         return sim, dd, same, sd
 
-    def ne2_block(ths, tag, group):
-        """NE2 (design 9.5): outsiders against regulars, per arm and matching level; description only."""
-        res = {"declared": NE2_HEADLINE if tag == NE2_HEADLINE["table"] else None, "arms": {}}
-        for arm in NE2_ARMS:
-            if arm not in ths or "vis_on" not in ths:
+    def ne2_block(ths, tag, group, vis="vis_on", inv_arms=NE2_ARMS, declared=True):
+        """NE2 (design 9.5): outsiders against regulars, per arm and matching level; description only. With vis and
+        inv_arms given, the same table for other arms (the tier-A-only version of Dec 3 2026)."""
+        res = {"declared": NE2_HEADLINE if (declared and tag == NE2_HEADLINE["table"]) else None, "arms": {}}
+        for arm in inv_arms:
+            if arm not in ths or vis not in ths:
                 res["arms"][arm] = {"note": "an arm is empty"}; continue
             levels = {}
             for lvl, key, sfx in (("same_sub", "stratum", ""),
                                   ("similar_sub", sim_key_for(group) if sim_ready else None, "|sim")):
                 if key is None:
                     levels[lvl] = {"matched_inv_threads": 0, "note": "similar-sub matching " + str(sim_why)}; continue
-                t = f"{tag}|ne2|{arm}{sfx}"        # one tag for both outcomes: same sub draws, so the ratio pairs
-                o, do = mh_matched(ths["vis_on"], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
+                t = f"{tag}|ne2|{vis}|{arm}{sfx}"  # one tag for both outcomes: same sub draws, so the ratio pairs
+                o, do = mh_matched(ths[vis], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
                                    min_inv=NE2_MIN_INV, outcome="out")
-                g, dg = mh_matched(ths["vis_on"], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
+                g, dg = mh_matched(ths[vis], ths[arm], t, nboot, key=key, min_vis=NE2_MIN_INV,
                                    min_inv=NE2_MIN_INV, outcome="reg")
                 n_inv = o.get("inv_threads", 0)
                 lv = {"matched_inv_threads": n_inv, "matched_vis_threads": o.get("vis_threads", 0),
@@ -1162,6 +1165,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 else:
                     for nm_, row_ in (("outsiders", o), ("regulars", g)):
                         lv[nm_] = {"rr_mh": row_.get("rr_mh"), "ci_subcluster": row_.get("ci_subcluster"),
+                                   "p_one_sided_above_1": row_.get("p_one_sided_above_1"),
                                    "vis_threads_with": row_.get("vis_threads_with_outsider"),
                                    "inv_threads_with": row_.get("inv_threads_with_outsider")}
                     ro, rg = o.get("rr_mh"), g.get("rr_mh")
@@ -1317,6 +1321,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     row["mh_similar_sub"] = {"strata": 0, "note": "an arm is empty"}
                 if unit == "post":
                     row["ne2_regulars"] = ne2_block(ths, tag, group)
+                    # Dec 3 2026: the tier B/C posts turned out to be mostly about other people ("hassan" plus any
+                    # streamer-context word). The same contrasts on tier A only: an unambiguous form in the post.
+                    row["tier_a_only"] = ne2_block(ths, tag, group, vis="vis_A", inv_arms=("inv_A", "inv_A_accidental"),
+                                                   declared=False)
+                    row["tier_a_only"]["note"] = ("visible arm = vis_A; inv_A = every unsearchable spelling at tier A "
+                                                  "(the Lamp contrast, strict); inv_A_accidental = without dodge "
+                                                  "spellings (the Misprint contrast, strict)")
                 if tag in NE1_TABLES and "vis_on" in ths and "inv_accidental" in ths:
                     row["ne1"] = ne1_block(ths["vis_on"], ths["inv_accidental"], tag)
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))

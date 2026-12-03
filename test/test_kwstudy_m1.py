@@ -692,6 +692,36 @@ class V3SimilarSub(M1Base):
         lv = res["tables"]["post|hasan|s1"]["ne2_regulars"]["arms"]["inv_accidental"]["levels"]["same_sub"]
         self.assertAlmostEqual(lv["outsider_rr_over_regular_rr"]["est"], 1.0, places=3)
 
+    def test_name_checked_arms(self):
+        """Dec 3 2026: tier C posts join the arms only when the name check says they are about the person."""
+        w, out, nc = World(), set(), {}
+        t0 = T0 + 22 * D
+        for k in range(40):
+            t = t0 + k * 60
+            p = w.post("a", "hasan on youtube today", ["hasan.bare", "co.context"], t)       # tier C, visible
+            q = w.post("a", "hassan on youtube today", ["hasan.bare", "co.context"], t)      # tier C, misspelled
+            x = w.post("a", "my cousin hassan on youtube", ["hasan.bare", "co.context"], t)  # another Hassan
+            nc["t3_" + p] = nc["t3_" + q] = "hasan"
+            for th in (p, q, x):
+                w.reply("t3_" + th, "a", f"r{th}", t + 300)
+            if k % 2 == 0:
+                out.add(f"v{k}"); w.reply("t3_" + p, "a", f"v{k}", t + 600)
+            if k % 4 == 0:
+                out.add(f"i{k}"); w.reply("t3_" + q, "a", f"i{k}", t + 600)
+            out.add(f"x{k}"); w.reply("t3_" + x, "a", f"x{k}", t + 600)                      # must not count
+        aug = World(); aug.n = 10 ** 6
+        res, _ = self.m.run_months([("2026-08", aug.src, StubIndex(lambda *a: False)),
+                                    ("2026-09", w.src, StubIndex(lambda ah, sub, t: ah in out))],
+                                   self.cfg, self.anchors, nboot=200, log=lambda *_: None,
+                                   activity=StubActivity({"a": 5000}), topics=self.TOP, name_check=nc)
+        row = res["tables"]["post|hasan|s1"]
+        lv = row["name_checked"]["arms"]["inv_N_accidental"]["levels"]["same_sub"]
+        self.assertEqual((lv["matched_inv_threads"], lv["matched_vis_threads"]), (40, 40))
+        self.assertAlmostEqual(lv["outsiders"]["rr_mh"], 2.0, places=3)
+        self.assertEqual(row["tier_a_only"]["arms"]["inv_A_accidental"], {"note": "an arm is empty"})
+        res2, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)                     # no name check given
+        self.assertNotIn("name_checked", res2["tables"]["post|hasan|s1"])
+
     def test_ne2_small_arm_is_counts_only(self):
         w, out = self.ne2_world(1, n=20)
         res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)

@@ -615,13 +615,14 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print, *
 
 
 def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activity=None, topics=None,
-               items_range=None, next_replies=None):
+               items_range=None, next_replies=None, name_check=None):
     """activity: object with account_days(sub, lo, hi) -> int | None and label (or a callable months -> such an
     object, called after all months are read); topics: (groups dict, sha256, status) from load_topics; items_range:
     (lo, hi) epoch limits on item times (e.g. the design's pooled E3-W3); next_replies: {month: src} where src(stream)
     yields the NEXT month's direct replies to this month's posts (NE1: the July pass for June). For such a month,
     POSTS up to the month's end are eligible; comment items keep the 7-day month-end rule."""
     next_replies = next_replies or {}
+    name_check = name_check or {}        # "t3_<id>" -> person key the name check assigned (posts only; Dec 3 2026)
     """Several months pooled. parts: iterable of (month, src, index), consumed one month at a time (a caller can
     open each month's index lazily and let it go after). All months' items, threads and replies go into one set of
     tables; matching strata stay within sub with no month term, so threads are pooled across months."""
@@ -865,6 +866,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 arms[arm if pv else arm + "_comment_only"].append(key)
                 if arm == "vis_on" and pv and any(it["per"][nm][2] == "A" for nm in vis_on):
                     arms["vis_A"].append(key)
+                if arm == "vis_on" and pv and (any(it["per"][nm][2] == "A" for nm in vis_on)
+                                               or name_check.get(key) in vis_on):
+                    arms["vis_N"].append(key)           # tier A, or tier B/C that the name check says is the person
                 continue
             if not inv_on:
                 continue
@@ -889,6 +893,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     arms["inv_A"].append(key)
                     if "dodge" not in kinds:
                         arms["inv_A_accidental"].append(key)   # strict: tier A and an accidental spelling
+                if "dodge" not in kinds and (any(it["per"][nm][2] == "A" for nm, _ in inv_on)
+                                             or name_check.get(key) in {nm for nm, _ in inv_on}):
+                    arms["inv_N_accidental"].append(key)       # tier A, or tier B/C the name check assigns
             else:
                 arms["inv_other"].append(key)
             for k in kinds:
@@ -1328,6 +1335,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     row["tier_a_only"]["note"] = ("visible arm = vis_A; inv_A = every unsearchable spelling at tier A "
                                                   "(the Lamp contrast, strict); inv_A_accidental = without dodge "
                                                   "spellings (the Misprint contrast, strict)")
+                if unit == "post" and name_check:
+                    row["name_checked"] = ne2_block(ths, tag, group, vis="vis_N", inv_arms=("inv_N_accidental",),
+                                                    declared=False)
+                    row["name_checked"]["note"] = ("tier A posts plus tier B/C posts that the fixed-prompt name check "
+                                                   "says are about the person; no dodge spellings; visible arm = vis_N")
                 if tag in NE1_TABLES and "vis_on" in ths and "inv_accidental" in ths:
                     row["ne1"] = ne1_block(ths["vis_on"], ths["inv_accidental"], tag)
                 crude_store[tag] = (boots.get("vis_on"), boots.get("inv_on"))
@@ -1425,6 +1437,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                    "baseline_share_months": baselines,
                    "sealed_window_utc": list(SEALED), "nboot": nboot, "seed": SEED,
                    "headline_invisible_kinds": sorted(HEADLINE_KINDS),
+                   "name_check_posts_assigned": len(name_check),
                    "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD),
                    "dates": "items and replies dated in UTC; the design's US Eastern week edges are not applied here"},
         "s1_crosscheck": {"|".join(k): v for k, v in s1_check.items()},
@@ -1473,6 +1486,9 @@ def main(argv=None):
     ap.add_argument("--items-from", default=None, help="YYYY-MM-DD (UTC): first item day, e.g. 2026-06-30 for E3")
     ap.add_argument("--items-to", default=None, help="YYYY-MM-DD (UTC): items before this day, e.g. 2026-10-06")
     ap.add_argument("--nboot", type=int, default=NBOOT)
+    ap.add_argument("--name-check", default=None,
+                    help="name-check answers for posts (JSONL of id/about/why); needs --expect-name-check-sha256")
+    ap.add_argument("--expect-name-check-sha256", default=None)
     ap.add_argument("--next-replies", action="append", default=[],
                     help="MONTH=FOLDER: the next month's direct replies to MONTH's posts (NE1: "
                          "2026-06=...dumps/kwstudy/2026-06_julreplies); checked against its SHA256SUMS")
@@ -1544,7 +1560,18 @@ def main(argv=None):
         nxt[m] = file_source(folder)
         log(f"{m}: next month's replies to its posts from {folder} (sha256 checked)")
     activity = load_activity(a.index, SEALED)
-    results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log, activity=activity,
+    name_check = {}
+    if a.name_check:
+        raw_nc = open(a.name_check, "rb").read()
+        if not a.expect_name_check_sha256 or sha256_bytes(raw_nc) != a.expect_name_check_sha256:
+            sys.exit(f"name-check file sha256 {sha256_bytes(raw_nc)} does not match --expect-name-check-sha256; stopping")
+        for line in raw_nc.decode("utf-8").splitlines():
+            if line.strip():
+                j = json.loads(line)
+                if j["about"] in cfg:
+                    name_check["t3_" + j["id"]] = j["about"]
+        log(f"name check: {len(name_check):,} posts assigned to a listed person")
+    results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log, activity=activity, name_check=name_check,
                                 topics=topics if topics[0] is not None else None, items_range=items_range,
                                 next_replies=nxt)
     with open(__file__, "rb") as fh:

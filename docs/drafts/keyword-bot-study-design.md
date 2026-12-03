@@ -1376,6 +1376,16 @@ with every result: the check asks whether a thread is ABOUT a person, while the 
 only say the post NAMES them (10 of the 14 unambiguous September wave threads name a person in passing). The two
 are reported apart (`labelled_waves_moved_from_bare_name_only` in the report).
 
+**The name check on Lamp's posts (owner decision Dec 3 2026: "I trust the model, go ahead").** The same prompt,
+version 1, is run on every Hasan post of tier B or C in the development window (Jun 30 - Oct 5 2026; 2,076 posts:
+442 unsearchable, 1,634 searchable), blind as before (text and subreddit only, shuffled, no arm or tier shown).
+Holmes proposed a second blind read of about 30 of these by the owner, because they are a harder set than the wave
+threads; the owner chose to rely on the 38-of-40 read above. That choice is recorded here as a limit: the check
+has no owner validation on this set. Use in `m1_sep.py` (development only, nothing frozen): `--name-check FILE`
+with `--expect-name-check-sha256`; new arms `vis_N` (tier A, or tier B/C the check assigns to the person) and
+`inv_N_accidental` (the same for unsearchable spellings, dodge spellings left out because `molestan` is an ordinary
+Spanish word); the block `name_checked` sits beside `tier_a_only` in each post table. "none" and "unsure" stay out.
+
 ## 10. The claim index and the coordination tests
 
 ### 10.1 Claim index

@@ -166,9 +166,12 @@ def cell(n):
 
 
 # ---------------------------------------------------------------- data and API
+MONTHS = ("2026-09", "2026-10")      # set from the chosen window in main()
+
+
 def load(posts_dir, targets):
     import duckdb
-    files = [os.path.join(posts_dir, f"{m}.parquet").replace("\\", "/") for m in ("2026-09", "2026-10")]
+    files = [os.path.join(posts_dir, f"{m}.parquet").replace("\\", "/") for m in MONTHS]
     for f in files:
         if not os.path.exists(f):
             sys.exit(f"missing {f}")
@@ -191,7 +194,7 @@ def load(posts_dir, targets):
 
 def _src(posts_dir, kind="posts"):
     base = posts_dir if kind == "posts" else os.path.join(os.path.dirname(posts_dir.rstrip("/\\")), "follows")
-    files = [os.path.join(base, f"{m}.parquet").replace("\\", "/") for m in ("2026-09", "2026-10")]
+    files = [os.path.join(base, f"{m}.parquet").replace("\\", "/") for m in MONTHS]
     return "read_parquet([" + ",".join(f"'{f}'" for f in files) + "])"
 
 
@@ -298,17 +301,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--posts-dir", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--window", default="main", choices=sorted(C.WINDOWS), help="a named window from fl_constants")
     ap.add_argument("--targets", default=os.path.join(HERE, "..", "config", "targets.yaml"))
     a = ap.parse_args(argv)
     if os.path.exists(os.path.join(a.out, "faultline_bsky_v3.json")):
         sys.exit("output exists; not overwriting")
     csha = check_constants()
+    global MONTHS
+    w_from, w_to, MONTHS = C.WINDOWS[a.window]
     import yaml
     cfg = yaml.safe_load(open(a.targets, encoding="utf-8"))
     targets = {x["did"]: side for side in C.SIDES for x in cfg["sides"][side]}
-    say(f"start: {len(targets)} target accounts, constants v{C.VERSION} {csha[:12]}")
+    say(f"start: {len(targets)} target accounts, constants v{C.VERSION} {csha[:12]}, window {a.window} {w_from} to {w_to}")
     tp, rep = load(a.posts_dir, targets)
-    lo, hi = epoch(C.LANDFALL_FROM), epoch(C.LANDFALL_TO)
+    lo, hi = epoch(w_from), epoch(w_to)
     post_target = {u: d for u, d, _, _ in tp}
     land = {u: (d, t) for u, d, t, top in tp if top and lo <= t < hi}
     history = collections.defaultdict(list)
@@ -418,7 +424,7 @@ def main(argv=None):
            "credit": "Data from tiago.zip/datasets",
            "constants_version": C.VERSION, "constants_sha256": csha, "script_sha256":
            hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest(),
-           "landfall_window_utc": [C.LANDFALL_FROM, C.LANDFALL_TO], "quotes_not_read": qfail,
+           "window": a.window, "landfall_window_utc": [w_from, w_to], "months": list(MONTHS), "quotes_not_read": qfail,
            "like_lists_read": len(want), "like_lists_failed": lfail,
            "wave_path_arrivals_by_route": {k: cell(v) for k, v in by_kind.items()}, "sides": {}}
     for side in C.SIDES:

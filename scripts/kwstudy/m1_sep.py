@@ -1035,6 +1035,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                "inv_threads_outside_matched_strata": len(thu) - nu,
                "threads_not_placed": unplaced,
                "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci_ratio(draws),
+               # one-sided p for "the ratio is above 1" (design 15, M1b): the share of sub-resampling draws at or
+               # below 1; non-finite draws count as above 1 only when the invisible arm had no event in that draw
+               "p_one_sided_above_1": round(float(np.mean(np.where(np.isfinite(draws), draws, np.inf) <= 1.0)), 5),
                "minimum": {"vis": min_vis, "inv": min_inv},
                "meets_design_minimum": bool(nv >= min_vis and nu >= min_inv),
                "thread_size_matching": (SIZE_PROXY_NOTE if key == "stratum_size_proxy" else

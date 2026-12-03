@@ -1910,7 +1910,7 @@ threads and accounts, not replies.
 | # | Form | Range set from | Label |
 |---|---|---|---|
 | M1a (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
-| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a, T2b and T3 pooled (Nov 17 to Dec 31, 2026; what is pooled if a dump never appears is fixed in section 16), for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. | E3-W3 pooled (section 14) | search-driven |
+| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a, T2b and T3 pooled (Nov 17 to Dec 31, 2026; what is pooled if a dump never appears is fixed in section 16), for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. **Changed by owner decisions, Dec 3 2026 (the text above is kept as first written; the predictions file governs):** the unit is the **comment**, not the post: a tier A comment in a thread whose post does not name the target, one counted comment per thread, findable against accidental unfindable spellings only (no dodge spellings; section 8.2, "M1b redefined on comments"). Minimum: 150 matched invisible **and** 300 matched visible threads at the similar-sub level. r0 = 1.25. Miss: not a hit, and the upper end of the two-sided 95% interval is below 1.25. A hit whose upper end is also below 1.25 is reported as **"hit, smaller than 1.25"**. With no outsider thread at all in the invisible arm, the bound is stated and Fisher's exact test on the matched counts decides (section 16). | E3-W3 pooled (section 14); the comment unit: Jun-Oct pooled, topic table v2 (Dec 3 2026) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
 | P1 (descriptive as written, no verdict; its natural-experiment version P1-NE is a CONDITIONAL PRIMARY, section 9.5) | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
 | U1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
@@ -1998,6 +1998,20 @@ Holm across seven.)
   below. A count range ("between m and n") is scored on the estimate only and is labelled descriptive: it has no
   error control. When a comparison arm has zero events in n units, the result states the upper bound (about 3/n)
   and never an infinite ratio.
+  - **M1b, owner decisions Dec 3 2026 (after the independent review of the Lamp test; the predictions file
+    governs).** (a) *Miss* uses the upper end of the two-sided 95% resampling interval that `m1_sep.py` reports
+    (its 97.5th percentile), not the one-sided 95% limit worded above; a miss is slightly harder to reach. An
+    interval end the script writes as "unbounded" is read as infinity. (b) *Hit and miss together.* A result can
+    pass the one-sided test and also have its upper end below r0 = 1.25. It is then reported as **"hit, smaller
+    than 1.25"** (`hit_small` in the scorer): an effect, smaller than the smallest ratio worth caring about. It is
+    a fifth outcome for M1b, not a miss. (c) *Zero events in the invisible arm.* With no matched invisible thread
+    drawing an outsider, no ratio is reported. The result states the bound (invisible rate under about 3/n; ratio
+    at least the visible rate over 3/n), and the outcome is decided by Fisher's exact test on the matched counts,
+    one-sided, as pinned below for events that are not rare: hit under 0.05, otherwise undetermined. That test
+    ignores the matching groups and is used in this case only. (d) In the one-sided p, a resample with no event
+    in either arm counts as "at or below 1". (e) The scorer scores only the registered run (resamples, seed,
+    matching, index, pinned hashes, months and item window as listed in the predictions file) and answers
+    "unscorable" with the reason otherwise.
 - **The exact test, pinned.** For each arm there is a count of events k and an exposure E (the number of units
   that could have had the event: threads for M1a and U1, account-windows for K3 and Q1). The exposures differ
   between arms, so they enter the test:
@@ -2056,7 +2070,11 @@ Holm across seven.)
     available". For orientation, from the September development month (first primary target, posts): 313
     invisible and 1,048 visible threads before matching, about 40% of threads in each arm drawing an outsider.
     That is a ceiling of about 190 invisible threads in a 14-day window and about 570 in the three test windows
-    pooled; the number that survives matching is lower and comes from the rerun. At a 40% base rate, the smallest
+    pooled; the number that survives matching is lower and comes from the rerun. (**Owner decision Dec 3 2026:**
+    for the comment unit of section 8.2 the minimum is the same, 150 matched invisible **and** 300 matched visible
+    threads at the similar-sub level, and the scorer enforces both; its first version asked for 30 invisible only.
+    The orientation figures in this bullet are for the post unit and are kept as written. For the comment unit,
+    the two-week rehearsal check, Sep 8-21 2026, had 245 matched invisible threads.) At a 40% base rate, the smallest
     ratio detectable with 80% power (one-sided 5%) is about 1.28 with 200 invisible and 600 visible threads, about
     1.33 with 150 and 450, and about 1.8 with the 31 and 302 that same-sub matching gave. Threads cluster within
     subs, which widens all of these. So the lower minimum costs little power; the real cost of the change is the
@@ -2076,6 +2094,15 @@ Holm across seven.)
     - November missing: T2a + T2b + T3 plus the reserve window.
     - Both missing: the reserve window alone, and M1b is unscorable if it is under the minimum.
     The reserve window is not added when both dumps appear.
+    **Dec 3 2026 (independent review of the Lamp test; for the owner to confirm with the predictions file).** The
+    fallbacks above cannot be run as written: `m1_sep.py` never reads the sealed reserve window, and a row from it
+    stops the run. The predictions file therefore fixes its own list, which governs for M1b: no January 2027 data,
+    items through Dec 24; no December dump or no November dump, unscorable. Two more things the review found are
+    stated there: comments in a month's last 7 days are used only with the next month's replies (an extra pass
+    over that month's comment dump, each reply checked against its own month's first-seen index); and threads of
+    the design window that starts Nov 17 are not placed in a similar-sub group, because that window's 28-day
+    look-back (UTC days) starts Oct 20 00:00 UTC and the seal runs to Oct 20 04:00 UTC. October is read for the
+    mention look-back only. The power table below predates all of this.
 
     Power under each case, at the ceiling (every invisible thread matched, three visible threads for each, a 40%
     base rate, no allowance for clustering within subs; real figures will be lower):

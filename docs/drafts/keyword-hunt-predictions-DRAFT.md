@@ -1,9 +1,17 @@
 # Lamp (M1b): prediction to be frozen — DRAFT, not yet the frozen file
 
-> **Status: draft for the owner's OK and an independent review.** The freeze is the commit of this text, unchanged
-> except for this box, as `docs/keyword-hunt-predictions.md`. That commit also opens the test lock in
-> `scripts/kwstudy/m1_sep.py` (no record dated 2026-11-17 or later is read before it). Nothing from the test window
-> has been read.
+> **Status: DRAFT for the owner's OK, revised Dec 3 2026 after the independent review.** The freeze is the commit
+> of this text as `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this box
+> (the test lock refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has
+> been read.
+>
+> **Open before the freeze (owner):**
+> 1. *The first two weeks.* As the code stands, threads of the design window that starts Nov 17 are not placed and
+>    do not enter the scored number (see "Test data"). Accept that, or change the look-back rule for that window
+>    first; either way this text must say what the code does.
+> 2. *Paths in the command line* are written as on the server from the notes; check them against
+>    `run_m1_comments_t2.bat` before the freeze.
+> 3. *Not yet built:* the two next-month reply folders and the January 2027 first-seen index (see "Test data").
 
 ## The question
 
@@ -23,7 +31,8 @@ outsiders. Regulars of the subreddit see both kinds of comment the same way, so 
 - **Outcome per thread:** at least one outsider reply within 7 days (168 hours).
 - **Statistic:** the Mantel-Haenszel risk ratio, findable over unfindable, with threads matched across **similar
   subs** (mention-rate bin x activity band x topic group, x thread depth x age x size). Interval and p-value from
-  10,000 resamples of whole subreddits (seed 20260930).
+  10,000 resamples of whole subreddits (seed 20260930). The p-value is the share of resamples in which the ratio
+  is at or below 1; a resample with no outsider thread in either arm counts as "at or below 1".
 - **Read from:** `tables["comment|hasan|s1"]["tier_a_only"]["comment_only_thread"]["arms"]["inv_A_accidental"]["levels"]["similar_sub"]["outsiders"]`
   by `scripts/kwstudy/score_m1b.py`.
 
@@ -31,17 +40,28 @@ outsiders. Regulars of the subreddit see both kinds of comment the same way, so 
 
 | Outcome | Rule |
 |---|---|
-| **Hit** | one-sided p < 0.05 that the ratio is above 1 (share of resamples at or below 1) |
-| **Miss** | the upper end of the reported 95% interval is below **r0 = 1.25**, the smallest ratio worth caring about (owner, Dec 3) |
-| **Undetermined** | neither |
-| **Unscorable** | fewer than 30 matched unfindable threads, or the block is missing |
+| **Hit** | one-sided p < 0.05 that the ratio is above 1 |
+| **Hit, smaller than 1.25** | a hit whose interval's upper end is also below 1.25: there is an effect, and it is smaller than the smallest ratio worth caring about (owner, Dec 3) |
+| **Miss** | not a hit, and the upper end of the reported two-sided 95% interval is below **r0 = 1.25**, the smallest ratio worth caring about (owner, Dec 3) |
+| **Undetermined** | none of the above |
+| **Unscorable** | fewer than **150 matched unfindable threads or fewer than 300 matched findable threads** at the similar-sub level (both are required; design section 16); or the block is missing; or the results file is not from the registered run (below) |
 
 **Low confidence** is added to any outcome when the same-subreddit version has 30 or more matched unfindable
-threads and its interval excludes the similar-sub estimate.
+threads, has a finite ratio, and its interval excludes the similar-sub estimate.
 
 *Note on "miss":* section 16 of the design words the miss limit as a one-sided 95% upper limit. The script reports a
 two-sided 95% interval, so the scorer uses its upper end (the 97.5th percentile). That makes a miss slightly
 harder to reach. This file governs.
+
+*An "unbounded" interval end.* When too many resamples have no finite ratio, the script writes an interval end as
+"unbounded". The scorer reads that as infinity: an unbounded upper end is never below 1.25.
+
+*No outsider thread at all in the unfindable arm.* Then there is no finite ratio, and none is reported. The result
+states the bound: the unfindable rate is under about 3/n (n = matched unfindable threads), so the ratio is at least
+the findable rate divided by 3/n. The outcome comes from Fisher's exact test on the matched counts, one-sided
+(the chance that every outsider thread falls in the findable arm): **hit** below 0.05, otherwise
+**undetermined**. This test ignores the matching groups; it is used in this case only. Low confidence is added if
+the same-subreddit interval lies wholly below the stated bound.
 
 ## The prediction
 
@@ -52,32 +72,88 @@ Honest odds, from how much the development months disagree: hit about 40%, undet
 
 ## Test data
 
-- **Window:** comments created **2026-11-17 to 2026-12-31** (T1, T2a, T2b and T3 pooled), with their replies
-  through 7 days later.
-- **Months read:** 2026-10 (look-back only), 2026-11, 2026-12, and January 2027 replies for the last week of
-  December items. The 28-day look-back from 2026-11-17 starts on 2026-10-20, just clear of the sealed reserve
-  window (2026-10-06 to 2026-10-19 ET), which is never read.
-- **If a dump never appears** (the Reddit API changes from 2027-01-12 put Arctic Shift at risk), in this order:
-  1. no January 2027 replies: items through **2026-12-24** only;
-  2. no December 2026 dump: items **2026-11-17 to 2026-11-23** (whose follow windows close by 2026-11-30);
-  3. no November 2026 dump: **unscorable**.
+- **Window:** comments created from **2026-11-17 00:00 US Eastern** (05:00 UTC, epoch 1794891600, the moment the
+  test lock starts) to the end of **2026-12-31** UTC (T1, T2a, T2b and T3 pooled), with their replies through 7
+  days later.
+- **Months read:** 2026-10 (look-back only: its trigger rows feed the mention counts, no item comes from it),
+  2026-11, 2026-12. The sealed reserve window (2026-10-06 to 2026-10-19 ET) is never read, and a row from it stops
+  the run.
+- **Replies across a month's end.** A comment in a month's last 7 days has part of its 7 days in the next month.
+  Those replies come from one extra pass over the next month's comment dump that keeps every direct reply to the
+  month's last-week trigger posts and comments: a December pass for Nov 24-30 and a January 2027 pass for
+  Dec 25-31. Each such reply is checked against the first-seen index of the month it is dated in, so the January
+  2027 index is needed too. A comment whose 7 days run past the supplied replies, or into a month with no index,
+  is dropped; it is never counted on part of its replies.
+- **The window that starts Nov 17.** Each thread is placed in a similar-sub group by the 14-day design window of
+  its first counted reply (of the comment itself when it has none), using the 28 days before that window. Windows
+  and days are UTC. The window that starts Nov 17 looks back to Oct 20 00:00 UTC, and the seal runs to Oct 20
+  04:00 UTC (midnight Eastern). A look-back day that touches the seal stays unknown, so **threads of that window
+  (first counted reply Nov 17-30 UTC) are not placed and do not enter the scored number**. They are counted as
+  "not placed" and still appear in the same-subreddit check. The scored number rests on the windows that start
+  Dec 1, Dec 15 and Dec 29.
+- **If a dump never appears** (the Reddit API changes from 2027-01-12 put Arctic Shift at risk):
+  1. no January 2027 comment dump or no January first-seen index: items through **2026-12-24** only (their 7 days
+     end inside December), with the fallback command below;
+  2. no December 2026 dump: **unscorable** (what is left is Nov 17-23, all in the window that cannot be placed);
+  3. no November 2026 dump: **unscorable** (the December windows need November for their look-back).
 
   Whichever applies is stated beside the result. The rule is fixed now, before any test data exists.
 
+## The test lock: what it covers
+
+`m1_sep.py` refuses every record dated 2026-11-17 00:00 US Eastern or later, in any filter-output stream it reads,
+until this file is committed as `docs/keyword-hunt-predictions.md` with no DRAFT box and with no uncommitted
+change to it or to `scripts/kwstudy`. That is all the lock covers: `m1_sep.py`'s own reads of the filter output.
+It does not cover the steps that prepare the data: the filter pass, the next-month reply passes and the building
+of the first-seen index all read the raw months. Those steps compute no outcome and compare no arms; they are not
+a reading of results.
+
 ## Pinned code and inputs (checked at run start; any mismatch stops the run)
 
-| What | sha256 |
-|---|---|
-| `scripts/kwstudy/m1_sep.py` | `84abae0f94d3f8d99d5426ec251956a1db05c0d29940157c77c0cd3c42d86cb5` |
-| `scripts/kwstudy/score_m1b.py` | `0b1cf64509bb66e8b647455198bfabff6455b56b66272338d8d1bff32d7dce8a` |
-| private terms file | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
-| filter config | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
-| utility-bot list | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
-| topic-group table v2 | `88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd` |
-| `scripts/kwstudy/waves/name_groups.py` (v3) | `c1a25e1a6a81421ca019f5d083ca3510721515acaead7b8f594a94e206e4eb22` |
+The two script hashes are sha256 over the file with Windows line ends (CRLF) read as LF, so every checkout gives
+the same value (`.gitattributes` also forces LF for these files). The other four are sha256 of the file as it is.
 
-Run as the development runs were (`run_m1_comments_t2.bat` settings, `--nboot 10000`), into a new folder. The
-dumps are filtered with the current filter, which writes the thread-post stream the comment unit needs.
+| What | Flag | sha256 |
+|---|---|---|
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6` |
+| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `129b8a77abfdc8376eeb40800bd12e29bba55d400ec55f2cc09b93b635fbabbc` |
+| private terms file | `--expect-terms-sha256` | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
+| term configuration (public patterns plus private terms) | `--expect-cfg-sha256` | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
+| utility-bot list | `--expect-bots-sha256` | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
+| topic-group table v2 | `--expect-topics-sha256` | `88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd` |
+
+**The command** (one line; split here for reading), run from the repo root on the server into a new folder:
+
+```
+python scripts\kwstudy\m1_sep.py
+  --months 2026-10,2026-11,2026-12
+  --items-from 2026-11-17T00:00:00-05:00 --items-to 2027-01-01
+  --out C:\Users\probs\socialscope_data\kwstudy_results\pooled\m1_lamp_test
+  --base-root C:\Users\probs\socialscope_data\dumps\kwstudy
+  --private-terms C:\Users\probs\kwstudy\m1_private_terms.json
+  --index C:\Users\probs\kwstudy_tools\fs_index.py
+  --utility-bots C:\Users\probs\kwstudy\utility_bots.json
+  --topic-groups C:\Users\probs\kwstudy\topic_groups_v2.json
+  --next-replies 2026-11+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-11_decreplies
+  --next-replies 2026-12+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-12_janreplies
+  --nboot 10000
+  --expect-script-sha256 52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6
+  --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
+  --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
+  --expect-bots-sha256 44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198
+  --expect-topics-sha256 88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd
+```
+
+`--items-from` is the exact start, midnight US Eastern on Nov 17. `--items-to 2027-01-01` is 00:00 UTC on Jan 1.
+**Fallback 1** (no January data) is the same command with `--items-to 2026-12-25` and without the
+`--next-replies 2026-12+comments=...` line.
+
+Then `python -I scripts\kwstudy\score_m1b.py <out>\m1_results.json`. Before it reads the number, the scorer checks
+that the results file comes from this run and answers "unscorable" with the reason if not: 10,000 resamples, seed
+20260930, similar-sub matching as the primary, the first-seen index (not the coverage-biased fallback), the five
+hashes above, the three months, and the item window and reply months of the command or of fallback 1.
+
+The dumps are filtered with the current filter, which writes the thread-post stream the comment unit needs.
 
 ## Basis (development data, already seen)
 
@@ -93,6 +169,9 @@ dumps are filtered with the current filter, which writes the thread-post stream 
 Regulars, Jun-Oct pooled: 1.09; outsiders over regulars: 1.35 (1.01-1.91). Raw shares before matching are about
 equal (8.3% against 8.7%). No small set of accounts accounts for the outsiders.
 
+These runs used the code before the review fixes. The fixes change which items a run keeps near a month's end and
+how a resample with no events is counted; the development numbers were not rerun.
+
 ## Limits, stated before the result
 
 - **Chosen after looking.** The post unit showed nothing on development data; the comment unit was chosen after
@@ -101,6 +180,8 @@ equal (8.3% against 8.7%). No small set of accounts accounts for the outsiders.
 - **June and July cannot feed the comment unit:** they were filtered before the thread-post stream existed, so the
   code cannot confirm a thread's post does not name the target and drops nearly every thread (July: 6). Re-filtering
   would mean downloading the raw months again (about 80 GB each); it was not done.
+- **A thread posted in an earlier month** is used only if that month's filter output holds its post; otherwise the
+  comment is dropped, in both arms alike.
 - **Search-driven is not the same as bots.** People who search the name and join in would produce the same
   pattern. Who is behind it is out of scope unless the result is overwhelming (owner, Dec 3).
 - The topic table was labelled by two model labellers from subreddit names only (agreement 498/581).

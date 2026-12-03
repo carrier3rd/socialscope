@@ -101,16 +101,34 @@ def roamer_flags(C, arr_cluster, named, home):
     return named[other].sum(axis=0) * den >= num * n_other
 
 
-def name_group(C, tok):
-    """Thread post -> target / placebo / wrong-person / no listed name (constants NAME_GROUP_ORDER)."""
+def load_name_groups(folder=None):
+    """The hash-checked name-group rules (name_groups.py, version 2)."""
+    NG, have = W.load_checked(folder or os.path.dirname(os.path.abspath(__file__)), "name_groups.py",
+                              "name_groups_lock.py", "name_groups")
+    NG.SHA256 = have
+    return NG
+
+
+def name_group(C, tok, NG=None):
+    """Thread post -> a group of NG.ORDER (name groups version 2, owner decision Dec 3 2026). A name counts for
+    "target" / "placebo" only in an unambiguous form: an invisible or other-word form, the bare token of a name not
+    in NG.AMBIGUOUS_BARE, or both bare tokens of NG.TIER_B_PAIR together. A post whose only form is the bare token
+    of an ambiguous name is "bare name only". Version 1 counted any form, and most "target" threads were about
+    something else (Dave Filoni, the Destiny game, Mehdi Hasan)."""
+    NG = NG or load_name_groups()
     tok = int(tok)
     nt = len(C.TARGETS)
-    any_form = lambda i: any((tok >> (4 * i + C.TOK_BITS[k])) & 1 for k in ("visible", "invisible", "other"))
-    if any(any_form(i) for i in range(nt)):
+    bit = lambda i, k: (tok >> (4 * i + C.TOK_BITS[k])) & 1
+    strict = lambda i: bool(bit(i, "invisible") or bit(i, "other")
+                            or (bit(i, "visible") and C.NAMES[i] not in NG.AMBIGUOUS_BARE))
+    pair = all(bit(C.NAMES.index(n), "visible") for n in NG.TIER_B_PAIR)
+    if pair or any(strict(i) for i in range(nt)):
         return "target"
-    if any(any_form(i) for i in range(nt, len(C.NAMES))):
+    if any(strict(i) for i in range(nt, len(C.NAMES))):
         return "placebo"
-    if any((tok >> (4 * i + C.TOK_BITS["wrong"])) & 1 for i in range(len(C.NAMES))):
+    if any(bit(i, "visible") for i in range(len(C.NAMES))):
+        return "bare name only"
+    if any(bit(i, "wrong") for i in range(len(C.NAMES))):
         return "wrong-person"
     return "no listed name"
 
@@ -208,6 +226,7 @@ def main(argv):
                  "FIRSTSEEN_CUR_DIR OUT_DIR MONTH")
     work, pdir, cdir, sdir, fs_prev, fs_cur, out, month = argv
     C = W.load_constants()
+    NG = load_name_groups()
     W.check_month(C, month)
     t_start = time.time()
     prog = Progress()
@@ -531,7 +550,7 @@ def main(argv):
         if t0 is None:                         # no burst: before/after cannot be judged
             t0 = w["first_arrival"]
         w["post_found"] = tp["src"] if tp else "missing"
-        w["name_group"] = name_group(C, tp["tok"]) if tp else "post not found"
+        w["name_group"] = name_group(C, tp["tok"], NG) if tp else "post not found"
         ti = thr_i(th)
         w["busiest"] = bool(busy[ti]) if ti is not None else False
         # every hour from t0 - 12 h to the later of the wave's end and t0 must be in the month, complete, and usable
@@ -605,7 +624,8 @@ def main(argv):
 
 def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start):
     cell = lambda n: W.cell(n, C)
-    groups = list(C.NAME_GROUP_ORDER) + ["post not found"]
+    NG = load_name_groups()
+    groups = list(NG.ORDER) + ["post not found"]
     lab_w = [w for w in W_ if w.get("label") is not None]
     by = {}
     for lab in range(len(C.LABELS)):
@@ -660,6 +680,7 @@ def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_mat
                   "eligible_sub_hours": wm["eligible_sub_hours"],
                   "expected_chance_peak_hours_model": wm["chance_peak_hours_model"],
                   "expected_chance_peak_hours_1_in_1000": wm["chance_peak_hours_1_in_1000"]},
+        "name_groups": {"version": NG.VERSION, "sha256": NG.SHA256, "ambiguous_bare": list(NG.AMBIGUOUS_BARE)},
         "by_label_and_name_group": by, "account_types_by_label": types, "home_clusters_by_label": homes,
         "roamer_share_of_wave_accounts_by_thread_group": roam, "trigger_to_t0_delay_s": delays,
         "timing_statistics_by_label": timing, "deletion_removal_by_label": dr,

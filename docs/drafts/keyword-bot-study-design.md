@@ -1326,6 +1326,27 @@ in any output.
 - The stream-traced label rests on one target's stream archive. With no chat log for September, a mention made
   only in chat is invisible, and waves it caused will appear as untraced or search-reachable only.
 
+**Name groups, version 2 (owner decision Dec 3 2026, ~3:40 AM ET: "yes thats not good").** Version 1 put a thread
+in the "target" group when its post carried any form of a target's name, the bare search token included. A seeded
+sample (seed 20261203) of 30 of the 77 untraced "target" waves of September 2026 showed about 28 were about
+something else: "Dave" (Dave Filoni, Crazy Dave, a colleague called Dave), "destiny" (the game, astrology), "Hasan"
+(Mehdi Hasan), and sports match threads; 24 of the 30 began within an hour of the post. **Every number reported for
+"target-named threads" under version 1 is withdrawn as a statement about the targets**, including the shares of
+arrivals whose home cluster is elsewhere (25% with cluster version 1, 36% with version 2). The rebuild of the
+clusters stands: it was judged on cluster quality only.
+
+Version 2 mirrors the precision tiers of section 6.2 as far as the stored token bits allow. A name counts for
+"target" or "placebo" only in an unambiguous form: a glued handle, misspelling or dodge spelling; another word for
+the same person (surname, community name, brand); the bare token of a name whose token is distinctive; or the bare
+tokens of both first primary targets in one post (tier B). A post whose only form is the bare token of a name whose
+token is an ordinary word or first name (hasan, destiny, ethan, "dave", hutch, ludwig) is **"bare name only"**, a
+group of its own. Wrong-person and no-listed-name are unchanged. Only the report's grouping changes: wave
+detection, labels and the search label (which is about the literal token) are untouched, so the roamer counts
+"for a target" still rest on the bare token and are read with that in mind. The rule lives in
+`scripts/kwstudy/waves/name_groups.py` (version 2, sha256 pinned in `name_groups_lock.py`), apart from
+`wave_constants.py` so the stage tables and the adopted cluster table keep their stamps. September 2026 is rerun
+into a new folder; earlier output is kept.
+
 ## 10. The claim index and the coordination tests
 
 ### 10.1 Claim index

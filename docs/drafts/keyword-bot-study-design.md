@@ -301,6 +301,12 @@ Rules for the test:
 - **Status (Nov 30).** Parts 1 to 3 are recorded in section 22. They cover **post search only**. Item 7 of the table
   (comment search) is open as part 4. Until it is done, readings that depend on comment search are limited as set out
   in sections 8.2 and 8.3.
+- **Dec 3 2026, informal look at item 7 (not part 4).** At Holmes's request the owner searched a target name,
+  "hassan piker", in Reddit's Comments tab (desktop web, Relevance) and on Bluesky. That broke the rule above
+  (non-person test words only); the request was Holmes's mistake, recorded here, and the name is not searched
+  again. What it showed: every comment on the first screen had the double-s spelling; none spelled "hasan" only.
+  So comment search did not forgive a doubled letter on that screen. This is one screen, one sort, a target name:
+  it does not replace part 4, which still runs on non-person words (one-letter typos, doubled letters, stems).
 
 Limits that the test does not remove: other channels match differently. Search engines correct spelling and may
 reach some "invisible" spellings; keyword alert services publish no matching rules. So M1 estimates "the channel

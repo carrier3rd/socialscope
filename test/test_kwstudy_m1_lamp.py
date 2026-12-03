@@ -65,16 +65,81 @@ class Lamp1LookBack(LampBase):
         self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [40, 40])
         self.assertIn("mention look-back outside the read months", res["matching"]["threads_not_placed_reasons"])
 
-    def test_with_the_real_seal_the_nov_17_window_stays_unplaced(self):
-        # the real seal ends Oct 20 04:00 UTC (midnight US Eastern), four hours into the first look-back day of
-        # the window that starts Nov 17 UTC. A look-back day that touches the seal stays unknown.
+    def test_a_look_back_day_in_the_seal_is_never_known(self):
+        # the guard itself: a window whose look-back holds a sealed day is not placed, whatever was read
         m = self.m
-        self.assertFalse(m.day_clear_of_seal(ts(2026, 10, 20) // D))
-        self.assertTrue(m.day_clear_of_seal(ts(2026, 10, 21) // D))
-        self.assertEqual(m.window_start(m.TEST_FROM) - 28 * D, ts(2026, 10, 20))
+        self.addCleanup(m.SHORT_LOOKBACK.update, dict(m.SHORT_LOOKBACK))
+        m.SHORT_LOOKBACK.clear()                     # as if the Nov 17 window still looked back 28 days
         res, _ = self.run2()
         self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [40, 40])
         self.assertEqual(list(res["matching"]["threads_not_placed_reasons"]), ["look-back touches the sealed window"])
+
+    def test_with_the_real_seal_the_nov_17_window_looks_back_27_days(self):
+        # the real seal ends Oct 20 04:00 UTC (midnight US Eastern), four hours into the 28th day back from the
+        # window that starts Nov 17 UTC. Owner decision Dec 3 2026: that window alone looks back 27 days.
+        m = self.m
+        self.assertFalse(m.day_clear_of_seal(ts(2026, 10, 20) // D))
+        self.assertTrue(m.day_clear_of_seal(ts(2026, 10, 21) // D))
+        nov17 = m.window_start(m.TEST_FROM)
+        self.assertEqual(nov17, ts(2026, 11, 17))
+        self.assertEqual(m.window_lookback(nov17), (ts(2026, 10, 21) // D, nov17 // D, 28 / 27))
+        for ws in (ts(2026, 12, 1), ts(2026, 12, 15), ts(2026, 12, 29), ts(2026, 9, 22), nov17 - 14 * D):
+            self.assertEqual(m.window_start(ws), ws)
+            self.assertEqual(m.window_lookback(ws), (ws // D - 28, ws // D, 1.0))    # every other window: 28 days
+        res, _ = self.run2()
+        sim = res["tables"]["post|hasan|s1"]["mh_similar_sub"]
+        self.assertEqual(sim["threads_not_placed"], [0, 0])                         # placed, with the real seal
+        self.assertEqual(sim["strata"], 0)           # October's mentions count: a is frequent, b rare, no match
+        self.assertEqual(res["matching"]["threads_not_placed_reasons"], {})
+        self.assertEqual(res["params"]["short_lookback_windows"],
+                         {"2026-11-17T00:00:00+00:00": "27 days, counts scaled by 28/27"})
+        res, _ = self.run2(with_october=False)       # without October the look-back is still missing
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [40, 40])
+
+    def test_27_day_counts_are_scaled_to_28_days_and_the_seal_is_not_asked_for(self):
+        m = self.m
+        asked = []
+
+        class Activity:
+            label = "recording stub"
+
+            def account_days(self, sub, lo, hi):
+                asked.append((lo, hi))
+                if lo < m.SEALED[1] and hi > m.SEALED[0]:
+                    return None                      # as the real source: a range touching the seal is not covered
+                return {"a": 970, "b": 1200}[sub]    # 970 * 28/27 = 1,006: the same band as 1,200
+
+        octo, nov, out = self.worlds()
+        octo.s["posts/trig"].clear()                 # no October mentions: both subs rare
+        res, _ = self.go([("2026-10", octo.src, None), ("2026-11", nov.src, StubIndex(lambda ah, sub, t: ah in out))],
+                         activity=Activity(), topics=self.TOP, items_range=(m.TEST_FROM, m.NEVER))
+        self.assertEqual(set(asked), {(ts(2026, 10, 21), ts(2026, 11, 17))})
+        sim = res["tables"]["post|hasan|s1"]["mh_similar_sub"]
+        self.assertEqual((sim["strata"], sim["vis_threads"], sim["inv_threads"]), (1, 40, 40))
+        self.assertEqual(m.activity_band(970), "<1k")                               # unscaled they would not match
+
+    def test_a_december_window_still_needs_all_28_days(self):
+        # window Dec 1: look-back Nov 3-30. With November read it is placed; the 28-day sum is not scaled.
+        m = self.m
+        nov, dec, out, asked = World(), World(), set(), []
+        dec.n = 10 ** 6
+
+        class Activity:
+            label = "recording stub"
+
+            def account_days(self, sub, lo, hi):
+                asked.append((lo, hi)); return 970
+
+        for k in range(5):
+            dec.post("a", "Hasan Piker clip", ["hasan.A_name"], ts(2026, 12, 2) + k)
+            dec.post("b", "hasanabi clip", ["hasan.A_handle"], ts(2026, 12, 2) + k)
+        ix = StubIndex(lambda *a: False)
+        res, _ = self.go([("2026-11", nov.src, ix), ("2026-12", dec.src, ix)], activity=Activity(), topics=self.TOP)
+        self.assertEqual(set(asked), {(ts(2026, 11, 3), ts(2026, 12, 1))})
+        sim = res["tables"]["post|hasan|s1"]["mh_similar_sub"]
+        self.assertEqual((sim["strata"], sim["threads_not_placed"]), (1, [0, 0]))
+        res, _ = self.go([("2026-12", dec.src, ix)], activity=Activity(), topics=self.TOP)   # no November: not placed
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [5, 5])
 
     def test_look_back_counts_follow_the_item_rule(self):
         m = self.m

@@ -676,6 +676,15 @@ data before the freeze:
    owner decision before the freeze. (September's same-sub numbers had
    already been read when this rule was written; the sheet still shows nothing but names.)
 
+**Owner decision, Dec 3 2026 (evening): a 27-day look-back for the window that starts Nov 17 2026, and only that
+one.** Windows and look-back days are counted in UTC. The 28th day before Nov 17 is Oct 20 UTC, whose first four
+hours are the end of the sealed reserve window (it ends at midnight Eastern, 04:00 UTC). A day that touches the
+seal is never read. Told that this left every thread of that window unplaced, the owner chose "27 days": for that
+window the mention-rate bin and the activity band use 2026-10-21 to 2026-11-16 UTC, and both counts are multiplied
+by 28/27 before they meet the 28-day thresholds. Every other window keeps 28 days. October is read for this
+look-back only (`m1_sep.py`, `SHORT_LOOKBACK`, `window_lookback`, `read_lookback_mentions`); no October item is
+used and the seal guard is unchanged.
+
 That gives at most 3 x 4 x 5 = 60 sub groups for each target; many will be empty. The bin and band are those of
 the window of the thread's first qualifying reply. Feud subs stay excluded as before. The rule uses only the
 filter output and dump fields. It uses nothing about accounts and no outside lookup.
@@ -2097,12 +2106,15 @@ Holm across seven.)
     **Dec 3 2026 (independent review of the Lamp test; for the owner to confirm with the predictions file).** The
     fallbacks above cannot be run as written: `m1_sep.py` never reads the sealed reserve window, and a row from it
     stops the run. The predictions file therefore fixes its own list, which governs for M1b: no January 2027 data,
-    items through Dec 24; no December dump or no November dump, unscorable. Two more things the review found are
-    stated there: comments in a month's last 7 days are used only with the next month's replies (an extra pass
-    over that month's comment dump, each reply checked against its own month's first-seen index); and threads of
-    the design window that starts Nov 17 are not placed in a similar-sub group, because that window's 28-day
-    look-back (UTC days) starts Oct 20 00:00 UTC and the seal runs to Oct 20 04:00 UTC. October is read for the
-    mention look-back only. The power table below predates all of this.
+    items through Dec 24; no December dump, items Nov 17-23 only (likely under the minimum, then unscorable); no
+    November dump, unscorable. The review also found that comments in a month's last 7 days are used only with the
+    next month's replies (an extra pass over that month's comment dump, each reply checked against its own
+    month's first-seen index). The power table below predates all of this.
+    **Owner decision, Dec 3 2026 (evening): 27-day look-back for the window that starts Nov 17.** That window's
+    28th look-back day (Oct 20 UTC) holds the last four hours of the seal, so its threads could not be placed in
+    a similar-sub group. For that window only, the look-back is 2026-10-21 to 2026-11-16 UTC and the activity and
+    mention counts are multiplied by 28/27 before binning; all other windows keep 28 days (section 8.2). October
+    is read for this look-back only.
 
     Power under each case, at the ceiling (every invisible thread matched, three visible threads for each, a 40%
     base rate, no allowance for clustering within subs; real figures will be lower):

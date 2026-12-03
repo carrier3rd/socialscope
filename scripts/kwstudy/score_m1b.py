@@ -39,17 +39,20 @@ PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arm
 # [review lamp-7] the registered run. Hashes as in the predictions file (scripts: sha256 with CRLF read as LF).
 NBOOT = 10000
 SEED = 20260930
-M1_SEP_SHA256 = "52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6"
+M1_SEP_SHA256 = "bd7380ae76f0fd041deb3f0dfdb9f184e249f1ebae58e01a8c5768f73cf8cc4c"
 TERMS_SHA256 = "4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41"
 CFG_SHA256 = "bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49"
 BOTS_SHA256 = "44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198"
 TOPICS_SHA256 = "88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd"
 MONTHS = ["2026-10", "2026-11", "2026-12"]
 ITEMS_FROM = "2026-11-17T05:00:00+00:00"            # 2026-11-17 00:00 US Eastern = 1794891600 = m1_sep.TEST_FROM
-# name, item range (UTC), months whose next-month replies to comment items were supplied
+# name, months read, item range (UTC), months whose next-month replies to comment items were supplied
 WINDOWS = (
-    ("Nov 17 - Dec 31, with January replies", [ITEMS_FROM, "2027-01-01T00:00:00+00:00"], ["2026-11", "2026-12"]),
-    ("fallback 1: no January replies, items through Dec 24", [ITEMS_FROM, "2026-12-25T00:00:00+00:00"], ["2026-11"]),
+    ("Nov 17 - Dec 31, with January replies", MONTHS, [ITEMS_FROM, "2027-01-01T00:00:00+00:00"],
+     ["2026-11", "2026-12"]),
+    ("fallback 1: no January replies, items through Dec 24", MONTHS, [ITEMS_FROM, "2026-12-25T00:00:00+00:00"],
+     ["2026-11"]),
+    ("fallback 2: no December dump, items Nov 17-23", MONTHS[:2], [ITEMS_FROM, "2026-11-24T00:00:00+00:00"], []),
 )
 
 
@@ -86,16 +89,16 @@ def check_run(res):
         ("term configuration sha256", get(res, "frozen", "cfg_sha256"), CFG_SHA256),
         ("utility-bot list sha256", get(res, "frozen", "utility_bots", "file_sha256"), BOTS_SHA256),
         ("topic table sha256", get(res, "matching", "topic_table", "sha256"), TOPICS_SHA256),
-        ("months", res.get("months"), MONTHS),
     )
     for what, have, want in checks:
         if have != want or type(have) is not type(want):
             return None, f"not the registered run: {what} is {have!r}, must be {want!r}"
     rng, nxt = get(res, "matching", "items_range_utc"), get(res, "params", "next_replies_months", "comments")
-    for name, want_rng, want_nxt in WINDOWS:
-        if rng == want_rng and nxt == want_nxt:
+    for name, want_months, want_rng, want_nxt in WINDOWS:
+        if res.get("months") == want_months and rng == want_rng and nxt == want_nxt:
             return name, None
-    return None, f"not the registered run: item range {rng!r} with next-month replies for {nxt!r} is not a listed window"
+    return None, (f"not the registered run: months {res.get('months')!r}, item range {rng!r} and next-month replies "
+                  f"for {nxt!r} are not a listed window")
 
 
 def fisher_zero(a, n1, n0):

@@ -97,6 +97,11 @@ LOOKBACK_DAYS = 28                  # design 7.1 "new to sub"
 # sealed reserve window (owner decision Nov 30 2026): 2026-10-06 00:00 to 2026-10-20 00:00 US Eastern (EDT, UTC-4),
 # the same epoch bounds as the filter's 2026-10 run
 SEALED = (1791259200, 1792468800)
+# test lock (design 14, item 9; built Dec 3 2026): no record dated 2026-11-17 00:00 US Eastern (EST, UTC-5) or later is
+# read until docs/keyword-hunt-predictions.md is committed with no uncommitted change to it or to this folder.
+TEST_FROM = 1794891600
+PREDICTIONS_FILE = "docs/keyword-hunt-predictions.md"
+TEST_LOCK_OPEN = False              # set only by main(), from test_lock_status()
 
 S1_EXCL = {"destiny", "asmongold", "livestreamfail", "h3h3productions"}
 FEUD = S1_EXCL | {"hasan_piker", "leftoversh3", "dggsnark", "fearand"}
@@ -177,7 +182,7 @@ NE2_HEADLINE = {"table": "post|hasan|s1", "arm": "inv_accidental",
                 "note": "declared Dec 2 2026 before any regular-commenter number was computed; the outsider half is "
                         "M1b's development contrast and has been read; description only, counts in no scorecard"}
 
-# NE1 (owner go Dec 2 2026, "ne1 on PC"; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
+# NE1 (owner go Dec 2 2026, "ne1 on victoire"; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
 # Jul 5 2026. DESCRIPTION, no verdict. Post unit, Hasan outside the eight feud subs, vis_on against NE2's accidental
 # arm, matched within the same sub (the similar-sub groups need May mention counts, which were never filtered).
 # Estimate: (outsider RR after / before) / (regular RR after / before), MH within sub, subs resampled jointly over
@@ -581,6 +586,31 @@ class SealedRowError(RuntimeError):
     pass
 
 
+class TestRowError(RuntimeError):
+    pass
+
+
+def test_lock_status(repo=None):
+    """(open?, why). Open only when the predictions file is tracked by git and neither it nor scripts/kwstudy has an
+    uncommitted change (design 14: "committed clean")."""
+    import subprocess
+    repo = repo or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if not os.path.isfile(os.path.join(repo, PREDICTIONS_FILE)):
+        return False, f"{PREDICTIONS_FILE} does not exist"
+    try:
+        tracked = subprocess.run(["git", "-C", repo, "ls-files", "--error-unmatch", PREDICTIONS_FILE],
+                                 capture_output=True, text=True, timeout=60).returncode == 0
+        dirty = subprocess.run(["git", "-C", repo, "status", "--porcelain", "--", PREDICTIONS_FILE, "scripts/kwstudy"],
+                               capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"git check failed: {e}"
+    if not tracked:
+        return False, f"{PREDICTIONS_FILE} is not committed"
+    if dirty.returncode != 0 or dirty.stdout.strip():
+        return False, "uncommitted changes in the predictions file or scripts/kwstudy"
+    return True, "predictions committed clean"
+
+
 def guarded(src, stream):
     """Stop at once if a row from the sealed window appears (it would mean the filter's routing failed)."""
     for d in src(stream):
@@ -591,6 +621,9 @@ def guarded(src, stream):
         if SEALED[0] <= t < SEALED[1]:
             raise SealedRowError(f"a row in {stream} falls in the sealed window; stopped without counting. "
                                  "Check the filter's seal routing before running again.")
+        if t >= TEST_FROM and not TEST_LOCK_OPEN:
+            raise TestRowError(f"a row in {stream} is dated 2026-11-17 or later and the test lock is closed "
+                               f"({test_lock_status()[1]}); stopped without counting.")
         yield d
 
 
@@ -1517,6 +1550,9 @@ def main(argv=None):
     bases = {m: (a.base if a.base else os.path.join(a.base_root, m)) for m in months}
     out = a.out or os.path.expanduser(f"~/socialscope_data/kwstudy_results/{months[0]}/m1" if len(months) == 1
                                       else "~/socialscope_data/kwstudy_results/pooled/m1")
+    global TEST_LOCK_OPEN
+    TEST_LOCK_OPEN, lock_why = test_lock_status()
+    print(f"test lock: {'OPEN' if TEST_LOCK_OPEN else 'closed'} ({lock_why})", flush=True)
     cfg, anchors, info = load_config(a.private_terms)
     for want, have, what in ((a.expect_terms_sha256, info["terms_file_sha256"], "private terms file"),
                              (a.expect_cfg_sha256, info["cfg_sha256"], "term configuration")):

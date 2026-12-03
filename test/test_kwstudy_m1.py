@@ -429,6 +429,28 @@ class MonthAndSeal(M1Base):
         with self.assertRaises(self.m.SealedRowError):
             self.run_world(w, StubIndex(lambda *a: False), month="2026-09")
 
+    def test_test_period_row_stops_the_run_while_locked(self):
+        w = World()
+        w.post("s", "Hasan Piker clip", ["hasan.A_name"], self.m.TEST_FROM + 10)
+        self.assertFalse(self.m.TEST_LOCK_OPEN)
+        with self.assertRaises(self.m.TestRowError):
+            self.run_world(w, StubIndex(lambda *a: False), month="2026-09")
+
+    def test_lock_needs_a_committed_predictions_file(self):
+        import tempfile, subprocess
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(self.m.test_lock_status(d)[0])                              # no file
+            os.makedirs(os.path.join(d, "docs")); os.makedirs(os.path.join(d, "scripts", "kwstudy"))
+            f = os.path.join(d, self.m.PREDICTIONS_FILE)
+            open(f, "w").write("x")
+            run = lambda *c: subprocess.run(["git", "-C", d, *c], capture_output=True, check=True)
+            run("init", "-q"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "0")
+            self.assertFalse(self.m.test_lock_status(d)[0])                              # not committed
+            run("add", "."); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "p")
+            self.assertTrue(self.m.test_lock_status(d)[0])
+            open(f, "a").write("y")
+            self.assertFalse(self.m.test_lock_status(d)[0])                              # dirty
+
     def test_sealed_folder_refused(self):
         with self.assertRaises(SystemExit):
             self.m.check_base(os.path.join("data", "2026-10", "sealed", "posts"))

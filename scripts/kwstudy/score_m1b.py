@@ -2,29 +2,55 @@
 """Score the primary prediction M1b ("Lamp", comment unit) from one m1_sep.py results file.
 
 Design: docs/drafts/keyword-bot-study-design.md, section 8.2 "M1b redefined on comments" (owner decisions Dec 3
-2026) and section 15 (row M1b P). The number scored is the Mantel-Haenszel risk ratio of threads with at least one
-outsider reply, comments that a name search finds (tier A, in threads whose post does not name the target) over
-comments with an accidental unsearchable spelling, matched across similar subs. It is read from
+2026), section 15 (row M1b P) and section 16; the predictions file governs where they differ. The number scored is
+the Mantel-Haenszel risk ratio of threads with at least one outsider reply, comments that a name search finds (tier
+A, in threads whose post does not name the target) over comments with an accidental unsearchable spelling, matched
+across similar subs. It is read from
 
   tables["comment|hasan|s1"]["tier_a_only"]["comment_only_thread"]["arms"]["inv_A_accidental"]["levels"]
 
-Outcomes (section 16):
+Outcomes (owner decisions Dec 3 2026; "[review lamp-N]" = the independent review before the freeze):
   hit           one-sided p < 0.05 for "ratio above 1" (the share of the 10,000 whole-sub resamples at or below 1)
-  miss          the upper end of the 95% interval is below r0 = 1.25 (the smallest ratio worth caring about)
-  undetermined  neither
-  unscorable    fewer than 30 matched invisible threads at the similar-sub level, or the block is missing
-Low confidence: the same-sub interval (when the same sub has 30+ matched invisible threads) excludes the
-similar-sub estimate.
+  hit_small     "hit, smaller than 1.25": hit AND the upper end of the interval is below r0 [review lamp-6]
+  miss          not a hit, and the upper end of the two-sided 95% interval is below r0 = 1.25
+  undetermined  none of these
+  unscorable    fewer than 150 matched invisible or 300 matched visible threads at the similar-sub level
+                [review lamp-3], the block is missing, or the run is not the registered run [review lamp-7]
+An upper or lower end written "unbounded" is read as +infinity [review lamp-4].
+Zero events [review lamp-5]: with no matched invisible thread drawing an outsider there is no finite ratio. The
+result then states the bound (the invisible rate is under about 3/n; the ratio is at least the visible rate over
+that), and the outcome comes from Fisher's exact test on the matched counts (design 16, events not rare),
+one-sided: hit below 0.05, otherwise undetermined. It ignores the matching groups; it is used in this case only.
+Low confidence: the same-sub interval (when the same sub has 30+ matched invisible threads and a finite estimate)
+excludes the similar-sub estimate (in the zero-event case: lies wholly below the stated lower bound).
 
 Prints the verdict and writes it as JSON next to nothing else: the caller decides where (--out).
 usage: python -I score_m1b.py RESULTS_JSON [--out FILE]
 """
-import argparse, json, sys
+import argparse, hashlib, json, math, sys
 
 R0 = 1.25
 ALPHA = 0.05
-MIN_INV = 30
+MIN_INV = 150                       # [review lamp-3] design 16: matched invisible threads, similar-sub level
+MIN_VIS = 300                       # and matched visible threads; both are enforced
+SAME_MIN_INV = 30                   # the same-sub check needs this many matched invisible threads
 PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arms", "inv_A_accidental", "levels")
+
+# [review lamp-7] the registered run. Hashes as in the predictions file (scripts: sha256 with CRLF read as LF).
+NBOOT = 10000
+SEED = 20260930
+M1_SEP_SHA256 = "52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6"
+TERMS_SHA256 = "4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41"
+CFG_SHA256 = "bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49"
+BOTS_SHA256 = "44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198"
+TOPICS_SHA256 = "88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd"
+MONTHS = ["2026-10", "2026-11", "2026-12"]
+ITEMS_FROM = "2026-11-17T05:00:00+00:00"            # 2026-11-17 00:00 US Eastern = 1794891600 = m1_sep.TEST_FROM
+# name, item range (UTC), months whose next-month replies to comment items were supplied
+WINDOWS = (
+    ("Nov 17 - Dec 31, with January replies", [ITEMS_FROM, "2027-01-01T00:00:00+00:00"], ["2026-11", "2026-12"]),
+    ("fallback 1: no January replies, items through Dec 24", [ITEMS_FROM, "2026-12-25T00:00:00+00:00"], ["2026-11"]),
+)
 
 
 def block(res):
@@ -36,36 +62,108 @@ def block(res):
     return b
 
 
-def score(res, r0=R0, alpha=ALPHA, min_inv=MIN_INV):
+def get(d, *keys):
+    for k in keys:
+        d = d.get(k) if isinstance(d, dict) else None
+    return d
+
+
+def num(x):
+    """[review lamp-4] an interval end as a number: "unbounded" is +infinity (m1_sep.ci_ratio writes it when the
+    end falls on resamples with no finite ratio, which it keeps as +inf); None stays None."""
+    return float("inf") if x == "unbounded" else x
+
+
+def check_run(res):
+    """[review lamp-7] -> (window name, None) when res is the registered run, else (None, the reason)."""
+    checks = (
+        ("nboot", get(res, "params", "nboot"), NBOOT),
+        ("seed", get(res, "params", "seed"), SEED),
+        ("primary matching", get(res, "matching", "primary"), "mh_similar_sub"),
+        ("coverage-biased outsider flag", get(res, "outsider_flag", "coverage_biased"), False),
+        ("m1_sep.py sha256", get(res, "frozen", "script_sha256"), M1_SEP_SHA256),
+        ("private terms sha256", get(res, "frozen", "terms_file_sha256"), TERMS_SHA256),
+        ("term configuration sha256", get(res, "frozen", "cfg_sha256"), CFG_SHA256),
+        ("utility-bot list sha256", get(res, "frozen", "utility_bots", "file_sha256"), BOTS_SHA256),
+        ("topic table sha256", get(res, "matching", "topic_table", "sha256"), TOPICS_SHA256),
+        ("months", res.get("months"), MONTHS),
+    )
+    for what, have, want in checks:
+        if have != want or type(have) is not type(want):
+            return None, f"not the registered run: {what} is {have!r}, must be {want!r}"
+    rng, nxt = get(res, "matching", "items_range_utc"), get(res, "params", "next_replies_months", "comments")
+    for name, want_rng, want_nxt in WINDOWS:
+        if rng == want_rng and nxt == want_nxt:
+            return name, None
+    return None, f"not the registered run: item range {rng!r} with next-month replies for {nxt!r} is not a listed window"
+
+
+def fisher_zero(a, n1, n0):
+    """Fisher's exact test, one-sided, when the invisible arm has no event: the chance that all a events fall among
+    the n1 visible threads, given a events in n1 + n0 threads."""
+    return math.comb(n1, a) / math.comb(n1 + n0, a)
+
+
+def score(res, r0=R0, alpha=ALPHA, check=True):
+    """check=False skips the registered-run check (tests of the outcome rules only)."""
+    out = {"measure": "M1b, comment unit, Hasan, S1 exclusions, similar subs", "r0": r0, "alpha_one_sided": alpha,
+           "minimum": {"inv": MIN_INV, "vis": MIN_VIS}}
+    if check:
+        out["window"], why = check_run(res)
+        if why:
+            out.update(outcome="unscorable", why=why)
+            return out
     lv = block(res)
-    out = {"measure": "M1b, comment unit, Hasan, S1 exclusions, similar subs", "r0": r0, "alpha_one_sided": alpha}
     if lv is None or "similar_sub" not in lv:
         out.update(outcome="unscorable", why="results block missing")
         return out
     sim = lv["similar_sub"]
-    out["matched_inv_threads"] = sim.get("matched_inv_threads", 0)
-    out["matched_vis_threads"] = sim.get("matched_vis_threads", 0)
-    o = sim.get("outsiders")
-    if out["matched_inv_threads"] < min_inv or not o or o.get("rr_mh") is None or not o.get("ci_subcluster"):
-        out.update(outcome="unscorable", why=f"under {min_inv} matched invisible threads or no estimate")
+    n0 = out["matched_inv_threads"] = sim.get("matched_inv_threads", 0)
+    n1 = out["matched_vis_threads"] = sim.get("matched_vis_threads", 0)
+    if n0 < MIN_INV or n1 < MIN_VIS:
+        out.update(outcome="unscorable", why=f"under the minimum of {MIN_INV} matched invisible and {MIN_VIS} matched "
+                                             f"visible threads ({n0} and {n1})")
         return out
-    rr, ci, p = o["rr_mh"], o["ci_subcluster"], o.get("p_one_sided_above_1")
-    out.update(rr_mh=rr, ci95=[ci["lo"], ci["hi"]], p_one_sided=p)
-    if p is not None and p < alpha:
-        out["outcome"] = "hit"
-    elif ci["hi"] is not None and ci["hi"] < r0:
-        out["outcome"] = "miss"
+    o = sim.get("outsiders")
+    if not o or not o.get("ci_subcluster"):
+        out.update(outcome="unscorable", why="no estimate in the results block")
+        return out
+    rr, ci, p = o.get("rr_mh"), o["ci_subcluster"], o.get("p_one_sided_above_1")
+    hi = num(ci.get("hi"))
+    out.update(rr_mh=rr, ci95=[ci.get("lo"), ci.get("hi")], p_one_sided=p)
+    bound = None
+    if rr is None:
+        # [review lamp-5] no invisible thread with an outsider: state the bound, never an infinite ratio
+        a, b = o.get("vis_threads_with"), o.get("inv_threads_with")
+        if b != 0 or a is None:
+            out.update(outcome="unscorable", why="no ratio, and the counts do not show a zero-event invisible arm")
+            return out
+        pf = fisher_zero(a, n1, n0)
+        bound = (a / n1) / (3 / n0)
+        out["zero_event"] = {"inv_threads_with_outsider": 0, "inv_threads": n0, "vis_threads_with_outsider": a,
+                             "vis_threads": n1, "inv_rate_upper_bound_3_over_n": round(3 / n0, 5),
+                             "ratio_at_least": round(bound, 4), "fisher_p_one_sided": pf,
+                             "note": "no finite ratio: the invisible rate is under about 3/n; outcome from Fisher's "
+                                     "exact test on the matched counts"}
+        out["outcome"] = "hit" if pf < alpha else "undetermined"
     else:
-        out["outcome"] = "undetermined"
+        hit = p is not None and p < alpha
+        small = hi is not None and hi < r0           # [review lamp-4] "unbounded" is +inf: never below r0
+        out["outcome"] = "hit_small" if hit and small else "hit" if hit else "miss" if small else "undetermined"
+    out["outcome_text"] = {"hit_small": f"hit, smaller than {r0}"}.get(out["outcome"], out["outcome"])
     same = lv.get("same_sub", {})
-    so = same.get("outsiders") if same.get("matched_inv_threads", 0) >= min_inv else None
-    if so and so.get("ci_subcluster"):
-        sc = so["ci_subcluster"]
-        out["same_sub"] = {"rr_mh": so.get("rr_mh"), "ci95": [sc["lo"], sc["hi"]]}
-        out["low_confidence"] = not (sc["lo"] <= rr <= sc["hi"])
-    else:
-        out["same_sub"] = "counts only (under 30 matched invisible threads)"
+    so = same.get("outsiders") if same.get("matched_inv_threads", 0) >= SAME_MIN_INV else None
+    sc = (so or {}).get("ci_subcluster") or {}
+    slo, shi = num(sc.get("lo")), num(sc.get("hi"))
+    if not so:
+        out["same_sub"] = f"counts only (under {SAME_MIN_INV} matched invisible threads)"
         out["low_confidence"] = False
+    elif so.get("rr_mh") is None or slo is None or shi is None:
+        out["same_sub"] = "no finite same-sub ratio (an arm has no event): the check cannot be made"
+        out["low_confidence"] = False
+    else:
+        out["same_sub"] = {"rr_mh": so["rr_mh"], "ci95": [sc["lo"], sc["hi"]]}
+        out["low_confidence"] = (shi < bound) if rr is None else not (slo <= rr <= shi)
     return out
 
 
@@ -77,6 +175,8 @@ def main(argv=None):
     res = json.load(open(a.results, encoding="utf-8"))
     s = score(res)
     s["results_file"] = a.results
+    with open(__file__, "rb") as fh:                 # shown beside the verdict; the predictions file pins it
+        s["scorer_sha256"] = hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
     print(json.dumps(s, indent=1))
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:

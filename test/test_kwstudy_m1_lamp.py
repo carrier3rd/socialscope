@@ -1,0 +1,231 @@
+"""scripts/kwstudy/m1_sep.py after the Lamp freeze review (Dec 3 2026): one test or more per finding
+("[review lamp-N]" in the code), on synthetic in-memory rows only."""
+import datetime
+import os
+import subprocess
+import tempfile
+import unittest
+
+from test.test_kwstudy_m1 import D, H, M1Base, StubActivity, StubIndex, World, np
+
+
+def ts(y, mo, d, h=0):
+    return int(datetime.datetime(y, mo, d, h, tzinfo=datetime.timezone.utc).timestamp())
+
+
+class LampBase(M1Base):
+    TOP = ({"a": "politics_news", "b": "politics_news"}, "f" * 64, "test")
+
+    def setUp(self):
+        self.m.TEST_LOCK_OPEN = True                 # rows from Nov 17 on are read in these tests
+        self.addCleanup(setattr, self.m, "TEST_LOCK_OPEN", False)
+
+    def go(self, parts, **kw):
+        return self.m.run_months(parts, self.cfg, self.anchors, nboot=200, log=lambda *_: None, **kw)
+
+
+class Lamp1LookBack(LampBase):
+    """[review lamp-1] October is read for the mention look-back only."""
+
+    def worlds(self):
+        octo, nov, out = World(), World(), set()
+        nov.n = 10 ** 6
+        for k in range(200):                         # sub a: 200 tier-A mentions on Oct 25, so "frequent"
+            octo.post("a", "Hasan Piker news", ["hasan.A_name"], ts(2026, 10, 25) + k * 60)
+        t0 = ts(2026, 11, 18)                        # window Nov 17 (UTC): look-back Oct 20 - Nov 16
+        for k in range(40):
+            for sub, title, tag in (("a", "Hasan Piker clip", "hasan.A_name"), ("b", "hasanabi clip", "hasan.A_handle")):
+                p = nov.post(sub, title, [tag], t0 + k * 60)
+                if k % 2 == 0:
+                    out.add(f"{sub}{k}"); nov.reply("t3_" + p, sub, f"{sub}{k}", t0 + k * 60 + 600)
+        return octo, nov, out
+
+    def run2(self, with_october=True):
+        octo, nov, out = self.worlds()
+        parts = [("2026-10", octo.src, None)] if with_october else []
+        parts.append(("2026-11", nov.src, StubIndex(lambda ah, sub, t: ah in out)))
+        return self.go(parts, activity=StubActivity({"a": 5000, "b": 5000}), topics=self.TOP,
+                       items_range=(self.m.TEST_FROM, self.m.NEVER))
+
+    def test_look_back_month_places_threads_and_makes_no_items(self):
+        m = self.m
+        real = m.SEALED
+        m.SEALED = (real[0], ts(2026, 10, 20))       # a seal that ends on a UTC day edge: Oct 20 is a whole clear day
+        self.addCleanup(setattr, m, "SEALED", real)
+        self.assertFalse(m.month_has_items("2026-10"))
+        res, _ = self.run2()
+        self.assertIn("look-back only: 200 trigger rows", res["months_read"]["2026-10"])
+        arms = res["tables"]["post|hasan|s1"]["arms"]
+        self.assertEqual(arms["vis_on"]["threads_by_month"], {"2026-11": 40})       # no October item
+        sim = res["tables"]["post|hasan|s1"]["mh_similar_sub"]
+        self.assertEqual(sim["threads_not_placed"], [0, 0])                         # every thread is placed
+        self.assertEqual(sim["strata"], 0)           # and October's mentions count: a is frequent, b rare, no match
+        self.assertEqual(res["matching"]["threads_not_placed_reasons"], {})
+        res, _ = self.run2(with_october=False)       # without October the look-back is missing, as before
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [40, 40])
+        self.assertIn("mention look-back outside the read months", res["matching"]["threads_not_placed_reasons"])
+
+    def test_with_the_real_seal_the_nov_17_window_stays_unplaced(self):
+        # the real seal ends Oct 20 04:00 UTC (midnight US Eastern), four hours into the first look-back day of
+        # the window that starts Nov 17 UTC. A look-back day that touches the seal stays unknown.
+        m = self.m
+        self.assertFalse(m.day_clear_of_seal(ts(2026, 10, 20) // D))
+        self.assertTrue(m.day_clear_of_seal(ts(2026, 10, 21) // D))
+        self.assertEqual(m.window_start(m.TEST_FROM) - 28 * D, ts(2026, 10, 20))
+        res, _ = self.run2()
+        self.assertEqual(res["tables"]["post|hasan|s1"]["mh_similar_sub"]["threads_not_placed"], [40, 40])
+        self.assertEqual(list(res["matching"]["threads_not_placed_reasons"]), ["look-back touches the sealed window"])
+
+    def test_look_back_counts_follow_the_item_rule(self):
+        m = self.m
+        w = World()
+        t = ts(2026, 10, 25)
+        p = w.post("a", "Hasan Piker clip", ["hasan.A_name"], t)                   # tier A
+        w.comment("a", "hasan again", ["hasan.bare"], t + 60, p)                   # bare under a tier A post: C
+        q = w.post("a", "weekend thread", [], t, trig=False)
+        w.comment("a", "hasan who", ["hasan.bare"], t + 60, q)                     # bare alone: D, not a mention
+        w.comment("a", "Hasan Minhaj", ["hasan.bare", "hasan.x_minhaj"], t + 60, p)  # lookalike: X, not a mention
+        w.post("a", "Hasan Piker late", ["hasan.A_name"], ts(2026, 10, 20, 5))     # read, but its day touches the seal
+        import collections
+        mentions = collections.Counter()
+        n, known = m.read_lookback_mentions(w.src, "2026-10", self.cfg, mentions)
+        self.assertEqual(n, 5)
+        self.assertEqual(mentions[("a", "hasan", t // D)], 2)
+        oct1 = ts(2026, 10, 1) // D
+        self.assertEqual(sorted(d - oct1 + 1 for d in known), [1, 2, 3, 4, 5] + list(range(21, 32)))
+
+    def test_look_back_month_keeps_the_test_lock(self):
+        w = World()
+        w.post("a", "Hasan Piker clip", ["hasan.A_name"], self.m.TEST_FROM + 10)
+        self.m.TEST_LOCK_OPEN = False
+        with self.assertRaises(self.m.TestRowError):
+            self.go([("2026-10", w.src, None)])
+
+
+class Lamp2NextMonthReplies(LampBase):
+    """[review lamp-2] comment items in a month's last 7 days, with the next month's replies."""
+
+    def worlds(self):
+        nov, dec, nov_next, dec_next = World(), World(), World(), World()
+        dec.n, nov_next.n, dec_next.n = 10 ** 6, 2 * 10 ** 6, 3 * 10 ** 6
+        k = {}
+        for name, w, t in (("mid_nov", nov, ts(2026, 11, 19)), ("late_nov", nov, ts(2026, 11, 28)),
+                           ("mid_dec", dec, ts(2026, 12, 10)), ("late_dec", dec, ts(2026, 12, 28))):
+            p = w.post("a", f"thread {name}", [], t - H, trig=False)
+            k[name] = "t1_" + w.comment("a", "Hasan Piker said this", ["hasan.A_name"], t, p)
+        nov.reply(k["mid_nov"], "a", "reg1", ts(2026, 11, 20))
+        nov.reply(k["late_nov"], "a", "reg2", ts(2026, 11, 29))           # November part of the follow window
+        nov_next.reply(k["late_nov"], "a", "out1", ts(2026, 12, 2))       # December part
+        nov_next.reply(k["late_nov"], "a", "out9", ts(2026, 12, 6))       # after the 7 days: never counted
+        dec.reply(k["mid_dec"], "a", "reg3", ts(2026, 12, 11))
+        dup = dict(nov_next.s["comments/replies"][0])
+        dec.s["comments/replies"].append(dup)                             # the same reply in a second stream
+        dec_next.reply(k["late_dec"], "a", "out2", ts(2027, 1, 2))        # January reply to a December item
+        return nov, dec, nov_next, dec_next
+
+    def index(self, month):
+        """Like the real index: answers only for replies dated in its own month, else None (unknown)."""
+        return StubIndex(lambda ah, sub, t: ah.startswith("out") if self.m.month_of(t) == month else None)
+
+    def run2(self, jan_replies=True, jan_index=True, comments=("2026-11", "2026-12")):
+        nov, dec, nov_next, dec_next = self.worlds()
+        nxt = {"2026-11": nov_next.src}
+        if jan_replies:
+            nxt["2026-12"] = dec_next.src
+        res, _ = self.go([("2026-11", nov.src, self.index("2026-11")), ("2026-12", dec.src, self.index("2026-12"))],
+                         next_replies=nxt, next_comments=comments, late_index=self.index if jan_index else None,
+                         items_range=(self.m.TEST_FROM, ts(2027, 1, 1)))
+        return res, res["tables"]["comment|hasan|s1"]["arms"]["vis_on_comment_only"]
+
+    def test_one_run_over_two_months_and_january_replies(self):
+        res, arm = self.run2()
+        self.assertEqual(arm["threads_by_month"], {"2026-11": 2, "2026-12": 2})
+        self.assertEqual(arm["replies"], 5)                    # reg1, reg2 + out1 (two months, once), reg3, out2
+        self.assertEqual(arm["replies_outsider_unknown"], 0)   # each reply flagged by its own month's index
+        self.assertEqual(arm["threads_with_outsider_reply_n"], 2)          # late_nov (out1) and late_dec (out2)
+        self.assertEqual(res["params"]["next_replies_months"]["comments"], ["2026-11", "2026-12"])
+        self.assertIn("2027-01 (replies only)", res["outsider_flag"]["source"])
+
+    def test_items_past_the_supplied_replies_are_dropped(self):
+        _, arm = self.run2(jan_replies=False)                  # no January replies: Dec 25-31 items are out
+        self.assertEqual(arm["threads_by_month"], {"2026-11": 2, "2026-12": 1})
+        self.assertEqual(arm["threads_with_outsider_reply_n"], 1)
+        res, arm = self.run2(jan_index=False)                  # replies but no index for January: out, not unknown
+        self.assertEqual(arm["threads_by_month"], {"2026-11": 2, "2026-12": 1})
+        self.assertEqual(res["months_read"]["2026-12"]["items_dropped_follow_month_has_no_index"], 1)
+        _, arm = self.run2(comments=())                        # folders that hold replies to posts only (NE1 form)
+        self.assertEqual(arm["threads_by_month"], {"2026-11": 1, "2026-12": 1})
+
+
+class Lamp8ScriptHash(LampBase):
+    def test_hash_reads_crlf_as_lf(self):
+        m = self.m
+        with tempfile.TemporaryDirectory() as d:
+            lf, crlf = os.path.join(d, "lf.py"), os.path.join(d, "crlf.py")
+            open(lf, "wb").write(b"a = 1\nb = 2\n"); open(crlf, "wb").write(b"a = 1\r\nb = 2\r\n")
+            self.assertEqual(m.script_sha256(lf), m.script_sha256(crlf))
+            self.assertEqual(m.script_sha256(lf), m.sha256_bytes(b"a = 1\nb = 2\n"))
+
+    def test_wrong_script_sha_stops_the_run(self):
+        with self.assertRaises(SystemExit) as e:
+            self.m.main(["--month", "2026-09", "--base", "nowhere", "--private-terms", "missing.json",
+                         "--expect-script-sha256", "0" * 64])
+        self.assertIn("script sha256", str(e.exception))
+
+    def test_gitattributes_pin_lf(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        out = subprocess.run(["git", "-C", root, "check-attr", "eol", "--", "scripts/kwstudy/m1_sep.py",
+                              "scripts/kwstudy/score_m1b.py", "docs/keyword-hunt-predictions.md"],
+                             capture_output=True, text=True).stdout
+        self.assertEqual(out.count("eol: lf"), 3, out)
+
+
+class Lamp9Lock(LampBase):
+    def test_lock_refuses_a_committed_draft(self):
+        m = self.m
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "docs")); os.makedirs(os.path.join(d, "scripts", "kwstudy"))
+            f = os.path.join(d, m.PREDICTIONS_FILE)
+            run = lambda *c: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *c],
+                                            capture_output=True, check=True)
+            run("init", "-q")
+            open(f, "w").write("# Lamp\n\n> **Status: DRAFT** not frozen\n\ntext\n")
+            run("add", "."); run("commit", "-q", "-m", "draft")
+            ok, why = m.test_lock_status(d)
+            self.assertFalse(ok); self.assertIn("DRAFT", why)
+            open(f, "w").write("# Lamp\n\n> Frozen.\n\ntext\n" + "line\n" * 20 + "the DRAFT box was removed\n")
+            run("commit", "-q", "-am", "frozen")
+            self.assertTrue(m.test_lock_status(d)[0])           # the word far below line 15 does not matter
+
+
+class Lamp11Nits(LampBase):
+    def test_item_window_starts_at_midnight_eastern(self):
+        m = self.m
+        self.assertEqual(m.parse_when("2026-11-17T00:00:00-05:00"), m.TEST_FROM)
+        self.assertEqual(m.parse_when("2026-11-17"), m.TEST_FROM - 5 * H)          # a bare day is still 00:00 UTC
+        self.assertEqual(m.parse_when("2027-01-01"), ts(2027, 1, 1))
+        with self.assertRaises(SystemExit):
+            m.parse_when("2026-11-17T00:00:00")
+
+    def test_p_counts_zero_over_zero_as_not_above_1_and_is_unrounded(self):
+        # 3 subs. Sub a: 1 visible thread with an outsider, 2 invisible without. Subs b, c: no event in either arm.
+        # A resample without sub a is 0/0; one with it is x/0. Share without a = (2/3)^3 = 8/27.
+        w, t0 = World(), ts(2026, 9, 10)
+        for sub in "abc":
+            p = w.post(sub, "Hasan Piker clip", ["hasan.A_name"], t0)
+            if sub == "a":
+                w.reply("t3_" + p, sub, "out", t0 + 600)
+            for j in range(2):
+                w.post(sub, "hasanabi clip", ["hasan.A_handle"], t0 + 60 + j)
+        res, _ = self.m.run(w.src, "2026-09", self.cfg, self.anchors, StubIndex(lambda ah, sub, t: ah == "out"),
+                            nboot=10000, log=lambda *_: None)
+        row = res["tables"]["post|hasan|s1"]["mh_matched"]
+        self.assertIsNone(row["rr_mh"])
+        p = row["p_one_sided_above_1"]
+        self.assertAlmostEqual(p, 8 / 27, delta=0.02)          # the old rule gave 0: every draw counted as above 1
+        self.assertEqual(p, round(p * 10000) / 10000)          # k / 10,000, not rounded further
+        self.assertEqual(row["p_one_sided_above_1_shown"], round(p, 5))
+
+
+if __name__ == "__main__":
+    unittest.main()

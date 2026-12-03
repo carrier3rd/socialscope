@@ -413,15 +413,18 @@ class MonthAndSeal(M1Base):
         self.assertTrue(m.month_has_items("2026-09"))
         self.assertTrue(m.month_has_items("2026-11"))      # items from Nov 17 on
 
-    def test_october_is_not_read(self):
+    def test_october_is_look_back_only(self):
+        # [review lamp-1] October holds no item, but its trigger rows are read for the mention look-back
         w = World()
         oct1 = int(datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc).timestamp())
         w.post("s", "Hasan Piker clip", ["hasan.A_name"], oct1 + 20 * D)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
+        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"], {"threads": 0})
+        self.assertIn("look-back only", res["months_read"]["2026-10"])
         w.s["posts/trig"].append(dict(id="sealed", subreddit="s", author="z", created_utc=self.m.SEALED[0] + 5,
                                       title="Hasan Piker", selftext="", kw=["hasan.A_name"]))
-        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")   # would raise if read
-        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"], {"threads": 0})
-        self.assertIn("not read", res["months_read"]["2026-10"])
+        with self.assertRaises(self.m.SealedRowError):                     # a sealed row still stops the run
+            self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
 
     def test_a_sealed_row_stops_the_run(self):
         w = World()

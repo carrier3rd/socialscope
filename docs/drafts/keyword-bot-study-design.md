@@ -1347,6 +1347,23 @@ detection, labels and the search label (which is about the literal token) are un
 `wave_constants.py` so the stage tables and the adopted cluster table keep their stamps. September 2026 is rerun
 into a new folder; earlier output is kept.
 
+**Name check by a language model (owner decision Dec 3 2026, ~4:50 AM ET: a second check "with an llm that
+determines if something you are unsure about is actually about Destiny or hasan given greater context", "and sub
+context").** Version 2 is strict, so it throws real threads away with the noise: "Destiny said what??" in the
+streamer's own sub is "bare name only". The second check reads each thread whose name form is only a bare
+ambiguous token and decides, from the title, the start of the post's text, the linked site and the subreddit,
+whether it is about a listed person, about something else, or cannot be told. Rules, fixed before it runs:
+- The prompt is `scripts/kwstudy/waves/name_check_prompt.md`, version 1 (sha256 `b9073306c2df44081681fabebc6db4f269a5e74666296fc51a25ddc722876ecd`, line endings as LF).
+- The rater sees thread text only: never whether a wave happened there, its label, its group under version 2, or
+  any account. Threads with an unambiguous form are mixed in unmarked, as a check on the rater.
+- "unsure" stays out of the target group. Every answer is saved with its one-line reason.
+- The owner reads a seeded sample of the answers blind. The model's answers are used only if owner and model
+  agree on at least 90% of that sample; otherwise version 2 stands alone and the disagreement is reported.
+- If used: name groups version 3 = version 2, plus bare-name threads the check assigns to a person join that
+  person's group. A new pinned module and a rerun into a new folder; version 2 output is kept.
+- First run: the 93 named wave threads of September 2026 (public post text, fetched by id). Any wider use (more
+  months, or M1b's posts) is a separate decision, priced first if it needs paid API calls.
+
 ## 10. The claim index and the coordination tests
 
 ### 10.1 Claim index

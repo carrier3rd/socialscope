@@ -51,5 +51,20 @@ class Steps(unittest.TestCase):
         self.assertEqual(F.label(10000, []), "untraced")
 
 
+    def test_path_flags(self):
+        t = 100 * H
+        quotes = [("q1", "Q", t - 3 * H), ("q2", "Z", t + 60)]            # q2 is made after the arrivals
+        qrep = {"q1": [("a", t - 2 * H), ("b", t - 13 * H), ("c", t + 10)], "q2": [("d", t - 10)]}
+        arr = [("a", t), ("b", t), ("c", t), ("d", t), ("Q", t), ("e", t)]
+        # a replied to q1 2 h before: yes; b's reply is older than 12 h and older than q1: no; c replied after
+        # arriving: no; d replied to a quote that did not exist yet: no; Q made the quote itself: yes; e: no
+        self.assertEqual(F.path_flags(arr, quotes, qrep), [True, False, False, False, True, False])
+
+    def test_label_v2(self):
+        self.assertEqual(F.label_v2(1, 10, False), "quote-path-traced")      # 10% exactly
+        self.assertEqual(F.label_v2(0, 10, True), "quote-nearby")
+        self.assertEqual(F.label_v2(0, 0, False), "untraced")
+
+
 if __name__ == "__main__":
     unittest.main()

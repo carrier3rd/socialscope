@@ -10,12 +10,12 @@ the PEAK_QUANTILE point of a negative binomial fitted to the same account's OTHE
 "quote-traced" when a quote of the post was created in the QUOTE_WINDOW_S before the wave's first outsider arrival
 (quotes read from Bluesky's public API, app.bsky.feed.getQuotes); else "untraced".
 
-Reads the tiagozip parquet files (read-only, local). Writes aggregates to OUT/faultline_bsky_v1.json (counts and
+Reads the tiagozip parquet files (read-only, local). Writes aggregates to OUT/faultline_bsky_v2.json (counts and
 shares only, under-5 cells hidden) and a PRIVATE per-wave file OUT/waves_private.jsonl (post URIs, for hand checks;
 never committed). Account DIDs exist only in memory. Progress lines on stdout.
 usage: python -I fl_run.py --posts-dir DIR --out DIR
 """
-import argparse, bisect, collections, hashlib, json, math, os, sys, time, urllib.parse, urllib.request
+import argparse, bisect, collections, hashlib, json, math, os, random, sys, time, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -121,6 +121,31 @@ def label(t_first, quote_times):
     return C.LABELS[0] if any(t_first - C.QUOTE_WINDOW_S <= q <= t_first for q in quote_times) else C.LABELS[1]
 
 
+def path_flags(wave_arrivals, quotes, quote_replies):
+    """v2. wave_arrivals: [(account, t)]; quotes: [(quote_uri, quoter, t_quote)]; quote_replies: {quote_uri:
+    [(account, t)]}. An arrival came through a quote when, within PATH_WINDOW_S before arriving (and not before the
+    quote existed), the account made that quote or replied directly to it. -> list of bools."""
+    out = []
+    for a, t in wave_arrivals:
+        lo = t - C.PATH_WINDOW_S
+        hit = False
+        for qu, qa, qt in quotes:
+            if qt >= t:
+                continue
+            if qa == a and qt >= lo:
+                hit = True; break
+            if any(ra == a and max(lo, qt) <= rt < t for ra, rt in quote_replies.get(qu, ())):
+                hit = True; break
+        out.append(hit)
+    return out
+
+
+def label_v2(n_path, n, quote_nearby):
+    if n and n_path / n >= C.PATH_MIN_SHARE:
+        return C.LABELS_V2[0]
+    return C.LABELS_V2[1] if quote_nearby else C.LABELS_V2[2]
+
+
 def cell(n):
     return n if n >= C.MIN_CELL else "under 5"
 
@@ -149,6 +174,53 @@ def load(posts_dir, targets):
     return tp, rep
 
 
+def _src(posts_dir, kind="posts"):
+    base = posts_dir if kind == "posts" else os.path.join(os.path.dirname(posts_dir.rstrip("/\\")), "follows")
+    files = [os.path.join(base, f"{m}.parquet").replace("\\", "/") for m in ("2026-09", "2026-10")]
+    return "read_parquet([" + ",".join(f"'{f}'" for f in files) + "])"
+
+
+def load_quote_replies(posts_dir, quote_uris):
+    """{quote_uri: [(account, t)]} direct replies to the quotes, from the Sep-Oct posts files."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute("create temp table q(uri varchar)")
+    con.executemany("insert into q values (?)", [(u,) for u in quote_uris])
+    out = collections.defaultdict(list)
+    for qu, acct, t in con.execute(f"""select reply_to, did, epoch(created_at)::bigint from {_src(posts_dir)}
+                                       where reply_to in (select uri from q) and created_at is not null""").fetchall():
+        out[qu].append((acct, t))
+    return out
+
+
+def load_follows(posts_dir, followers, subjects):
+    """{(follower, subject): first follow-create time} for the given accounts, Sep-Oct follow files."""
+    import duckdb
+    con = duckdb.connect()
+    con.execute("create temp table fa(d varchar)"); con.execute("create temp table fs(d varchar)")
+    con.executemany("insert into fa values (?)", [(x,) for x in followers])
+    con.executemany("insert into fs values (?)", [(x,) for x in subjects])
+    rows = con.execute(f"""select follower, subject, min(epoch(created_at))::bigint from {_src(posts_dir, 'follows')}
+                           where op = 'create' and follower in (select d from fa) and subject in (select d from fs)
+                           group by follower, subject""").fetchall()
+    return {(f, s_): t for f, s_, t in rows}
+
+
+def get_followers(dids, ua):
+    out, dids = {}, sorted(dids)
+    for i in range(0, len(dids), 25):
+        q = urllib.parse.urlencode([("actors", d) for d in dids[i:i + 25]])
+        try:
+            with urllib.request.urlopen(urllib.request.Request(
+                    "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?" + q, headers=ua), timeout=60) as r:
+                for p in json.loads(r.read()).get("profiles", []):
+                    out[p["did"]] = p.get("followersCount", 0)
+        except Exception:
+            pass
+        time.sleep(0.3)
+    return out
+
+
 def get_quotes(uri, ua):
     out, cur = [], None
     for _ in range(50):
@@ -169,7 +241,8 @@ def get_quotes(uri, ua):
         for x in d.get("posts", []):
             ca = (x.get("record") or {}).get("createdAt")
             if ca:
-                out.append(datetime.fromisoformat(ca.replace("Z", "+00:00")).timestamp())
+                out.append((x["uri"], (x.get("author") or {}).get("did"),
+                            datetime.fromisoformat(ca.replace("Z", "+00:00")).timestamp()))
         cur = d.get("cursor")
         if not cur or not d.get("posts"):
             break
@@ -183,7 +256,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--targets", default=os.path.join(HERE, "..", "config", "targets.yaml"))
     a = ap.parse_args(argv)
-    if os.path.exists(os.path.join(a.out, "faultline_bsky_v1.json")):
+    if os.path.exists(os.path.join(a.out, "faultline_bsky_v2.json")):
         sys.exit("output exists; not overwriting")
     csha = check_constants()
     import yaml
@@ -212,40 +285,98 @@ def main(argv=None):
     for (u, a_, t), o in zip(arr, flags):
         if o and u in waves and (t - land[u][1]) // 3600 == waves[u]:
             first_out[u] = min(first_out.get(u, t), t)
-    say(f"waves: {len(waves):,}; reading quotes for each wave post (public API)")
+    # v2: controls (same account, non-wave landfalls, same post-age hour), seeded
+    rng = random.Random(C.SEED)
+    by_acct = collections.defaultdict(list)
+    for u in sorted(land):
+        if u not in waves:
+            by_acct[land[u][0]].append(u)
+    controls = {}
+    for u in sorted(waves):
+        pool = by_acct[land[u][0]]
+        for c in rng.sample(pool, min(C.CONTROLS_PER_WAVE, len(pool))):
+            controls[c] = (u, waves[u])
+    hour_of = {u: waves[u] for u in waves}
+    hour_of.update({c: h for c, (_, h) in controls.items()})
+    onset_arr = collections.defaultdict(list)          # post -> [(account, t)] outsiders in its reference hour
+    for (u, a_, t), o in zip(arr, flags):
+        if o and u in hour_of and (t - land[u][1]) // 3600 == hour_of[u]:
+            onset_arr[u].append((a_, t))
+    say(f"waves: {len(waves):,}; controls {len(controls):,}; reading quotes (public API)")
     ua = {"User-Agent": "research-faultline/0.1"}
-    labs, qfail, private = {}, 0, []
-    for i, u in enumerate(sorted(waves), 1):
+    quotes, qfail = {}, 0
+    for i, u in enumerate(sorted(hour_of), 1):
         q = get_quotes(u, ua)
         if q is None:
-            qfail += 1; labs[u] = "quotes not read"
-        else:
-            labs[u] = label(first_out[u], q)
-        private.append({"uri": u, "onset_hour": waves[u], "label": labs[u]})
+            qfail += 1
+        quotes[u] = q
         if i % 25 == 0:
-            say(f"quotes: {i}/{len(waves)}")
+            say(f"quotes: {i}/{len(hour_of)}")
         time.sleep(0.2)
-    # aggregates by side
-    res = {"label": "DEVELOPMENT DATA, description only (Fault Line on Bluesky v1)", "credit": "Data from tiago.zip/datasets",
+    qreplies = load_quote_replies(a.posts_dir, {qu for q in quotes.values() if q for qu, _, _ in q})
+    say(f"direct replies to those quotes in the files: {sum(len(v) for v in qreplies.values()):,}")
+    labs, labs2, private, share = {}, {}, [], {}
+    for u in hour_of:
+        q = quotes[u]
+        if q is None:
+            labs[u] = labs2[u] = "quotes not read"; continue
+        fl = path_flags(onset_arr[u], q, qreplies)
+        share[u] = (sum(fl), len(fl))
+        if u in waves:
+            labs[u] = label(first_out[u], [t for _, _, t in q])
+            labs2[u] = label_v2(sum(fl), len(fl), labs[u] == C.LABELS[0])
+            private.append({"uri": u, "onset_hour": waves[u], "label_v1": labs[u], "label_v2": labs2[u],
+                            "path": sum(fl), "arrivals": len(fl)})
+    # description: follower counts of path quoters (read now), follows of path quoters before arriving
+    path_quoters = collections.defaultdict(set)
+    for u in waves:
+        q = quotes[u] or []
+        fl = path_flags(onset_arr[u], q, qreplies)
+        for (acct, t), hit in zip(onset_arr[u], fl):
+            if hit:
+                for qu, qa, qt in q:
+                    if qt < t and (qa == acct or any(ra == acct for ra, _ in qreplies.get(qu, ()))):
+                        path_quoters[u].add(qa)
+    followers = get_followers({d for v in path_quoters.values() for d in v if d}, ua)
+    fol = load_follows(a.posts_dir, {acct for u in waves for acct, _ in onset_arr[u]},
+                       {d for v in path_quoters.values() for d in v if d})
+    lab_set = C.LABELS_V2 + ("quotes not read",)
+    res = {"label": "DEVELOPMENT DATA, description only (Fault Line on Bluesky v2: quote path tracing)",
+           "credit": "Data from tiago.zip/datasets",
            "constants_version": C.VERSION, "constants_sha256": csha, "script_sha256":
            hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest(),
            "landfall_window_utc": [C.LANDFALL_FROM, C.LANDFALL_TO], "quotes_not_read": qfail, "sides": {}}
     for side in C.SIDES:
         us = [u for u in land if targets[land[u][0]] == side]
         ws = [u for u in us if u in waves]
+        cs = [c for c in controls if targets[land[c][0]] == side]
         n_arr = sum(1 for (u, _, _) in arr if targets[land[u][0]] == side)
         n_out = sum(1 for (u, _, _), o in zip(arr, flags) if o and targets[land[u][0]] == side)
         late = [u for u in ws if waves[u] >= C.LATE_HOUR]
+        pw = [share[u] for u in ws if u in share]; pc = [share[c] for c in cs if c in share]
+        pwl = [share[u] for u in late if u in share]
+        pcl = [share[c] for c in cs if c in share and controls[c][1] >= C.LATE_HOUR]
+        pool = lambda xs: {"path_arrivals": sum(x for x, _ in xs), "arrivals": sum(n for _, n in xs),
+                           "share": round(sum(x for x, _ in xs) / sum(n for _, n in xs), 4) if sum(n for _, n in xs) else None}
+        fq = sorted(followers[d] for u in ws for d in path_quoters.get(u, ()) if d in followers)
+        wave_accts = [(acct, t, u) for u in ws for acct, t in onset_arr[u]]
+        nf = sum(1 for acct, t, u in wave_accts if any(fol.get((acct, d), 1e18) < t for d in path_quoters.get(u, ())))
         res["sides"][side] = {
             "accounts": sum(1 for d in targets if targets[d] == side), "landfalls": len(us),
             "arrivals": n_arr, "outsider_share": round(n_out / n_arr, 4) if n_arr else None,
-            "waves": cell(len(ws)), "wave_share_of_landfalls": round(len(ws) / len(us), 4) if us else None,
-            "late_waves": cell(len(late)),
-            "labels_all": {l: cell(sum(1 for u in ws if labs[u] == l)) for l in C.LABELS + ("quotes not read",)},
-            "labels_late": {l: cell(sum(1 for u in late if labs[u] == l)) for l in C.LABELS + ("quotes not read",)},
-            "onset_hour_counts": {str(h): cell(n) for h, n in sorted(collections.Counter(waves[u] for u in ws).items())}}
+            "waves": cell(len(ws)), "late_waves": cell(len(late)),
+            "labels_v2_all": {l: cell(sum(1 for u in ws if labs2.get(u) == l)) for l in lab_set},
+            "labels_v2_late": {l: cell(sum(1 for u in late if labs2.get(u) == l)) for l in lab_set},
+            "labels_v1_all": {l: cell(sum(1 for u in ws if labs.get(u) == l)) for l in C.LABELS},
+            "path_share_waves": pool(pw), "path_share_controls": pool(pc),
+            "path_share_late_waves": pool(pwl), "path_share_late_controls": pool(pcl),
+            "controls": len(cs),
+            "path_quoter_followers_median": fq[len(fq) // 2] if len(fq) >= C.MIN_CELL else "under 5 quoters",
+            "path_quoters": cell(len(fq)),
+            "wave_arrivals_following_a_path_quoter_before": {"n": cell(nf), "of": len(wave_accts),
+                                                              "note": "follow events since July 2026 only: a floor"}}
     os.makedirs(a.out, exist_ok=True)
-    json.dump(res, open(os.path.join(a.out, "faultline_bsky_v1.json"), "w"), indent=1)
+    json.dump(res, open(os.path.join(a.out, "faultline_bsky_v2.json"), "w"), indent=1)
     with open(os.path.join(a.out, "waves_private.jsonl"), "w") as fh:
         fh.write("".join(json.dumps(r) + "\n" for r in private))
     say("done")

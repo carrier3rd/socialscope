@@ -722,6 +722,31 @@ class V3SimilarSub(M1Base):
         res2, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)                     # no name check given
         self.assertNotIn("name_checked", res2["tables"]["post|hasan|s1"])
 
+    def test_comment_strict_block(self):
+        """Dec 3 2026: tier A comments in threads whose post does not name the person, against accidental spellings."""
+        w, out = World(), set()
+        t0 = T0 + 22 * D
+        for k in range(40):
+            t = t0 + k * 600
+            p = w.post("a", "weekend thread", [], t, trig=False)
+            q = w.post("a", "weekend thread", [], t, trig=False)
+            cv = w.comment("a", "Hasan Piker said this", ["hasan.A_name"], t + 60, p)
+            ci = w.comment("a", "hasanabi said this", ["hasan.A_handle"], t + 60, q)
+            w.reply("t1_" + cv, "a", f"rv{k}", t + 300, link="t3_" + p)
+            w.reply("t1_" + ci, "a", f"ri{k}", t + 300, link="t3_" + q)
+            if k % 2 == 0:
+                out.add(f"v{k}"); w.reply("t1_" + cv, "a", f"v{k}", t + 400, link="t3_" + p)
+            if k % 4 == 0:
+                out.add(f"i{k}"); w.reply("t1_" + ci, "a", f"i{k}", t + 400, link="t3_" + q)
+        res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)
+        blk = res["tables"]["comment|hasan|s1"]["tier_a_only"]
+        self.assertEqual(blk["post_named_thread"]["arms"]["inv_A_accidental"], {"note": "an arm is empty"})
+        arm = blk["comment_only_thread"]["arms"]["inv_A_accidental"]
+        lv = arm["levels"]["same_sub"]
+        self.assertEqual((lv["matched_inv_threads"], lv["matched_vis_threads"]), (40, 40))
+        self.assertAlmostEqual(lv["outsiders"]["rr_mh"], 2.0, places=3)
+        self.assertAlmostEqual(lv["regulars"]["rr_mh"], 1.0, places=3)
+
     def test_ne2_small_arm_is_counts_only(self):
         w, out = self.ne2_world(1, n=20)
         res, _ = self.run2(w, out, StubActivity({"a": 5000}), self.TOP)

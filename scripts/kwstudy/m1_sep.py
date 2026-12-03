@@ -866,6 +866,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 arms[arm if pv else arm + "_comment_only"].append(key)
                 if arm == "vis_on" and pv and any(it["per"][nm][2] == "A" for nm in vis_on):
                     arms["vis_A"].append(key)
+                if arm == "vis_on" and not pv and it["unit"] == "comment" and any(it["per"][nm][2] == "A" for nm in vis_on):
+                    arms["vis_A_comment_only"].append(key)   # Dec 3 2026: strict comment, thread post does not name
                 if arm == "vis_on" and pv and (any(it["per"][nm][2] == "A" for nm in vis_on)
                                                or name_check.get(key) in vis_on):
                     arms["vis_N"].append(key)           # tier A, or tier B/C that the name check says is the person
@@ -1335,6 +1337,17 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     row["tier_a_only"]["note"] = ("visible arm = vis_A; inv_A = every unsearchable spelling at tier A "
                                                   "(the Lamp contrast, strict); inv_A_accidental = without dodge "
                                                   "spellings (the Misprint contrast, strict)")
+                if unit == "comment":
+                    # Dec 3 2026 (owner: "comments are the interesting thing"): the strict contrast on comments.
+                    # vis_A = tier A comment in a thread whose post names the person (findable by post search);
+                    # vis_A_comment_only = tier A comment, post does not name them (findable by comment search or a
+                    # stream filter only). Invisible arm: tier A, accidental spellings, unexposed by any route.
+                    row["tier_a_only"] = {
+                        "post_named_thread": ne2_block(ths, tag, group, vis="vis_A", inv_arms=("inv_A_accidental",),
+                                                       declared=False),
+                        "comment_only_thread": ne2_block(ths, tag, group, vis="vis_A_comment_only",
+                                                         inv_arms=("inv_A_accidental",), declared=False),
+                        "note": "one counted item per thread (the earliest); strata sub x depth x age x size"}
                 if unit == "post" and name_check:
                     row["name_checked"] = ne2_block(ths, tag, group, vis="vis_N", inv_arms=("inv_N_accidental",),
                                                     declared=False)

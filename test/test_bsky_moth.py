@@ -44,6 +44,13 @@ class Steps(unittest.TestCase):
         hist[("old", "P")] = [t - 30 * D]
         reps.append(("old", "u", t + 3 * H))       # last reply to P 30 days ago: outsider
         self.assertEqual(M.outcomes(units, reps, hist, {}), {"u": (True, True)})
+        # v3 (review finding 1): groups are fixed at the post's time
+        units = {"u": ("P", t)}
+        twice = [("A", "u", t + H), ("A", "u", t + 2 * H)]
+        self.assertEqual(M.outcomes(units, twice, {("A", "P"): [t + H, t + 2 * H]}, {}), {"u": (True, False)})
+        self.assertEqual(M.outcomes(units, [("B", "u", t + 2 * H)], {("B", "P"): [t + H, t + 2 * H]}, {}),
+                         {"u": (True, False)})
+        self.assertEqual(M.outcomes(units, [("F", "u", t + 2 * H)], {}, {("F", "P"): t + H}), {"u": (True, False)})
 
     def test_mh_and_boot(self):
         rows = []

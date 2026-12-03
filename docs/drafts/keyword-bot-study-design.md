@@ -639,6 +639,19 @@ labellers, blind, names masked, with jokes about the name mix-up coded separatel
 A reply that pushes claims about a streamer into a thread about a senator or a comedian is explained by a string
 match and by very little else. Expected to be rare.
 
+**M1b redefined on comments (owner decisions, Dec 3 2026, ~12:15 PM ET; to be frozen with the predictions file).**
+Asked four questions, the owner answered "1 yes, 2 yes, 3 keep, 4 fine":
+1. **Unit: comments, not posts.** The counted item is a comment naming the target in a thread whose post does not
+   name them (one counted comment per thread, the earliest, as in M1's comment unit). Disclosed: this was chosen
+   after the post unit showed nothing on development data (Dec 3 runs `m1_tier_a`, `m1_namecheck`) and the
+   comment unit showed a gap (`m1_comments`, 7359fe6). The post unit stays in every report as description.
+2. **Spellings: tier A only; invisible arm = accidental forms only** (misspellings and glued forms, no dodge
+   spellings), as `inv_A_accidental` against `vis_A_comment_only` in `m1_sep.py`.
+3. **Matching: as designed**, similar subs (mention bin x activity band x topic group, x depth x age x size) as the
+   headline, the same-sub version beside it with its low-confidence rule.
+4. **r0 = 1.25**: "miss" when the upper confidence limit is below 1.25.
+The topic-group table (item 5) is still provisional; see section 14.
+
 **M1b (PRIMARY since Dec 1 2026; section 15).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
 threads. The two arms are compared only inside matching groups, and the comparisons are combined into one
 Mantel-Haenszel risk ratio: an average of the within-group comparisons in which a group that holds plenty of both

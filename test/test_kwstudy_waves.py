@@ -637,5 +637,31 @@ class StreamsExport(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+
+class NameGroupsV2(unittest.TestCase):
+    """Name groups version 2 (owner decision Dec 3 2026): a bare ambiguous token alone is not "target"."""
+
+    def test_groups(self):
+        import importlib
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "kwstudy", "waves"))
+        A = importlib.import_module("wv_attribute")
+        C = A.W.load_constants()
+        NG = A.load_name_groups()
+        bit = lambda name, kind: 1 << (4 * C.NAMES.index(name) + C.TOK_BITS[kind])
+        g = lambda tok: A.name_group(C, tok, NG)
+        self.assertEqual(g(bit("profdave", "visible")), "bare name only")          # "Dave Filoni"
+        self.assertEqual(g(bit("destiny", "visible")), "bare name only")           # the game
+        self.assertEqual(g(bit("hasan", "visible")), "bare name only")
+        self.assertEqual(g(bit("hasan", "visible") | bit("hasan", "other")), "target")       # "Hasan Piker"
+        self.assertEqual(g(bit("destiny", "invisible")), "target")                 # a glued handle
+        self.assertEqual(g(bit("hasan", "visible") | bit("destiny", "visible")), "target")   # tier B
+        self.assertEqual(g(bit("pakman", "visible")), "target")                    # a distinctive token
+        self.assertEqual(g(bit("xqc", "visible")), "placebo")
+        self.assertEqual(g(bit("ludwig", "visible")), "bare name only")
+        self.assertEqual(g(bit("xqc", "visible") | bit("profdave", "visible")), "placebo")
+        self.assertEqual(g(bit("hasan", "wrong")), "wrong-person")
+        self.assertEqual(g(0), "no listed name")
+        self.assertEqual(NG.ORDER, ("target", "placebo", "bare name only", "wrong-person", "no listed name"))
+
 if __name__ == "__main__":
     unittest.main()

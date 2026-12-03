@@ -85,7 +85,9 @@ What it does, per name (8 targets, 4 placebo names):
 Lamp freeze review (Dec 3 2026; independent review of the M1b test before the freeze). Marked "[review lamp-N]":
   1. A month that can hold no item (October 2026) is read for the 28-day mention look-back only: its trigger rows
      go into the mention counts, no item is made, every guard stays. A look-back day that touches the sealed window
-     stays unknown, so a thread whose look-back holds such a day is still not placed.
+     stays unknown. Owner decision Dec 3 2026 (evening): the design window that starts Nov 17 2026, and only that
+     one, looks back 27 days (Oct 21 - Nov 16 UTC), because its 28th day (Oct 20 UTC) touches the seal; its
+     activity and mention counts are scaled by 28/27 before binning (window_lookback).
   2. Comment items in a month's last 7 days are used when the next month's replies to them are supplied
      (--next-replies MONTH+comments=FOLDER). A reply dated in a later month is flagged by THAT month's index; an
      item whose follow window runs into a month with no index is dropped, never counted on part of its replies.
@@ -216,6 +218,18 @@ NE1_HEADLINE = {"table": "post|hasan|feud8", "arm": "inv_accidental",
 WINDOW0 = 1780358400                # 2026-06-02 00:00 UTC, start of window E1; windows are 14 days (design calendar)
 WINDOW_S = 14 * 86400
 TOPICS = ("politics_news", "streamers_creators_drama", "games", "entertainment_sports_culture", "other")
+
+
+# Owner decision Dec 3 2026 (evening): the window that starts 2026-11-17 00:00 UTC looks back 27 days, not 28. Its
+# 28th day back, Oct 20 UTC, holds the last four hours of the sealed window (which ends Oct 20 04:00 UTC, midnight
+# US Eastern) and is never known. Every other window keeps 28 days.
+SHORT_LOOKBACK = {1794873600: 27}   # window start (UTC epoch) -> look-back days
+
+
+def window_lookback(ws):
+    """-> (first look-back UTC day index, day index of the window start, factor that scales the counts to 28 days)."""
+    days = SHORT_LOOKBACK.get(ws, 28)
+    return ws // 86400 - days, ws // 86400, 28 / days
 
 
 def window_start(t):
@@ -1284,7 +1298,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         k = (sub, tuple(group), ws)
         if k in sg_cache:
             return sg_cache[k]
-        lo_d, hi_d = (ws - 28 * 86400) // 86400, ws // 86400
+        lo_d, hi_d, scale = window_lookback(ws)      # 28 days; 27 for the window that starts Nov 17 2026
         g = None
         if not all(day_clear_of_seal(d) for d in range(lo_d, hi_d)):
             sg_why["look-back touches the sealed window"] += 1    # [review lamp-1] stays unknown, whatever was read
@@ -1299,7 +1313,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 topic = tgroups.get(sub)
                 if topic is None:
                     topic_missing.add(sub); topic = "other"
-                g = (mention_bin(m, n_act), activity_band(n_act), topic)
+                # both counts are scaled to 28 days before they meet the 28-day thresholds (scale is 1 but for
+                # the 27-day window)
+                g = (mention_bin(m * scale, n_act * scale), activity_band(n_act * scale), topic)
         sg_cache[k] = g
         return g
 
@@ -1650,6 +1666,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                    "sealed_window_utc": list(SEALED), "nboot": nboot, "seed": SEED,
                    "headline_invisible_kinds": sorted(HEADLINE_KINDS),
                    "name_check_posts_assigned": len(name_check),
+                   "short_lookback_windows": {datetime.datetime.fromtimestamp(w, datetime.timezone.utc).isoformat():
+                                              f"{d} days, counts scaled by 28/{d}" for w, d in SHORT_LOOKBACK.items()},
                    "next_replies_months": {"posts": sorted(next_replies),
                                            "comments": sorted(m for m in next_comments if m in next_replies)},
                    "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD),

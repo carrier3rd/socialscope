@@ -112,6 +112,7 @@ class Score(unittest.TestCase):
         self.assertIn("utility-bot", bad(("frozen", "utility_bots"), "no list given: suffix fallback"))
         self.assertIn("topic", bad(("matching", "topic_table", "sha256"), "0" * 64))
         self.assertIn("months", bad(("months",), ["2026-11", "2026-12"]))
+        self.assertIn("months", bad(("months",), ["2026-10", "2026-11"]))        # fallback 2's months, primary window
         self.assertIn("item range", bad(("matching", "items_range_utc"),
                                         ["2026-11-17T00:00:00+00:00", "2027-01-01T00:00:00+00:00"]))
         self.assertIn("item range", bad(("matching", "items_range_utc"), None))
@@ -121,6 +122,12 @@ class Score(unittest.TestCase):
         r["params"]["next_replies_months"]["comments"] = ["2026-11"]
         s = S.score(r)
         self.assertEqual((s["outcome"], s["window"]), ("hit", "fallback 1: no January replies, items through Dec 24"))
+        r = res(sim_n=160, vis_n=400)                              # fallback 2: October and November only
+        r["months"] = ["2026-10", "2026-11"]
+        r["matching"]["items_range_utc"][1] = "2026-11-24T00:00:00+00:00"
+        r["params"]["next_replies_months"]["comments"] = []
+        s = S.score(r)
+        self.assertEqual((s["outcome"], s["window"]), ("hit", "fallback 2: no December dump, items Nov 17-23"))
         self.assertEqual(S.score({})["outcome"], "unscorable")
 
     def test_pinned_hashes_match_the_files(self):                  # [review lamp-8]

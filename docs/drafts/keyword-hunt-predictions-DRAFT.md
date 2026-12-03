@@ -6,12 +6,10 @@
 > been read.
 >
 > **Open before the freeze (owner):**
-> 1. *The first two weeks.* As the code stands, threads of the design window that starts Nov 17 are not placed and
->    do not enter the scored number (see "Test data"). Accept that, or change the look-back rule for that window
->    first; either way this text must say what the code does.
-> 2. *Paths in the command line* are written as on the server from the notes; check them against
+> 1. *Paths in the command line* are written as on the server from the notes; check them against
 >    `run_m1_comments_t2.bat` before the freeze.
-> 3. *Not yet built:* the two next-month reply folders and the January 2027 first-seen index (see "Test data").
+> 2. *Not yet built or checked:* the two next-month reply folders, the January 2027 first-seen index, and that
+>    the October 2026 first-seen index is complete on the server (see "Test data").
 
 ## The question
 
@@ -84,17 +82,20 @@ Honest odds, from how much the development months disagree: hit about 40%, undet
   Dec 25-31. Each such reply is checked against the first-seen index of the month it is dated in, so the January
   2027 index is needed too. A comment whose 7 days run past the supplied replies, or into a month with no index,
   is dropped; it is never counted on part of its replies.
-- **The window that starts Nov 17.** Each thread is placed in a similar-sub group by the 14-day design window of
-  its first counted reply (of the comment itself when it has none), using the 28 days before that window. Windows
-  and days are UTC. The window that starts Nov 17 looks back to Oct 20 00:00 UTC, and the seal runs to Oct 20
-  04:00 UTC (midnight Eastern). A look-back day that touches the seal stays unknown, so **threads of that window
-  (first counted reply Nov 17-30 UTC) are not placed and do not enter the scored number**. They are counted as
-  "not placed" and still appear in the same-subreddit check. The scored number rests on the windows that start
-  Dec 1, Dec 15 and Dec 29.
+- **The window that starts Nov 17: a 27-day look-back (owner decision, Dec 3 2026, evening).** Each thread is
+  placed in a similar-sub group by the 14-day design window of its first counted reply (of the comment itself when
+  it has none), using the subreddit's activity and mention counts in the 28 days before that window. Windows and
+  days are UTC. For the window that starts Nov 17, the 28th day back is Oct 20 UTC, and the seal runs to Oct 20
+  04:00 UTC (midnight Eastern). A day that touches the seal is never read. So **for that one window the look-back
+  is 27 days, 2026-10-21 to 2026-11-16 UTC, and both counts are multiplied by 28/27 before they are binned**. The
+  windows that start Dec 1, Dec 15 and Dec 29 keep 28 days. October's first-seen index (activity) and filter
+  output (mentions) must be on the server for Oct 21-31.
 - **If a dump never appears** (the Reddit API changes from 2027-01-12 put Arctic Shift at risk):
   1. no January 2027 comment dump or no January first-seen index: items through **2026-12-24** only (their 7 days
-     end inside December), with the fallback command below;
-  2. no December 2026 dump: **unscorable** (what is left is Nov 17-23, all in the window that cannot be placed);
+     end inside December), with the fallback 1 command below;
+  2. no December 2026 dump: items **2026-11-17 to 2026-11-23** only (their 7 days end inside November), with the
+     fallback 2 command below. One week is likely to fall under the minimum of 150 and 300 (the two-week
+     rehearsal check had 245 matched unfindable threads); it is then unscorable;
   3. no November 2026 dump: **unscorable** (the December windows need November for their look-back).
 
   Whichever applies is stated beside the result. The rule is fixed now, before any test data exists.
@@ -115,8 +116,8 @@ the same value (`.gitattributes` also forces LF for these files). The other four
 
 | What | Flag | sha256 |
 |---|---|---|
-| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6` |
-| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `129b8a77abfdc8376eeb40800bd12e29bba55d400ec55f2cc09b93b635fbabbc` |
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `bd7380ae76f0fd041deb3f0dfdb9f184e249f1ebae58e01a8c5768f73cf8cc4c` |
+| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `b876a783035def1e5c43ab83f75f397b07326c0c4adc9d4e43e22107771959db` |
 | private terms file | `--expect-terms-sha256` | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
 | term configuration (public patterns plus private terms) | `--expect-cfg-sha256` | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
 | utility-bot list | `--expect-bots-sha256` | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
@@ -137,7 +138,7 @@ python scripts\kwstudy\m1_sep.py
   --next-replies 2026-11+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-11_decreplies
   --next-replies 2026-12+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-12_janreplies
   --nboot 10000
-  --expect-script-sha256 52f80751f81033c923f4d10f7d1ae2ed492c30453c0d8ebfde24e6e3cda6aec6
+  --expect-script-sha256 bd7380ae76f0fd041deb3f0dfdb9f184e249f1ebae58e01a8c5768f73cf8cc4c
   --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
   --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
   --expect-bots-sha256 44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198
@@ -146,12 +147,13 @@ python scripts\kwstudy\m1_sep.py
 
 `--items-from` is the exact start, midnight US Eastern on Nov 17. `--items-to 2027-01-01` is 00:00 UTC on Jan 1.
 **Fallback 1** (no January data) is the same command with `--items-to 2026-12-25` and without the
-`--next-replies 2026-12+comments=...` line.
+`--next-replies 2026-12+comments=...` line. **Fallback 2** (no December dump) is the same command with
+`--months 2026-10,2026-11`, `--items-to 2026-11-24` and no `--next-replies` line.
 
 Then `python -I scripts\kwstudy\score_m1b.py <out>\m1_results.json`. Before it reads the number, the scorer checks
 that the results file comes from this run and answers "unscorable" with the reason if not: 10,000 resamples, seed
 20260930, similar-sub matching as the primary, the first-seen index (not the coverage-biased fallback), the five
-hashes above, the three months, and the item window and reply months of the command or of fallback 1.
+hashes above, and the months, item window and reply months of the command or of fallback 1 or 2.
 
 The dumps are filtered with the current filter, which writes the thread-post stream the comment unit needs.
 

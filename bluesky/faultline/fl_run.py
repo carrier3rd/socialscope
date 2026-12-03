@@ -10,7 +10,7 @@ the PEAK_QUANTILE point of a negative binomial fitted to the same account's OTHE
 "quote-traced" when a quote of the post was created in the QUOTE_WINDOW_S before the wave's first outsider arrival
 (quotes read from Bluesky's public API, app.bsky.feed.getQuotes); else "untraced".
 
-Reads the tiagozip parquet files (read-only, local). Writes aggregates to OUT/faultline_bsky_v2.json (counts and
+Reads the tiagozip parquet files (read-only, local). Writes aggregates to OUT/faultline_bsky_v3.json (counts and
 shares only, under-5 cells hidden) and a PRIVATE per-wave file OUT/waves_private.jsonl (post URIs, for hand checks;
 never committed). Account DIDs exist only in memory. Progress lines on stdout.
 usage: python -I fl_run.py --posts-dir DIR --out DIR
@@ -140,6 +140,21 @@ def path_flags(wave_arrivals, quotes, quote_replies):
     return out
 
 
+def path_kinds(acct, t, quotes, quote_replies, likes):
+    """Which routes put this arrival on a path: {"made the quote", "replied", "liked"} (description)."""
+    lo, out = t - C.PATH_WINDOW_S, set()
+    for qu, qa, qt in quotes:
+        if qt >= t:
+            continue
+        if qa == acct and qt >= lo:
+            out.add("made the quote")
+        if any(a == acct and max(lo, qt) <= x < t for a, x in quote_replies.get(qu, ())):
+            out.add("replied")
+        if any(a == acct and max(lo, qt) <= x < t for a, x in likes.get(qu, ())):
+            out.add("liked")
+    return out
+
+
 def label_v2(n_path, n, quote_nearby):
     if n and n_path / n >= C.PATH_MIN_SHARE:
         return C.LABELS_V2[0]
@@ -221,6 +236,35 @@ def get_followers(dids, ua):
     return out
 
 
+def get_likes(uri, ua):
+    """[(liker, t)] for a post from the public API (getLikes; like createdAt). None when it could not be read."""
+    out, cur = [], None
+    for _ in range(200):
+        p = {"uri": uri, "limit": 100}
+        if cur:
+            p["cursor"] = cur
+        for k in range(4):
+            try:
+                req = urllib.request.Request("https://public.api.bsky.app/xrpc/app.bsky.feed.getLikes?" +
+                                             urllib.parse.urlencode(p), headers=ua)
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    d = json.loads(r.read())
+                break
+            except Exception:
+                if k == 3:
+                    return None
+                time.sleep(3 * (k + 1))
+        for x in d.get("likes", []):
+            ca = x.get("createdAt")
+            if ca and (x.get("actor") or {}).get("did"):
+                out.append((x["actor"]["did"], datetime.fromisoformat(ca.replace("Z", "+00:00")).timestamp()))
+        cur = d.get("cursor")
+        if not cur or not d.get("likes"):
+            break
+        time.sleep(0.15)
+    return out
+
+
 def get_quotes(uri, ua):
     out, cur = [], None
     for _ in range(50):
@@ -256,7 +300,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--targets", default=os.path.join(HERE, "..", "config", "targets.yaml"))
     a = ap.parse_args(argv)
-    if os.path.exists(os.path.join(a.out, "faultline_bsky_v2.json")):
+    if os.path.exists(os.path.join(a.out, "faultline_bsky_v3.json")):
         sys.exit("output exists; not overwriting")
     csha = check_constants()
     import yaml
@@ -315,13 +359,42 @@ def main(argv=None):
         time.sleep(0.2)
     qreplies = load_quote_replies(a.posts_dir, {qu for q in quotes.values() if q for qu, _, _ in q})
     say(f"direct replies to those quotes in the files: {sum(len(v) for v in qreplies.values()):,}")
+    # v3: likes of the quotes that could matter (made before the end of the reference hour, at most 12 h before it)
+    want = set()
+    for u, q in quotes.items():
+        if not q:
+            continue
+        h0 = land[u][1] + hour_of[u] * 3600
+        want |= {qu for qu, _, qt in q if h0 - C.PATH_WINDOW_S <= qt < h0 + 3600}
+    likes, lfail = {}, 0
+    for i, qu in enumerate(sorted(want), 1):
+        lk = get_likes(qu, ua)
+        if lk is None:
+            lfail += 1; lk = []
+        likes[qu] = lk
+        if i % 100 == 0:
+            say(f"likes: {i}/{len(want)} quotes, {sum(len(v) for v in likes.values()):,} likes so far")
+        time.sleep(0.15)
+    say(f"likes read for {len(want):,} quotes ({lfail} failed): {sum(len(v) for v in likes.values()):,} likes")
+    touched = collections.defaultdict(list)                  # quote -> [(account, t)]: replies and likes
+    for qu, v in qreplies.items():
+        touched[qu].extend(v)
+    for qu, v in likes.items():
+        touched[qu].extend(v)
+    by_kind = collections.Counter()
     labs, labs2, private, share = {}, {}, [], {}
     for u in hour_of:
         q = quotes[u]
         if q is None:
             labs[u] = labs2[u] = "quotes not read"; continue
-        fl = path_flags(onset_arr[u], q, qreplies)
+        fl = path_flags(onset_arr[u], q, touched)
         share[u] = (sum(fl), len(fl))
+        if u in waves:
+            for (acct, t), hit in zip(onset_arr[u], fl):
+                if hit:
+                    kinds = path_kinds(acct, t, q, qreplies, likes)
+                    for k_ in kinds:
+                        by_kind[k_] += 1
         if u in waves:
             labs[u] = label(first_out[u], [t for _, _, t in q])
             labs2[u] = label_v2(sum(fl), len(fl), labs[u] == C.LABELS[0])
@@ -331,21 +404,23 @@ def main(argv=None):
     path_quoters = collections.defaultdict(set)
     for u in waves:
         q = quotes[u] or []
-        fl = path_flags(onset_arr[u], q, qreplies)
+        fl = path_flags(onset_arr[u], q, touched)
         for (acct, t), hit in zip(onset_arr[u], fl):
             if hit:
                 for qu, qa, qt in q:
-                    if qt < t and (qa == acct or any(ra == acct for ra, _ in qreplies.get(qu, ()))):
+                    if qt < t and (qa == acct or any(ra == acct for ra, _ in touched.get(qu, ()))):
                         path_quoters[u].add(qa)
     followers = get_followers({d for v in path_quoters.values() for d in v if d}, ua)
     fol = load_follows(a.posts_dir, {acct for u in waves for acct, _ in onset_arr[u]},
                        {d for v in path_quoters.values() for d in v if d})
     lab_set = C.LABELS_V2 + ("quotes not read",)
-    res = {"label": "DEVELOPMENT DATA, description only (Fault Line on Bluesky v2: quote path tracing)",
+    res = {"label": "DEVELOPMENT DATA, description only (Fault Line on Bluesky v3: quote path tracing with likes)",
            "credit": "Data from tiago.zip/datasets",
            "constants_version": C.VERSION, "constants_sha256": csha, "script_sha256":
            hashlib.sha256(open(os.path.abspath(__file__), "rb").read()).hexdigest(),
-           "landfall_window_utc": [C.LANDFALL_FROM, C.LANDFALL_TO], "quotes_not_read": qfail, "sides": {}}
+           "landfall_window_utc": [C.LANDFALL_FROM, C.LANDFALL_TO], "quotes_not_read": qfail,
+           "like_lists_read": len(want), "like_lists_failed": lfail,
+           "wave_path_arrivals_by_route": {k: cell(v) for k, v in by_kind.items()}, "sides": {}}
     for side in C.SIDES:
         us = [u for u in land if targets[land[u][0]] == side]
         ws = [u for u in us if u in waves]
@@ -376,7 +451,7 @@ def main(argv=None):
             "wave_arrivals_following_a_path_quoter_before": {"n": cell(nf), "of": len(wave_accts),
                                                               "note": "follow events since July 2026 only: a floor"}}
     os.makedirs(a.out, exist_ok=True)
-    json.dump(res, open(os.path.join(a.out, "faultline_bsky_v2.json"), "w"), indent=1)
+    json.dump(res, open(os.path.join(a.out, "faultline_bsky_v3.json"), "w"), indent=1)
     with open(os.path.join(a.out, "waves_private.jsonl"), "w") as fh:
         fh.write("".join(json.dumps(r) + "\n" for r in private))
     say("done")

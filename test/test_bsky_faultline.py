@@ -66,5 +66,18 @@ class Steps(unittest.TestCase):
         self.assertEqual(F.label_v2(0, 0, False), "untraced")
 
 
+    def test_path_kinds_and_likes_count_as_a_path(self):
+        t = 100 * H
+        quotes = [("q1", "Q", t - 3 * H)]
+        reps = {"q1": [("a", t - H)]}
+        likes = {"q1": [("b", t - 2 * H), ("c", t - 4 * H), ("d", t + 5)]}   # c liked before the quote existed?
+        touched = {"q1": reps["q1"] + likes["q1"]}
+        arr = [("a", t), ("b", t), ("c", t), ("d", t), ("Q", t)]
+        # c's like is dated before the quote was made (client-claimed time): not a path
+        self.assertEqual(F.path_flags(arr, quotes, touched), [True, True, False, False, True])
+        self.assertEqual(F.path_kinds("b", t, quotes, reps, likes), {"liked"})
+        self.assertEqual(F.path_kinds("Q", t, quotes, reps, likes), {"made the quote"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,3 @@
-"""Pin for fl_constants.py (owner rule: constants hash-checked at run start). v1 b731f242...8d435 (Dec 2 2026);
-v2 set Dec 2 2026 (section 9, quote path tracing)."""
-CONSTANTS_SHA256 = "b987264ec947384e1b83c9e5156126b47a11a80c99eeba7f04e92279dbc72f3e"
+"""Pin for fl_constants.py (owner rule: constants hash-checked at run start). v1 b731f242...8d435, v2 b987264e...72f3e
+(Dec 2 2026); v3 set Dec 2 2026 (section 11, likes on the path)."""
+CONSTANTS_SHA256 = "0fed407024b828e5f8efa3132193a943c4b0293c56cb76a19f81a95e68e6ee8f"

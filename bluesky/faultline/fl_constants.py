@@ -1,8 +1,8 @@
 """Fault Line on Bluesky, version 1: every constant (owner rule: hard-coded, one hash-checked module).
-Design: socialscope-private docs/drafts/fault-line-bluesky.md, sections 7 (v1) and 9 (v2), Dec 2 2026. Description only.
+Design: socialscope-private docs/drafts/fault-line-bluesky.md, sections 7 (v1), 9 (v2) and 11 (v3), Dec 2 2026. Description only.
 Changing anything here = a dated design addendum + a new VERSION + a new pin in fl_constants_lock.py."""
-VERSION = 2
-FROZEN_ON = "2026-12-02"                # v1 and v2 the same day; v2 = section 9 (quote path tracing)
+VERSION = 3
+FROZEN_ON = "2026-12-02"                # v1-v3 the same day; v2 = section 9 (quote path tracing), v3 = section 11 (likes)
 DATA = "tiagozip/bluesky posts, 2026-09 and 2026-10 (Data from tiago.zip/datasets)"
 LANDFALL_FROM = "2026-09-29"      # target top-level posts created [from, to) UTC are landfalls
 LANDFALL_TO = "2026-10-24"        # replies to later posts spill into the partial November file
@@ -18,6 +18,7 @@ PATH_WINDOW_S = 12 * 3600         # v2: a quote reply (or the quote itself) by t
 PATH_MIN_SHARE = 0.10             # v2: quote-path-traced when >= 10% of the onset-hour outsider arrivals came that way
 LABELS_V2 = ("quote-path-traced", "quote-nearby", "untraced")
 CONTROLS_PER_WAVE = 2             # v2 baseline: non-wave landfalls of the same account, same post-age hour
+PATH_USES_LIKES = True            # v3: a like of the quote (public API getLikes, createdAt) also counts as a path
 SEED = 20261202
 MIN_CELL = 5                      # counts under 5 are reported as "under 5"
 SIDES = ("progressive", "government_right")

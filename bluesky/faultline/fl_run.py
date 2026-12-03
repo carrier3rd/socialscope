@@ -31,7 +31,9 @@ def say(m):
 
 
 def check_constants():
-    h = hashlib.sha256(open(os.path.join(HERE, "fl_constants.py"), "rb").read()).hexdigest()
+    h = hashlib.sha256(open(os.path.join(HERE, "fl_constants.py"), "rb").read().replace(b"
+", b"
+")).hexdigest()
     if h != L.CONSTANTS_SHA256:
         sys.exit(f"fl_constants.py sha256 {h} is not the pinned {L.CONSTANTS_SHA256}; stopping")
     return h

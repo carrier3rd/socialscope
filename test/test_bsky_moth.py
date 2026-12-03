@@ -65,6 +65,8 @@ class Steps(unittest.TestCase):
         t = M.epoch("2026-08-03") + 13 * H              # a Monday, 13:00 UTC
         self.assertEqual(M.stratum(t, 0), (0, 0, 2))
         self.assertEqual(M.stratum(t, 150), (3, 0, 2))
+        self.assertEqual(M.stratum(t, 150, 0), (3, 0, 2, 0))
+        self.assertEqual(M.stratum(t, 150, 60), (3, 0, 2, 3))
 
 
 if __name__ == "__main__":

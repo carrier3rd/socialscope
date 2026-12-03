@@ -57,9 +57,11 @@ def band(x, edges):
     return sum(x >= e for e in edges) - 1
 
 
-def stratum(t, n_prior):
+def stratum(t, n_prior, n_replies=None):
+    """v1 strata: activity band x weekday x hour band; v2 adds the band of replies the poster drew before."""
     d = datetime.fromtimestamp(t, timezone.utc)
-    return (band(n_prior, C.ACTIVITY_BANDS), d.weekday(), band(d.hour, C.HOUR_BANDS))
+    s = (band(n_prior, C.ACTIVITY_BANDS), d.weekday(), band(d.hour, C.HOUR_BANDS))
+    return s if n_replies is None else s + (band(n_replies, C.PRIOR_REPLY_BANDS),)
 
 
 def outcomes(units, replies, reply_hist, follows):
@@ -219,6 +221,12 @@ def main(argv=None):
         v.sort()
     for v in hist.values():
         v.sort()
+    got = collections.defaultdict(list)                  # poster -> times of replies from others
+    for (r, p), ts in hist.items():
+        if r != p and p is not None:
+            got[p].extend(ts)
+    for v in got.values():
+        v.sort()
 
     # 4. follows of posters (create events), first time per (follower, poster)
     follows = {}
@@ -239,9 +247,17 @@ def main(argv=None):
     for u, d in units.items():
         ts = own.get(d["p"], [])
         n_prior = bisect.bisect_left(ts, d["t"]) - bisect.bisect_left(ts, d["t"] - C.LOOKBACK_DAYS * 86400)
-        d["st"] = stratum(d["t"], n_prior)
+        g = got.get(d["p"], [])
+        n_rep = bisect.bisect_left(g, d["t"]) - bisect.bisect_left(g, d["t"] - C.LOOKBACK_DAYS * 86400)
+        d["st"] = stratum(d["t"], n_prior, n_rep)
+        d["st1"] = stratum(d["t"], n_prior)
         rows.append((d["p"], d["st"], d["arm"], int(oc[u][0]), int(oc[u][1])))
     say(f"5/5 comparing: {len(rows):,} units, {len(posters):,} posters, bootstrap {C.NBOOT:,}")
+
+    arms_of = collections.defaultdict(set)
+    for r in rows:
+        arms_of[r[0]].add(r[2])
+    both_arm_posters = {p for p, s in arms_of.items() if s == {"vis", "inv"}}
 
     def block(rs):
         n = collections.Counter(r[2] for r in rs)
@@ -264,13 +280,14 @@ def main(argv=None):
                 "regulars": {"rr_mh": round(rg, 4) if rg else None, "ci": ci(dr["reg"])},
                 "outsider_rr_over_regular_rr": {"est": round(ro / rg, 4) if (ro and rg) else None, "ci": ci(ratio)}}
 
-    both_arm_posters = {p for p in posters if {r[2] for r in rows if r[0] == p} == {"vis", "inv"}}
     report = {
         "study": "Moth (Lamp on Bluesky), development look; description only, nothing frozen",
         "credit": "Data from tiago.zip/datasets",
         "constants_version": C.VERSION, "constants_sha256": sha, "window": a.window, "window_utc": C.WINDOWS[a.window],
         "months_read": months,
         "all_units": block(rows),
+        "v1_strata_for_comparison": block([(r[0], d["st1"]) + r[2:] for r, d in zip(rows, units.values())]),
+        "within_poster": block([(r[0], ("poster", r[0])) + r[2:] for r in rows if r[0] in both_arm_posters]),
         "without_hashtag_units": block([r for r, (u, d) in zip(rows, units.items()) if not d["tag"]]),
         "hashtag_units": {arm: cell(sum(1 for d in units.values() if d["tag"] and d["arm"] == arm)) for arm in ("vis", "inv")},
         "posters_with_both_arms": cell(len(both_arm_posters)),

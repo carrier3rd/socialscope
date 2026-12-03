@@ -1,11 +1,11 @@
 """Moth (Lamp on Bluesky), constants, version 2 (development; v2 Dec 3 2026 adds the poster's prior reply band
-to the strata, design section 12; v3 Dec 3 2026 fixes groups at the post's time, design section 13). Design: socialscope-private docs/drafts/moth-bluesky.md;
+to the strata, design section 12; v3 Dec 3 2026 fixes groups at the post's time, design section 13; v4 = v3 FROZEN, Dec 3 2026). Design: socialscope-private docs/drafts/moth-bluesky.md;
 owner decisions Dec 3 2026 (section 10). Hash pinned in moth_constants_lock.py. Change only with a dated note in the
 design and a new VERSION; never edit a constant in place. FROZEN stays False until the owner freezes Moth; the
 held-out window refuses to run until then."""
-VERSION = 3
+VERSION = 4
 DECIDED_ON = "2026-12-03"
-FROZEN = False
+FROZEN = True                                      # owner, Dec 3 2026: "idk freeze it"; v4 = v3 frozen
 
 # unit windows (UTC days; units are top-level posts created in [from, to))
 WINDOWS = {

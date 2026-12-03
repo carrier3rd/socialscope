@@ -15,11 +15,16 @@ B, E = r"(^|[^a-z0-9])", r"([^a-z0-9]|$)"
 class Steps(unittest.TestCase):
     def test_constants_pin_and_not_frozen(self):
         self.assertEqual(len(M.check_constants()), 64)
-        self.assertFalse(C.FROZEN)
+        self.assertTrue(C.FROZEN)                      # v4, Dec 3 2026
 
     def test_heldout_refused_until_frozen(self):
-        with self.assertRaises(SystemExit):
-            M.main(["--data", ".", "--out", os.path.join(ROOT, "nonexistent_moth_out"), "--window", "heldout"])
+        orig = C.FROZEN
+        try:
+            C.FROZEN = False
+            with self.assertRaises(SystemExit):
+                M.main(["--data", ".", "--out", os.path.join(ROOT, "nonexistent_moth_out"), "--window", "heldout"])
+        finally:
+            C.FROZEN = orig
         self.assertFalse(os.path.exists(os.path.join(ROOT, "nonexistent_moth_out")))
 
     def test_arm_patterns(self):

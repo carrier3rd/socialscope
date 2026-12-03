@@ -1,3 +1,3 @@
-"""Pin for moth_constants.py (owner rule: constants hash-checked at run start). v1 8308658c... set Dec 3 2026
-(development); v2 Dec 3 2026 (prior reply band in the strata, design section 12)."""
-CONSTANTS_SHA256 = "3a99c02c2cf4bc7871cdba840dae238232d4a29e47569016b4b4dbf4a5383ed4"
+"""Pin for moth_constants.py (owner rule: constants hash-checked at run start). v1 8308658c... and v2 set Dec 3 2026
+(development); v3 Dec 3 2026 (independent review: groups fixed at the post time, all follows read; section 13)."""
+CONSTANTS_SHA256 = "61a1910a55864bad06e7ffd1d2853b5c38676755600b038291e7c19e4a811517"

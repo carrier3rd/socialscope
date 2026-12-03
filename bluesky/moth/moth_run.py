@@ -66,22 +66,26 @@ def stratum(t, n_prior, n_replies=None):
 
 def outcomes(units, replies, reply_hist, follows):
     """units: {uri: (poster, t)}; replies: iterable of (replier, parent_uri, t); reply_hist: {(replier, poster): sorted
-    reply times}; follows: {(follower, poster): first follow time}. -> {uri: (has_outsider, has_regular)}."""
+    reply times}; follows: {(follower, poster): first follow time}. -> {uri: (has_outsider, has_regular)}.
+    v3 (review Dec 3 2026): a replier's group is fixed at the UNIT's time, not at each reply: regular = a reply to
+    that poster in [t_unit - LOOKBACK, t_unit); follower = a follow of the poster seen before t_unit (neither
+    group); else outsider. Replies after the unit (to it or elsewhere) and follows after it never change the group."""
     lb, fh = C.LOOKBACK_DAYS * 86400, C.FOLLOW_H * 3600
     out = {u: [False, False] for u in units}
     for a, pu, t in replies:
         u = units.get(pu)
         if u is None or a == u[0] or not (0 <= t - u[1] < fh):
             continue
+        tu = u[1]
         ts = reply_hist.get((a, u[0]), [])
-        i = bisect.bisect_left(ts, t - lb)
-        regular = i < len(ts) and ts[i] < t
+        i = bisect.bisect_left(ts, tu - lb)
+        regular = i < len(ts) and ts[i] < tu
         if regular:
             out[pu][1] = True
             continue
         ft = follows.get((a, u[0]))
-        if ft is not None and ft < t:
-            continue                       # a follower who has not replied lately: neither group
+        if ft is not None and ft < tu:
+            continue                       # followed the poster before the post, no recent reply: neither group
         out[pu][0] = True
     return {u: tuple(v) for u, v in out.items()}
 
@@ -230,7 +234,7 @@ def main(argv=None):
 
     # 4. follows of posters (create events), first time per (follower, poster)
     follows = {}
-    for m in months:
+    for m in month_files(a.data, epoch(C.DATA_FROM), rep_hi):     # every follows file from the data's start
         f = os.path.join(a.data, "follows", m + ".parquet").replace("\\", "/")
         if not os.path.exists(f):
             continue

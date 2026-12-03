@@ -29,6 +29,8 @@ from socialscope import arctic  # noqa: E402
 
 LOG = os.path.join(F.DIR, "pull_log.txt")
 DONE = os.path.join(F.HIST, "fwd2.complete")
+DRIVE_PENDING = os.path.join(F.DIR, "drive_copy_pending")   # review finding 9: a failed Drive copy is retried
+RCLONE_TIMEOUT_S = 3600
 
 
 def say(msg):
@@ -94,6 +96,38 @@ def finalize(users):
     print(f"finalized: {len(ok)}/{len(users)} accounts")
 
 
+def drive_copy(a):
+    """Copy the folder to Drive and check it; True when both succeed. Never raises (review finding 9: a missing or
+    hanging rclone used to skip the task disable and the run-ledger end, and the copy was never retried)."""
+    keep = ["--exclude", "_parts/**", "--exclude", "pull.lock", "--exclude", "drive_copy_pending"]
+    try:
+        c1 = subprocess.run([a.rclone, "copy", F.DIR, a.drive, *keep], capture_output=True, text=True,
+                            timeout=RCLONE_TIMEOUT_S)
+        c2 = subprocess.run([a.rclone, "check", F.DIR, a.drive, "--one-way", *keep], capture_output=True, text=True,
+                            timeout=RCLONE_TIMEOUT_S)
+        say(f"drive copy rc={c1.returncode}, check rc={c2.returncode}: {(c2.stderr or '').strip().splitlines()[-1:]}")
+        ok = c1.returncode == 0 and c2.returncode == 0
+    except (OSError, subprocess.SubprocessError) as e:
+        say(f"drive copy failed: {type(e).__name__}; will retry on the next start")
+        ok = False
+    if ok:
+        if os.path.exists(DRIVE_PENDING):
+            os.remove(DRIVE_PENDING)
+    else:
+        open(DRIVE_PENDING, "w").write(time.strftime("%Y-%m-%d %H:%M:%S") + chr(10))
+    return ok
+
+
+def disable_task(a):
+    if a.task and os.name == "nt":
+        try:
+            d = subprocess.run(["schtasks", "/Change", "/TN", a.task, "/DISABLE"], capture_output=True, text=True,
+                               timeout=120)
+            say(f"task '{a.task}' disabled rc={d.returncode}")
+        except (OSError, subprocess.SubprocessError) as e:
+            say(f"task disable failed: {type(e).__name__}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--finalize", action="store_true", help="stop pulling: build the zips from the finished accounts")
@@ -109,6 +143,8 @@ def main():
         print(f"{finished(users)}/{len(users)} accounts finished; complete marker: {os.path.exists(DONE)}")
         return 0
     if os.path.exists(DONE):
+        if a.rclone and os.path.exists(DRIVE_PENDING) and drive_copy(a):   # finding 9: retry a failed copy
+            disable_task(a)
         return 0
     os.makedirs(F.HIST, exist_ok=True)
     lock = take_lock()
@@ -141,8 +177,8 @@ def main():
     rc, stopped = 0, None
     try:
         with open(LOG, "a", encoding="utf-8") as fh:
-            old_out = sys.stdout
-            sys.stdout = fh
+            old_out, old_err = sys.stdout, sys.stderr
+            sys.stdout = sys.stderr = fh     # review finding 7: tqdm writes u/<name> to stderr; keep it in the log
             try:
                 # In batches of 20 unfinished accounts, with a stop check between batches: pull_user_histories
                 # itself would keep asking for every remaining account's oldest item after a stop was called.
@@ -163,35 +199,30 @@ def main():
                 if finished(users) == len(users):   # everyone is done: this call only writes the full zips
                     arctic.pull_user_histories(users, end=F.DATA_END, max_items=1000, out_dir=F.HIST, name="fwd2", oldest=True)
             finally:
-                sys.stdout = old_out
+                sys.stdout, sys.stderr = old_out, old_err
     except Exception as e:
         rc = 1
         say(f"pull raised {type(e).__name__}: {str(e)[:200]}")
     n1 = finished(users)
     stopped = arctic.stop_reason()
     if n1 == len(users) and rc == 0:
-        bad = []
-        for k in ("posts", "comments"):
-            z = zipfile.ZipFile(os.path.join(F.HIST, f"fwd2_{k}.zip"))
-            if z.testzip() is not None:
-                bad.append(k)
-        if bad:
+        try:
+            bad = [k for k in ("posts", "comments")
+                   if zipfile.ZipFile(os.path.join(F.HIST, f"fwd2_{k}.zip")).testzip() is not None]
+            if bad:
+                rc = 1
+                say(f"zip check failed for {bad}; not marked complete")
+            else:
+                write_sums()
+                open(DONE, "w").write(time.strftime("%Y-%m-%d %H:%M:%S") + chr(10))
+                say(f"done: {n1}/{len(users)} accounts finished, zips pass their CRC check, SHA256SUMS.txt written")
+                if a.rclone and not drive_copy(a):
+                    rc = 1                     # the task stays enabled, so the next start retries the copy
+                else:
+                    disable_task(a)
+        except Exception as e:                 # review finding 9: never skip the run-ledger end below
             rc = 1
-            say(f"zip check failed for {bad}; not marked complete")
-        else:
-            with open(os.path.join(F.HIST, "SHA256SUMS.txt"), "w", encoding="utf-8", newline="\n") as fh:
-                for f in ("fwd2_posts.zip", "fwd2_comments.zip", "fwd2_oldest.json"):
-                    fh.write(f"{F.sha256_file(os.path.join(F.HIST, f))}  {f}\n")
-            open(DONE, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
-            say(f"done: {n1}/{len(users)} accounts finished, zips pass their CRC check, SHA256SUMS.txt written")
-            if a.rclone:
-                keep = ["--exclude", "_parts/**", "--exclude", "pull.lock"]
-                c1 = subprocess.run([a.rclone, "copy", F.DIR, a.drive, *keep], capture_output=True, text=True)
-                c2 = subprocess.run([a.rclone, "check", F.DIR, a.drive, "--one-way", *keep], capture_output=True, text=True)
-                say(f"drive copy rc={c1.returncode}, check rc={c2.returncode}: {(c2.stderr or '').strip().splitlines()[-1:] }")
-            if a.task and os.name == "nt":
-                d = subprocess.run(["schtasks", "/Change", "/TN", a.task, "/DISABLE"], capture_output=True, text=True)
-                say(f"task '{a.task}' disabled rc={d.returncode}")
+            say(f"finishing raised {type(e).__name__}: {str(e)[:200]}")
     else:
         say(f"stopped with {n1}/{len(users)} accounts finished ({n1 - n0} this run); reason: {stopped or 'failed or throttled pulls, will retry'}")
     if run is not None:

@@ -100,6 +100,14 @@ def main():
     for f in ("scores_frozen.csv", "cohort_private.txt", "freeze_summary.json"):
         if os.path.exists(os.path.join(a.out, f)):
             sys.exit(f"{os.path.join(a.out, f)} already exists; a freeze is never overwritten. Use a new --out folder.")
+    # review finding 1 (Dec 2 2026): never score a pull that has not finished; its zips hold only the last batch
+    if os.path.abspath(a.hist) == os.path.abspath(F.HIST):
+        if not os.path.exists(os.path.join(a.hist, "fwd2.complete")):
+            sys.exit("the history pull is not marked complete (fwd2.complete missing); not scoring")
+        for line in open(os.path.join(a.hist, "SHA256SUMS.txt"), encoding="utf-8"):
+            h, f = line.rstrip().split("  ", 1)
+            if F.sha256_file(os.path.join(a.hist, f)) != h:
+                sys.exit(f"{f} does not match SHA256SUMS.txt; not scoring")
     assert F.sha256_file(F.MODEL) == F.MODEL_SHA256, "site/public/lookup/model.json is not the frozen model"
     M = json.load(open(F.MODEL))
     th = M["thresholds"]

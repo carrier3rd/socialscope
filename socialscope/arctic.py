@@ -128,6 +128,24 @@ def stop_reason():
     return ("planned shutdown: " + str(req.get("reason", ""))).strip()
 
 
+def _sleep_within_budget(seconds):
+    """time.sleep, cut short at RUNGUARD_DEADLINE so a retry wait never outlasts the job's budget."""
+    try:
+        left = float(os.environ.get("RUNGUARD_DEADLINE") or "inf") - time.time()
+    except ValueError:
+        left = float("inf")
+    time.sleep(max(0.0, min(seconds, left)))
+
+
+def _save_json(obj, path):
+    """Write JSON to a temporary file, then swap it in (review finding 3, Dec 2 2026): a job killed mid-save
+    used to leave a truncated file that every later run failed to read."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(obj, fh)
+    os.replace(tmp, path)
+
+
 def _busy(code, body):
     b = body.lower()
     return code in (429, 500, 502, 503, 504, 520, 522, 524) or "timeout" in b or "slow down" in b
@@ -137,6 +155,9 @@ def _get(endpoint, params, tries=8):
     url = BASE + endpoint + "?" + urllib.parse.urlencode(params)
     delay = 5
     for attempt in range(tries):
+        why = stop_reason()          # review finding 4 (Dec 2 2026): retries and their waits ran past the budget
+        if why:
+            raise Stopped(why)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
                 data = json.loads(r.read().decode("utf-8"))
@@ -167,7 +188,7 @@ def _get(endpoint, params, tries=8):
             if attempt == tries - 1:
                 raise
             _note(f"connection hiccup, retrying in {delay}s")
-        time.sleep(delay)
+        _sleep_within_budget(delay)
         delay = min(delay * 2, 120)
 
 
@@ -406,7 +427,7 @@ def _oldest_item(u, kinds):
                     busy.append(kind)
                     break
                 _note(f"oldest item: server busy, waiting {OLDEST_RETRY_WAITS[attempt]}s")
-                time.sleep(OLDEST_RETRY_WAITS[attempt])
+                _sleep_within_budget(OLDEST_RETRY_WAITS[attempt])
         if busy:
             return _BUSY
     return min(first) if first else None
@@ -438,6 +459,8 @@ def pull_user_histories(users, kinds=("posts", "comments"), start=None, end=None
     bar = _progress(len(users), already, desc="user histories", unit="users")
     failed = []
     for i, u in enumerate(users, 1):
+        if stop_reason():        # review finding 4: no further accounts (or oldest-item lookups) after a stop
+            break
         if finished(u) and (not overview or u in ov):
             continue
         for kind in kinds:
@@ -461,13 +484,13 @@ def pull_user_histories(users, kinds=("posts", "comments"), start=None, end=None
                 bar.set_postfix_str(f"u/{u} oldest item: server busy, will retry on rerun")
             else:
                 old[u] = found
-                json.dump(old, open(oldest_path, "w"))
+                _save_json(old, oldest_path)
         if overview and u not in ov:
             try:
                 ov[u] = _get("users/interactions/subreddits", {"author": u, "limit": 200})
             except Exception as err:  # the overview is optional
                 ov[u] = {"error": str(err)[:200]}
-            json.dump(ov, open(overview_path, "w"))
+            _save_json(ov, overview_path)
         if finished(u):
             bar.update(1)
     _done(bar)

@@ -23,7 +23,7 @@ Outputs (OUT_DIR):
                               counts as cells); no account hashes; private: names subs and threads
   title_check_PRIVATE.json    the seeded sample of title matches for the hand check
 """
-import math, os, sys, time
+import hashlib, json, math, os, sys, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -102,14 +102,36 @@ def roamer_flags(C, arr_cluster, named, home):
 
 
 def load_name_groups(folder=None):
-    """The hash-checked name-group rules (name_groups.py, version 2)."""
+    """The hash-checked name-group rules (name_groups.py)."""
     NG, have = W.load_checked(folder or os.path.dirname(os.path.abspath(__file__)), "name_groups.py",
                               "name_groups_lock.py", "name_groups")
     NG.SHA256 = have
     return NG
 
 
-def name_group(C, tok, NG=None):
+def load_name_check(NG, work, month):
+    """Name-check answers for a month: {thread id (int): person key}, only answers that name a listed person.
+    A month with no pinned file runs as version 2 (empty dict). A pinned file that is missing or does not hash to
+    the recorded value stops the run."""
+    want = NG.NAME_CHECK_SHA256.get(month)
+    if want is None:
+        return {}, None
+    path = os.path.join(work, NG.NAME_CHECK_FILE.format(month=month))
+    if not os.path.isfile(path):
+        sys.exit(f"name check: {path} is missing (name groups version {NG.VERSION} pins one for {month})")
+    raw = open(path, "rb").read()
+    have = hashlib.sha256(raw).hexdigest()
+    if have != want:
+        sys.exit(f"name check: {path} hashes to {have}, not the recorded {want}")
+    out, n = {}, 0
+    for line in raw.decode("utf-8").splitlines():
+        if line.strip():
+            j = json.loads(line); n += 1
+            out[int(j["id"], 36)] = j["about"]
+    return out, {"file_sha256": have, "answers": n}
+
+
+def name_group(C, tok, NG=None, about=None):
     """Thread post -> a group of NG.ORDER (name groups version 2, owner decision Dec 3 2026). A name counts for
     "target" / "placebo" only in an unambiguous form: an invisible or other-word form, the bare token of a name not
     in NG.AMBIGUOUS_BARE, or both bare tokens of NG.TIER_B_PAIR together. A post whose only form is the bare token
@@ -127,6 +149,10 @@ def name_group(C, tok, NG=None):
     if any(strict(i) for i in range(nt, len(C.NAMES))):
         return "placebo"
     if any(bit(i, "visible") for i in range(len(C.NAMES))):
+        if about in C.TARGETS:                 # version 3: the name check says the thread is about this person
+            return "target"
+        if about in C.PLACEBOS:
+            return "placebo"
         return "bare name only"
     if any(bit(i, "wrong") for i in range(len(C.NAMES))):
         return "wrong-person"
@@ -228,6 +254,7 @@ def main(argv):
     C = W.load_constants()
     NG = load_name_groups()
     W.check_month(C, month)
+    name_check, name_check_meta = load_name_check(NG, work, month)
     t_start = time.time()
     prog = Progress()
     prog._say("attribute: loading inputs")
@@ -550,7 +577,8 @@ def main(argv):
         if t0 is None:                         # no burst: before/after cannot be judged
             t0 = w["first_arrival"]
         w["post_found"] = tp["src"] if tp else "missing"
-        w["name_group"] = name_group(C, tp["tok"], NG) if tp else "post not found"
+        w["name_group"] = name_group(C, tp["tok"], NG, name_check.get(int(th))) if tp else "post not found"
+        w["name_group_v2"] = name_group(C, tp["tok"], NG) if tp else "post not found"
         ti = thr_i(th)
         w["busiest"] = bool(busy[ti]) if ti is not None else False
         # every hour from t0 - 12 h to the later of the wave's end and t0 must be in the month, complete, and usable
@@ -619,10 +647,10 @@ def main(argv):
 
     prog.finish()
     prog._say("writing reports")
-    write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start)
+    write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start, name_check_meta)
 
 
-def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start):
+def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_matches, subname, names_all, out, month, t_start, name_check_meta=None):
     cell = lambda n: W.cell(n, C)
     NG = load_name_groups()
     groups = list(NG.ORDER) + ["post not found"]
@@ -680,7 +708,14 @@ def write_reports(C, W_, wm, om, st, cmeta, streams, share_unresolved, title_mat
                   "eligible_sub_hours": wm["eligible_sub_hours"],
                   "expected_chance_peak_hours_model": wm["chance_peak_hours_model"],
                   "expected_chance_peak_hours_1_in_1000": wm["chance_peak_hours_1_in_1000"]},
-        "name_groups": {"version": NG.VERSION, "sha256": NG.SHA256, "ambiguous_bare": list(NG.AMBIGUOUS_BARE)},
+        "name_groups": {"version": NG.VERSION, "sha256": NG.SHA256, "ambiguous_bare": list(NG.AMBIGUOUS_BARE),
+                        "name_check": ({**name_check_meta, "prompt_sha256": NG.NAME_CHECK_PROMPT_SHA256,
+                                        "owner_check": NG.OWNER_CHECK,
+                                        "labelled_waves_moved_from_bare_name_only": {
+                                            g: cell(sum(1 for w in lab_w if w["name_group"] == g
+                                                        and w.get("name_group_v2") == "bare name only"))
+                                            for g in ("target", "placebo")}}
+                                       if name_check_meta else "none for this month: runs as version 2")},
         "by_label_and_name_group": by, "account_types_by_label": types, "home_clusters_by_label": homes,
         "roamer_share_of_wave_accounts_by_thread_group": roam, "trigger_to_t0_delay_s": delays,
         "timing_statistics_by_label": timing, "deletion_removal_by_label": dr,

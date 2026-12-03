@@ -484,6 +484,9 @@ class EndToEnd(unittest.TestCase):
         STG.main([os.path.join(t, "pass"), os.path.join(t, "work"), "2026-09"])
         OUT.main([os.path.join(t, "work"), os.path.join(t, "fs08"), os.path.join(t, "fs09"), "2026-09"])
         WV.main([os.path.join(t, "work"), "2026-09"])
+        # the synthetic world has no name-check answers: run it as version 2 (the real September file is pinned)
+        cls._real_name_check = AT.load_name_check
+        AT.load_name_check = lambda NG, work, month: ({}, None)
         AT.main([os.path.join(t, "work"), os.path.join(t, "pass"), os.path.join(t, "clusters"), os.path.join(t, "streams"),
                  os.path.join(t, "fs08"), os.path.join(t, "fs09"), os.path.join(t, "out"), "2026-09"])
         cls.detail = json.load(open(os.path.join(t, "out", "waves_detail_PRIVATE.json")))
@@ -492,6 +495,7 @@ class EndToEnd(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        sys.modules['wv_attribute'].load_name_check = cls._real_name_check
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_outsiders_rerun_without_stage_is_refused(self):
@@ -662,6 +666,41 @@ class NameGroupsV2(unittest.TestCase):
         self.assertEqual(g(bit("hasan", "wrong")), "wrong-person")
         self.assertEqual(g(0), "no listed name")
         self.assertEqual(NG.ORDER, ("target", "placebo", "bare name only", "wrong-person", "no listed name"))
+
+    def test_name_check_v3(self):
+        """Version 3: the name check moves a bare-name thread to a person's group, and nothing else."""
+        import importlib, tempfile, hashlib, json
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "kwstudy", "waves"))
+        A = importlib.import_module("wv_attribute")
+        C = A.W.load_constants()
+        NG = A.load_name_groups()
+        self.assertEqual(NG.VERSION, 3)
+        bit = lambda name, kind: 1 << (4 * C.NAMES.index(name) + C.TOK_BITS[kind])
+        g = lambda tok, about: A.name_group(C, tok, NG, about)
+        self.assertEqual(g(bit("destiny", "visible"), "destiny"), "target")
+        self.assertEqual(g(bit("ludwig", "visible"), "ludwig"), "placebo")
+        self.assertEqual(g(bit("destiny", "visible"), "none"), "bare name only")
+        self.assertEqual(g(bit("destiny", "visible"), "unsure"), "bare name only")
+        self.assertEqual(g(bit("destiny", "visible"), None), "bare name only")
+        self.assertEqual(g(bit("hasan", "other"), "none"), "target")                # the check never removes
+        self.assertEqual(g(bit("hasan", "wrong"), "hasan"), "wrong-person")
+        self.assertEqual(g(0, "hasan"), "no listed name")
+
+        class Fake:
+            VERSION = 3; NAME_CHECK_FILE = "name_check_{month}.jsonl"; NAME_CHECK_SHA256 = {}
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(A.load_name_check(Fake, d, "2026-09"), ({}, None))     # no pinned month: version 2
+            body = (json.dumps({"id": "1w5g67l", "about": "ethan", "why": "x"}) + chr(10)).encode()
+            open(os.path.join(d, "name_check_2026-09.jsonl"), "wb").write(body)
+            Fake.NAME_CHECK_SHA256 = {"2026-09": hashlib.sha256(body).hexdigest()}
+            got, meta = A.load_name_check(Fake, d, "2026-09")
+            self.assertEqual(got, {int("1w5g67l", 36): "ethan"}); self.assertEqual(meta["answers"], 1)
+            Fake.NAME_CHECK_SHA256 = {"2026-09": "0" * 64}
+            with self.assertRaises(SystemExit):
+                A.load_name_check(Fake, d, "2026-09")
+            os.remove(os.path.join(d, "name_check_2026-09.jsonl"))
+            with self.assertRaises(SystemExit):
+                A.load_name_check(Fake, d, "2026-09")
 
 if __name__ == "__main__":
     unittest.main()

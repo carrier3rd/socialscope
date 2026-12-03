@@ -1364,6 +1364,18 @@ whether it is about a listed person, about something else, or cannot be told. Ru
 - First run: the 93 named wave threads of September 2026 (public post text, fetched by id). Any wider use (more
   months, or M1b's posts) is a separate decision, priced first if it needs paid API calls.
 
+**Name groups, version 3 (Dec 3 2026: the owner's blind read passed).** The owner read the seeded sample of 40
+threads (seed 20261204) blind and agreed with the model on 38, 95%, above the 90% the rule needed. The two
+differences were both "unsure" from the owner on threads shown to them cut at 300 characters, where the model had
+the full start of the text; neither was a contradiction. Version 3 is therefore in force for September 2026:
+`name_groups.py` VERSION 3 pins the prompt hash and the hash of the month's answers file
+(`name_check_2026-09.jsonl` in the work folder, private: 93 answers with reasons). A "bare name only" thread the
+check assigns to a listed person joins that person's group; "none" and "unsure" stay; no thread leaves the target
+or placebo group because of the check. A month with no pinned answers file runs as version 2. Known limit, stated
+with every result: the check asks whether a thread is ABOUT a person, while the unambiguous forms of version 2
+only say the post NAMES them (10 of the 14 unambiguous September wave threads name a person in passing). The two
+are reported apart (`labelled_waves_moved_from_bare_name_only` in the report).
+
 ## 10. The claim index and the coordination tests
 
 ### 10.1 Claim index

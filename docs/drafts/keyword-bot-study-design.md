@@ -1781,6 +1781,14 @@ against the predictions as they stood when its run started.
 | **T3 Dec 29-31** | **Test 3, for the primary M1b only (owner decision, Dec 1 2026).** The rest of the December dump: three days, not a full window. Read only when December is unlocked, under the same rules as T2. With it the M1b verdict covers every day from Nov 17 to Dec 31, 2026. | Dec dump |
 
 Notes:
+- **Rehearsal moved to development data (owner decision Dec 3 2026, ~4:30 AM ET: "alright, a").** W5 cannot be
+  scored as written: the 28-day look-back of every item from Oct 20 to Nov 16 runs through the sealed window
+  (Oct 6-19), which the first-seen index does not hold, and only Oct 20-24 has a full 7-day follow-up before the
+  November dump. Reading sealed days for look-back was rejected. Instead the rehearsal is a **leave-one-window-out
+  on development data**: W2 (Sep 8-21, the last development window with all 14 days usable; W3 has two usable days
+  because of the month-end and seal rules) is predicted from E3-W1 (Jun 30 - Sep 7) and scored once with the test
+  scorer. It is **not blind**: W2 was read as part of the pooled development number. It exercises the scoring path
+  and gives a miss size; it is reported as a rehearsal on seen data. W5 is not scored.
 - The rehearsal is not a result. It is there so that the first surprise lands on data we are allowed to learn
   from. It will be reported as a rehearsal, with the revision it caused.
 - **Disclosed contact with T1:**

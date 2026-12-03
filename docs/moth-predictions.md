@@ -22,3 +22,17 @@ Basis: development months (units 2026-07-29 to 2026-08-31), constants v3: ratio 
 recorded in the private design with its reason (v2: a stratum for the poster's usual attention; v3: fixes from an
 independent code review). Limits: follows made before July 2026 are not in the data; a search for the surname
 alone finds both arms; keyword feeds and keyword search cannot be told apart; quote posts cannot be excluded.
+
+## Result (added Dec 3 2026, after scoring; the prediction above is unchanged)
+
+Scored once with constants v4 (sha256 af9af19b..., checked at run start), units 2026-09-01 to 2026-10-29:
+7,534 searchable posts (4,190 posters), 375 misspelled posts (310 posters).
+
+| | searchable | misspelled | Mantel-Haenszel risk ratio (95%) |
+|---|---|---|---|
+| a stranger replied within 48 h | 15.5% | 13.6% | 1.09 (0.86-1.46) |
+| a regular replied within 48 h | 15.8% | 11.2% | 1.26 (0.95-1.74) |
+| **strangers relative to regulars** | | | **0.86 (0.63-1.23)** |
+
+**Hit: 0.86 is inside [0.75, 1.35] and the interval includes 1. No search effect.** Without hashtag posts: 0.87
+(0.63-1.22). Within the 64 posters who used both spellings: 1.11 (0.57-2.36). Data from tiago.zip/datasets.

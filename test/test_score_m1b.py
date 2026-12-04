@@ -275,6 +275,12 @@ class Score(unittest.TestCase):
                           S.CFG_SHA256, S.BOTS_SHA256, S.TOPICS_SHA256, S.INDEX_SHA256):
                     self.assertIn(h, text, os.path.basename(f))
                 self.assertEqual(set(re.findall(r"--expect-script-sha256 (\w+)", text)), {S.M1_SEP_SHA256})
+                # [review2] the no-data dates are in the text; no private machine path is; both commands use -I
+                for day in (S.NOV_DUMP_BY, S.DEC_DUMP_BY, S.JAN_DATA_BY):
+                    self.assertIn(day[:10], text, os.path.basename(f))
+                self.assertIsNone(re.search(r"[A-Za-z]:\\Users|/home/|/Users/", text), os.path.basename(f))
+                self.assertIn(r"python -I scripts\kwstudy\m1_sep.py", text)
+                self.assertIn(r"python -I scripts\kwstudy\score_m1b.py", text)
 
     def test_item_window_constant_is_the_lock_time(self):          # [review lamp-11]
         self.assertEqual(datetime.datetime.fromisoformat(S.ITEMS_FROM).timestamp(), 1794891600)

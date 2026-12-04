@@ -2,32 +2,53 @@
 """Score the primary prediction M1b ("Lamp", comment unit) from one m1_sep.py results file.
 
 Design: docs/drafts/keyword-bot-study-design.md, section 8.2 "M1b redefined on comments" (owner decisions Dec 3
-2026), section 15 (row M1b P) and section 16; the predictions file governs where they differ. The number scored is
-the Mantel-Haenszel risk ratio of threads with at least one outsider reply, comments that a name search finds (tier
+2026), section 15 (row M1b P) and section 16; the predictions file governs where they differ. The numbers scored are
+Mantel-Haenszel risk ratios of threads with at least one reply of a kind, comments that a name search finds (tier
 A, in threads whose post does not name the target) over comments with an accidental unsearchable spelling, matched
-across similar subs. It is read from
+across similar subs: the ratio for OUTSIDERS' replies, and that ratio divided by the same ratio for REGULARS'
+replies. They are read from
 
   tables["comment|hasan|s1"]["tier_a_only"]["comment_only_thread"]["arms"]["inv_A_accidental"]["levels"]
 
-Outcomes (owner decisions Dec 3 2026; "[review lamp-N]" = the independent review before the freeze):
-  hit           one-sided p < 0.05 for "ratio above 1" (the share of the 10,000 whole-sub resamples at or below 1)
-  hit_small     "hit, smaller than 1.25": hit AND the upper end of the interval is below r0 [review lamp-6]
-  miss          not a hit, and the upper end of the two-sided 95% interval is below r0 = 1.25
+Outcomes (owner decisions Dec 3 2026; "[review lamp-N]" = the independent review before the freeze, "[review2 Bn]" /
+"[review2 Sn]" = the second independent review, Dec 3-4 2026):
+  hit           BOTH one-sided p < 0.05 for "the outsider ratio is above 1" AND one-sided p < 0.05 for "the outsider
+                ratio is above the regulars' ratio" (outsider_rr_over_regular_rr); each p is the share of the
+                10,000 whole-sub resamples at or below 1. [review2 B3] Until Dec 3-4 2026 the first p alone made a
+                hit. m1_sep.py stops counting replies to an unfindable comment once a findable spelling appears
+                later in the thread, and has no such cut for the findable arm, so with no real effect the outsider
+                ratio alone is above 1; regulars lose replies to the same cut.
+  hit_small     "hit, smaller than 1.25": hit AND the upper end of the outsider ratio's interval is below r0
+                [review lamp-6]
+  miss          not a hit, and the upper end of the outsider ratio's two-sided 95% interval is below r0 = 1.25
   undetermined  none of these
   unscorable    fewer than 150 matched invisible or 300 matched visible threads at the similar-sub level
-                [review lamp-3], the block is missing, or the run is not the registered run [review lamp-7]
+                [review lamp-3]; the block, a one-sided p or the outsiders-over-regulars block is missing
+                [review2 B3]; or the run is not the registered run [review lamp-7]: wrong settings or hashes
+                (the index module's too [review2 B5]), a window that is not listed, a fallback window started
+                before its no-data date [review2 B1], an empty next-month reply source or a day of the item
+                window with no trigger row [review2 S1]
 An upper or lower end written "unbounded" is read as +infinity [review lamp-4].
 Zero events [review lamp-5]: with no matched invisible thread drawing an outsider there is no finite ratio. The
 result then states the bound (the invisible rate is under about 3/n; the ratio is at least the visible rate over
 that), and the outcome comes from Fisher's exact test on the matched counts (design 16, events not rare),
-one-sided: hit below 0.05, otherwise undetermined. It ignores the matching groups; it is used in this case only.
+one-sided: hit below 0.05, otherwise undetermined. It ignores the matching groups and does not compare outsiders
+with regulars; it is used in this case only. [review2 B3] Low confidence is added there when the regulars' own
+one-sided p is below 0.05 (regulars favour the findable arm too).
 Low confidence: the same-sub interval (when the same sub has 30+ matched invisible threads and a finite estimate)
-excludes the similar-sub estimate (in the zero-event case: lies wholly below the stated lower bound).
+excludes the similar-sub estimate (in the zero-event case: lies wholly below the stated lower bound). A same-sub
+interval that is unbounded at both ends says nothing and is not a reason [review2 nit].
+
+No-data dates [review2 B1] (00:00 UTC on the date; the predictions file states the rules): November 2026 dump by
+2027-01-15, December 2026 dump by 2027-02-15, January 2027 dump and January first-seen index by 2027-03-15.
+Fallback 1 is scored only if its run started on or after 2027-03-15, fallback 2 only on or after 2027-02-15, by the
+start time m1_sep.py writes into the results. The first registered run that is scored is the verdict; that rule is
+kept by the people running it, not by this code.
 
 Prints the verdict and writes it as JSON next to nothing else: the caller decides where (--out).
 usage: python -I score_m1b.py RESULTS_JSON [--out FILE]
 """
-import argparse, hashlib, json, math, sys
+import argparse, datetime, hashlib, json, math, sys
 
 R0 = 1.25
 ALPHA = 0.05
@@ -40,19 +61,29 @@ PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arm
 NBOOT = 10000
 SEED = 20260930
 M1_SEP_SHA256 = "17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed"
+# [review2 B5, Dec 3-4 2026] the first-seen index module given as --index. It answers every "new to the sub"
+# question and was pinned by nothing. sha256 of the file with CRLF read as LF, as m1_sep.py records it.
+INDEX_SHA256 = "862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070"
 TERMS_SHA256 = "4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41"
 CFG_SHA256 = "bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49"
 BOTS_SHA256 = "44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198"
 TOPICS_SHA256 = "88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd"
 MONTHS = ["2026-10", "2026-11", "2026-12"]
 ITEMS_FROM = "2026-11-17T05:00:00+00:00"            # 2026-11-17 00:00 US Eastern = 1794891600 = m1_sep.TEST_FROM
-# name, months read, item range (UTC), months whose next-month replies to comment items were supplied
+# [review2 B1, Dec 3-4 2026] no-data dates (owner decision): the moment, 00:00 UTC, from which a fallback may run.
+# Before this fix nothing said when a missing dump counts as missing, or which of two runs is the verdict.
+NOV_DUMP_BY = "2027-01-15T00:00:00+00:00"           # no November dump by then: unscorable (nothing to score here)
+DEC_DUMP_BY = "2027-02-15T00:00:00+00:00"           # no December dump by then: fallback 2 may run
+JAN_DATA_BY = "2027-03-15T00:00:00+00:00"           # no January dump or January index by then: fallback 1 may run
+# name, months read, item range (UTC), months whose next-month replies to comment items were supplied,
+# [review2 S1] days of the item window in each month, [review2 B1] earliest start of the run (None = any time)
 WINDOWS = (
     ("Nov 17 - Dec 31, with January replies", MONTHS, [ITEMS_FROM, "2027-01-01T00:00:00+00:00"],
-     ["2026-11", "2026-12"]),
+     ["2026-11", "2026-12"], {"2026-11": 14, "2026-12": 31}, None),
     ("fallback 1: no January replies, items through Dec 24", MONTHS, [ITEMS_FROM, "2026-12-25T00:00:00+00:00"],
-     ["2026-11"]),
-    ("fallback 2: no December dump, items Nov 17-23", MONTHS[:2], [ITEMS_FROM, "2026-11-24T00:00:00+00:00"], []),
+     ["2026-11"], {"2026-11": 14, "2026-12": 24}, JAN_DATA_BY),
+    ("fallback 2: no December dump, items Nov 17-23", MONTHS[:2], [ITEMS_FROM, "2026-11-24T00:00:00+00:00"], [],
+     {"2026-11": 7}, DEC_DUMP_BY),
 )
 
 
@@ -77,14 +108,30 @@ def num(x):
     return float("inf") if x == "unbounded" else x
 
 
+def is_p(x):
+    """[review2 nit] a usable p-value: a real number from 0 to 1 (None, a string, NaN or a bool is not one)."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1
+
+
+def when(x):
+    """An ISO time with its UTC offset -> aware datetime; anything else -> None."""
+    try:
+        t = datetime.datetime.fromisoformat(x)
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo is not None else None
+
+
 def check_run(res):
-    """[review lamp-7] -> (window name, None) when res is the registered run, else (None, the reason)."""
+    """[review lamp-7] -> (window name, None) when res is the registered run; else (window name or None, the reason
+    it is not scored)."""
     checks = (
         ("nboot", get(res, "params", "nboot"), NBOOT),
         ("seed", get(res, "params", "seed"), SEED),
         ("primary matching", get(res, "matching", "primary"), "mh_similar_sub"),
         ("coverage-biased outsider flag", get(res, "outsider_flag", "coverage_biased"), False),
         ("m1_sep.py sha256", get(res, "frozen", "script_sha256"), M1_SEP_SHA256),
+        ("first-seen index module sha256", get(res, "frozen", "index_module_sha256"), INDEX_SHA256),   # [review2 B5]
         ("private terms sha256", get(res, "frozen", "terms_file_sha256"), TERMS_SHA256),
         ("term configuration sha256", get(res, "frozen", "cfg_sha256"), CFG_SHA256),
         ("utility-bot list sha256", get(res, "frozen", "utility_bots", "file_sha256"), BOTS_SHA256),
@@ -94,11 +141,35 @@ def check_run(res):
         if have != want or type(have) is not type(want):
             return None, f"not the registered run: {what} is {have!r}, must be {want!r}"
     rng, nxt = get(res, "matching", "items_range_utc"), get(res, "params", "next_replies_months", "comments")
-    for name, want_months, want_rng, want_nxt in WINDOWS:
+    for name, want_months, want_rng, want_nxt, want_days, not_before in WINDOWS:
         if res.get("months") == want_months and rng == want_rng and nxt == want_nxt:
-            return name, None
-    return None, (f"not the registered run: months {res.get('months')!r}, item range {rng!r} and next-month replies "
-                  f"for {nxt!r} are not a listed window")
+            break
+    else:
+        return None, (f"not the registered run: months {res.get('months')!r}, item range {rng!r} and next-month "
+                      f"replies for {nxt!r} are not a listed window")
+    # [review2 B1, Dec 3-4 2026] a fallback window is scored only if its run started on or after its no-data date
+    started = when(get(res, "run", "started_utc"))
+    if started is None:
+        return name, "not the registered run: no readable start time (run.started_utc) in the results"
+    if not_before is not None and started < when(not_before):
+        return name, (f"not scored: this is {name}, and its run started {started.isoformat()}, before the no-data "
+                      f"date {not_before}; until that date the missing data may still appear")
+    # [review2 S1, Dec 3-4 2026] the data the window needs was really read: every next-month reply source holds
+    # rows, and every day of the item window holds at least one trigger row. (An empty January reply folder used
+    # to score as the full window.)
+    for m in want_nxt:
+        rows = get(res, "data_coverage", "next_replies", m, "rows")
+        if type(rows) is not int or rows <= 0:
+            return name, (f"not scored: the next-month reply source for {m} is absent or empty in the results "
+                          f"(rows: {rows!r})")
+    for m, days in want_days.items():
+        cov = get(res, "data_coverage", "months", m)
+        have, empty = get(cov, "item_window_days"), get(cov, "item_window_days_with_no_trigger_row")
+        if have != days or type(have) is not int:
+            return name, f"not scored: {m} shows {have!r} days in the item window, must be {days}"
+        if empty != []:
+            return name, f"not scored: days of the item window in {m} with no trigger row: {empty!r}"
+    return name, None
 
 
 def fisher_zero(a, n1, n0):
@@ -111,47 +182,76 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
     """check=False skips the registered-run check (tests of the outcome rules only)."""
     out = {"measure": "M1b, comment unit, Hasan, S1 exclusions, similar subs", "r0": r0, "alpha_one_sided": alpha,
            "minimum": {"inv": MIN_INV, "vis": MIN_VIS}}
+
+    def unscorable(why):
+        out.update(outcome="unscorable", why=why)
+        return out
+
     if check:
         out["window"], why = check_run(res)
         if why:
-            out.update(outcome="unscorable", why=why)
-            return out
+            return unscorable(why)
+        out["run_started_utc"] = get(res, "run", "started_utc")
+        out["data_read"] = {                         # [review2 S1] shown beside the verdict
+            "next_month_reply_rows": {m: get(v, "rows")
+                                      for m, v in (get(res, "data_coverage", "next_replies") or {}).items()},
+            "lookback_days_with_no_trigger_row": {m: get(v, "lookback_days_with_no_trigger_row")
+                                                  for m, v in (get(res, "data_coverage", "months") or {}).items()}}
     lv = block(res)
     if lv is None or "similar_sub" not in lv:
-        out.update(outcome="unscorable", why="results block missing")
-        return out
+        return unscorable("results block missing")
     sim = lv["similar_sub"]
     n0 = out["matched_inv_threads"] = sim.get("matched_inv_threads", 0)
     n1 = out["matched_vis_threads"] = sim.get("matched_vis_threads", 0)
     if n0 < MIN_INV or n1 < MIN_VIS:
-        out.update(outcome="unscorable", why=f"under the minimum of {MIN_INV} matched invisible and {MIN_VIS} matched "
-                                             f"visible threads ({n0} and {n1})")
-        return out
+        return unscorable(f"under the minimum of {MIN_INV} matched invisible and {MIN_VIS} matched visible threads "
+                          f"({n0} and {n1})")
     o = sim.get("outsiders")
     if not o or not o.get("ci_subcluster"):
-        out.update(outcome="unscorable", why="no estimate in the results block")
-        return out
+        return unscorable("no estimate in the results block")
     rr, ci, p = o.get("rr_mh"), o["ci_subcluster"], o.get("p_one_sided_above_1")
     hi = num(ci.get("hi"))
-    out.update(rr_mh=rr, ci95=[ci.get("lo"), ci.get("hi")], p_one_sided=p)
+    # [review2 B3, Dec 3-4 2026] outsiders relative to regulars. The outsider ratio alone is above 1 with no real
+    # effect, because of the cut on the unfindable arm (see the docstring); regulars lose replies to the same cut.
+    g, rel = sim.get("regulars"), sim.get("outsider_rr_over_regular_rr")
+    p_reg, p_rel = get(g, "p_one_sided_above_1"), get(rel, "p_one_sided_above_1")
+    out.update(rr_mh=rr, ci95=[ci.get("lo"), ci.get("hi")], p_one_sided=p,
+               regulars={"rr_mh": get(g, "rr_mh"),
+                         "ci95": [get(g, "ci_subcluster", "lo"), get(g, "ci_subcluster", "hi")], "p_one_sided": p_reg},
+               outsiders_over_regulars={"est": get(rel, "est"), "ci95": [get(rel, "ci", "lo"), get(rel, "ci", "hi")],
+                                        "p_one_sided": p_rel})
+    # [review2 nit] a missing p used to read as "not a hit" (and could then score as a miss); it is unscorable
+    if not is_p(p):
+        return unscorable("no one-sided p for the outsider ratio in the results block")
+    if not is_p(p_rel):
+        return unscorable("the outsiders-over-regulars block or its one-sided p is missing from the results block")
     bound = None
+    low_why = []
     if rr is None:
         # [review lamp-5] no invisible thread with an outsider: state the bound, never an infinite ratio
         a, b = o.get("vis_threads_with"), o.get("inv_threads_with")
         if b != 0 or a is None:
-            out.update(outcome="unscorable", why="no ratio, and the counts do not show a zero-event invisible arm")
-            return out
+            return unscorable("no ratio, and the counts do not show a zero-event invisible arm")
+        if not is_p(p_reg):
+            return unscorable("zero-event case: no one-sided p for the regulars' ratio in the results block")
         pf = fisher_zero(a, n1, n0)
         bound = (a / n1) / (3 / n0)
         out["zero_event"] = {"inv_threads_with_outsider": 0, "inv_threads": n0, "vis_threads_with_outsider": a,
                              "vis_threads": n1, "inv_rate_upper_bound_3_over_n": round(3 / n0, 5),
                              "ratio_at_least": round(bound, 4), "fisher_p_one_sided": pf,
                              "note": "no finite ratio: the invisible rate is under about 3/n; outcome from Fisher's "
-                                     "exact test on the matched counts"}
+                                     "exact test on the matched counts, which does not compare outsiders with "
+                                     "regulars"}
         out["outcome"] = "hit" if pf < alpha else "undetermined"
+        if p_reg < alpha:                            # [review2 B3] regulars favour the findable arm too
+            low_why.append(f"zero-event case: the regulars' ratio is also above 1 (one-sided p below {alpha}), and "
+                           "the Fisher test does not compare outsiders with regulars")
     else:
-        hit = p is not None and p < alpha
-        small = hi is not None and hi < r0           # [review lamp-4] "unbounded" is +inf: never below r0
+        if hi is None:
+            return unscorable("no upper end for the outsider ratio's interval in the results block")
+        hit = p < alpha and p_rel < alpha            # [review2 B3] both; it was the first alone
+        small = hi < r0                              # [review lamp-4] "unbounded" is +inf: never below r0
+        out["hit_rule"] = {"outsider_ratio_above_1": p < alpha, "outsiders_over_regulars_above_1": p_rel < alpha}
         out["outcome"] = "hit_small" if hit and small else "hit" if hit else "miss" if small else "undetermined"
     out["outcome_text"] = {"hit_small": f"hit, smaller than {r0}"}.get(out["outcome"], out["outcome"])
     same = lv.get("same_sub", {})
@@ -160,13 +260,20 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
     slo, shi = num(sc.get("lo")), num(sc.get("hi"))
     if not so:
         out["same_sub"] = f"counts only (under {SAME_MIN_INV} matched invisible threads)"
-        out["low_confidence"] = False
     elif so.get("rr_mh") is None or slo is None or shi is None:
         out["same_sub"] = "no finite same-sub ratio (an arm has no event): the check cannot be made"
-        out["low_confidence"] = False
+    elif slo == float("inf") and shi == float("inf"):
+        # [review2 nit] both ends "unbounded": the interval says nothing. It used to count as excluding the estimate.
+        out["same_sub"] = {"rr_mh": so["rr_mh"], "ci95": [sc["lo"], sc["hi"]],
+                           "note": "interval unbounded at both ends: the check cannot be made"}
     else:
         out["same_sub"] = {"rr_mh": so["rr_mh"], "ci95": [sc["lo"], sc["hi"]]}
-        out["low_confidence"] = (shi < bound) if rr is None else not (slo <= rr <= shi)
+        if (shi < bound) if rr is None else not (slo <= rr <= shi):
+            low_why.append("the same-sub interval lies wholly below the stated bound" if rr is None else
+                           "the same-sub interval excludes the similar-sub estimate")
+    out["low_confidence"] = bool(low_why)
+    if low_why:
+        out["low_confidence_why"] = low_why
     return out
 
 

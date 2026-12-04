@@ -117,7 +117,8 @@ the same value (`.gitattributes` also forces LF for these files). The other four
 | What | Flag | sha256 |
 |---|---|---|
 | `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed` |
-| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `a5c564d9d4ce67aed9b52f2242e00c9e3130de364ac053a1c7faac477308a5ee` |
+| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `ff96b381e3a7066b8a6c5c7c4ee5d971ba979b7bf198c1a905c26791f45f3435` |
+| first-seen index module (`--index`) | (written to the results by `m1_sep.py`; checked by the scorer) | `862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070` |
 | private terms file | `--expect-terms-sha256` | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
 | term configuration (public patterns plus private terms) | `--expect-cfg-sha256` | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
 | utility-bot list | `--expect-bots-sha256` | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |

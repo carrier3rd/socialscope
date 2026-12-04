@@ -9,11 +9,15 @@ import json
 import os
 import random
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from test.test_kwstudy_m1 import D, H, M1Base, StubActivity, StubIndex, T0, World, np
+from test.test_kwstudy_m1 import D, H, M1Base, ROOT, StubActivity, StubIndex, T0, World, np
+
+sys.path.insert(0, os.path.join(ROOT, "scripts", "kwstudy"))
+import score_m1b as S  # noqa: E402
 
 
 def ts(y, mo, d, h=0):
@@ -332,9 +336,7 @@ def null_world(subs=12, per_sub=40, out_at=2 * H, reg_at=2 * H, seed=7):
     return w
 
 
-class Review2B3Cut(LampBase):
-    """[review2 B3] the cut on the unfindable arm, and the one-sided p for outsiders over regulars."""
-
+class NullRun:
     def run_null(self, w, subs=12, nboot=2000):
         aug = World()
         aug.n = 10 ** 7
@@ -344,6 +346,10 @@ class Review2B3Cut(LampBase):
                                    nboot=nboot, log=lambda *_: None,
                                    activity=StubActivity({f"s{s}": 5000 for s in range(subs)}), topics=top)
         return res
+
+
+class Review2B3Cut(NullRun, LampBase):
+    """[review2 B3] the cut on the unfindable arm, and the one-sided p for outsiders over regulars."""
 
     def test_no_effect_world_inflates_the_outsider_ratio_but_not_outsiders_over_regulars(self):
         res = self.run_null(null_world())
@@ -702,6 +708,89 @@ class Review2S8SealAndReplies(LampBase):
         self.assertEqual((arm["replies"], arm["replies_outsider_unknown"], arm["outsider_replies"]), (1, 0, 1))
         self.assertEqual(asked, [m.TEST_FROM])
         self.assertIsNone(like_the_real_index("out1", "s", m.TEST_FROM - 3601))   # an hour and a second earlier: unknown
+
+
+class Review2ScoreRealOutput(LampE2E):
+    """Real m1_sep.py output, written by main() and read back from its file, through score() with the registered-run
+    check ON. The private inputs are stand-ins here, so the scorer's pins for them (and only those) are set to this
+    run's own values; the m1_sep.py pin, the settings, the window, the start time and the coverage are checked as
+    in a real scoring."""
+
+    def pins(self, res):
+        f = res["frozen"]
+        return mock.patch.multiple(S, TERMS_SHA256=f["terms_file_sha256"], CFG_SHA256=f["cfg_sha256"],
+                                   BOTS_SHA256=f["utility_bots"]["file_sha256"], INDEX_SHA256=f["index_module_sha256"],
+                                   TOPICS_SHA256=res["matching"]["topic_table"]["sha256"])
+
+    def test_the_registered_command_scores_end_to_end(self):
+        res, facts, _ = self.lamp_main()
+        s = S.score(res)                             # with the real pins the stand-in inputs are refused
+        self.assertEqual(s["outcome"], "unscorable"); self.assertIn("not the registered run", s["why"])
+        with self.pins(res):
+            s = S.score(res)
+        self.assertEqual(s["window"], "Nov 17 - Dec 31, with January replies")
+        self.assertEqual((s["matched_vis_threads"], s["matched_inv_threads"]), (450, 450))
+        self.assertEqual(s["outcome"], "hit")        # 36% against 15% outsider threads, regulars alike in both arms
+        self.assertEqual(s["hit_rule"], {"outsider_ratio_above_1": True, "outsiders_over_regulars_above_1": True})
+        self.assertLess(s["p_one_sided"], 0.05)
+        self.assertLess(s["outsiders_over_regulars"]["p_one_sided"], 0.05)
+        self.assertGreater(s["regulars"]["p_one_sided"], 0.05)
+        self.assertEqual(s["data_read"]["next_month_reply_rows"], facts["next_rows"])
+        self.assertEqual(s["run_started_utc"], res["run"]["started_utc"])
+        self.assertFalse(s["low_confidence"])
+
+    def test_a_fallback_run_made_today_is_not_scored(self):
+        for mode, name, later, then in (
+                ("fallback1", "fallback 1: no January replies, items through Dec 24", "2027-03-15T00:00:00+00:00", "hit"),
+                ("fallback2", "fallback 2: no December dump, items Nov 17-23", "2027-02-15T00:00:00+00:00", "unscorable")):
+            res, _, _ = self.lamp_main(mode)
+            with self.pins(res):
+                s = S.score(res)                     # started now, by the clock: before the no-data date
+                self.assertEqual((s["outcome"], s["window"]), ("unscorable", name))
+                self.assertIn("before the no-data date", s["why"])
+                res["run"]["started_utc"] = later    # the same file, had it been started on the date
+                s = S.score(res)
+                self.assertEqual((s["outcome"], s["window"]), (then, name))
+                if then == "unscorable":             # one week of this small world is under the minimum
+                    self.assertIn("under the minimum", s["why"])
+
+    def test_a_missing_day_is_not_scored(self):
+        def drop_dec_10(W):
+            for stream in ("posts/trig", "comments/trig"):
+                W["2026-12"].s[stream] = [r for r in W["2026-12"].s[stream]
+                                          if not ts(2026, 12, 10) <= r["created_utc"] < ts(2026, 12, 11)]
+        res, _, _ = self.lamp_main(change=drop_dec_10)
+        with self.pins(res):
+            s = S.score(res)
+        self.assertEqual(s["outcome"], "unscorable")
+        self.assertIn("2026-12-10", s["why"])
+
+
+class Review2NoEffectWorld(NullRun, LampBase):
+    """[review2 B3] the review's no-effect world, scored. Before the fix it scored as a hit."""
+
+    def test_no_effect_scores_undetermined_not_hit(self):
+        res = self.run_null(null_world(), nboot=10000)
+        s = S.score(res, check=False)
+        self.assertEqual((s["matched_vis_threads"], s["matched_inv_threads"]), (480, 480))
+        self.assertEqual(s["outcome"], "undetermined")
+        # the outsider ratio alone still "passes": that was the whole rule before, and it made this a hit
+        self.assertEqual(s["hit_rule"], {"outsider_ratio_above_1": True, "outsiders_over_regulars_above_1": False})
+        self.assertGreater(s["rr_mh"], 1.5)
+        self.assertGreater(s["regulars"]["rr_mh"], 1.5)
+
+    def test_known_limit_outsiders_who_reply_later_than_regulars(self):
+        # NOT fixed by the outsiders-over-regulars rule, stated in the predictions file's limits: the comparison is
+        # fair only if both kinds of reply are equally likely to come after a later findable comment. Here nothing
+        # depends on the spelling, but regulars reply after 30 minutes (before the later comment) and outsiders after
+        # 2 hours (after it): the cut removes outsiders' replies only, and the no-effect world scores as a hit.
+        res = self.run_null(null_world(reg_at=H // 2), nboot=10000)
+        s = S.score(res, check=False)
+        self.assertAlmostEqual(s["regulars"]["rr_mh"], 1.0, places=6)
+        self.assertEqual(s["outcome"], "hit")
+        inv = res["tables"]["comment|hasan|s1"]["arms"]["inv_A_accidental"]
+        self.assertEqual(inv["regular_replies_exposed_by_earlier_comment_left_out"], 0)    # what the run reports
+        self.assertGreater(inv["threads_with_outsider_reply_only_after_the_cut"], 30)      # so a reader can see it
 
 
 if __name__ == "__main__":

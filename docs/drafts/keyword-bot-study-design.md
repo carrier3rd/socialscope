@@ -729,9 +729,10 @@ a hit. On Dec 4 the owner approved the direct fix: **apply the same cut to both 
 - **What it costs.** The findable arm gets smaller: a tier A comment that follows an earlier plain mention of the
   name is no longer counted. How many findable threads remain is not known until a development run; the minimum
   is 300 matched.
-- **Open (for the owner).** The expected values and the odds in the predictions draft were set before this change.
-  The development numbers in this section and in the draft's "Basis" were made with the one-sided cut and were not
-  rerun.
+- **Settled Dec 4 2026.** The development run under this rule (draft "Basis": pooled outsider ratio 1.08, outsiders
+  over regulars 1.10, 4,338 matched findable threads) replaced the one-sided numbers, and the owner set the draft's
+  expected values and odds from it: outsider ratio about 1.05 (0.7 to 1.5), outsiders over regulars about 1.1
+  (0.75 to 1.6), odds hit 10 / undetermined 65 / miss 25.
 
 **M1b (PRIMARY since Dec 1 2026; section 15).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
 threads. The two arms are compared only inside matching groups, and the comparisons are combined into one

@@ -9,10 +9,9 @@
 > **The freeze waits for:**
 > 1. *Step zero part 4 (comment search).* The owner is doing it by hand. Until it is recorded, the claim that a
 >    name search finds a comment rests on post search only.
-> 2. *The next-month reply pass.* Its script is not written yet, so its hash below is a TODO line.
-> 3. *The owner's decision on the odds line and the two expected values.* They were written before the cut was
+> 2. *The owner's decision on the odds line and the two expected values.* They were written before the cut was
 >    applied to both arms and need a fresh look: see the note to the owner under "The prediction".
-> 4. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
+> 3. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
 >    leaves 4,338 matched findable threads pooled; every practice window is undetermined.)
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
@@ -233,7 +232,7 @@ used, and any difference from this table with the reason.
 |---|---|---|
 | dump filter (makes each month's filter output) | `kwfilter.py` | `cf1bd6df0bb819ace3c55173f3a0124c55eb1990c245457de72f5b50c03eede3` |
 | first-seen index builder (will build the November, December and January indexes) | `firstseen.py` | `bd9af496826c526b7b50d9c03c5364722e15c1cfa85447bbee2f3ee5405cd0ea` |
-| next-month reply pass (December pass for Nov 24-30, January pass for Dec 25-31) | **TODO: not written yet** | **TODO: its hash goes here before the freeze.** The only reply pass that exists was made for another analysis: it keeps replies to posts only and is fixed to June and July. |
+| next-month reply pass (December pass for Nov 24-30, January pass for Dec 25-31): keeps the next month's direct replies to every trigger post and comment of the month, in the filter's own reply-row format; refuses test-period months until the test lock is open; its manifest records its own hash | `kwreplies_next.py` | `96843f50dc0db2bbf967f20feb0787eaf37f352b0b710442436403c0979ecefb` |
 
 The dumps are filtered with the filter named above, which writes the thread-post stream the comment unit needs.
 

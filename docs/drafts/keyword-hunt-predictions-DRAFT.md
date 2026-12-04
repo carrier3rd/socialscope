@@ -116,8 +116,8 @@ the same value (`.gitattributes` also forces LF for these files). The other four
 
 | What | Flag | sha256 |
 |---|---|---|
-| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `4340bbbb3aa56d9bfb7d4d093477d84b6f45a6e675f7d6521231b58a850120e9` |
-| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `d296521bcd78cfb4fae5a2b21030ffaf436f1b95cf53bba52e2f86d91d6babdb` |
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed` |
+| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `a5c564d9d4ce67aed9b52f2242e00c9e3130de364ac053a1c7faac477308a5ee` |
 | private terms file | `--expect-terms-sha256` | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
 | term configuration (public patterns plus private terms) | `--expect-cfg-sha256` | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
 | utility-bot list | `--expect-bots-sha256` | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
@@ -138,7 +138,7 @@ python scripts\kwstudy\m1_sep.py
   --next-replies 2026-11+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-11_decreplies
   --next-replies 2026-12+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-12_janreplies
   --nboot 10000
-  --expect-script-sha256 4340bbbb3aa56d9bfb7d4d093477d84b6f45a6e675f7d6521231b58a850120e9
+  --expect-script-sha256 17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed
   --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
   --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
   --expect-bots-sha256 44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198

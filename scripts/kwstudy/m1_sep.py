@@ -99,12 +99,19 @@ Lamp freeze review (Dec 3 2026; independent review of the M1b test before the fr
       take an exact time with its offset.
 
 Lamp freeze review 2 (Dec 3-4 2026; second independent review, fresh clone). Marked "[review2 Bn]" / "[review2 Sn]":
+  B1. The run's UTC start time is written to results["run"]; score_m1b.py refuses a fallback window started before
+      its no-data date. The commit, Python and numpy versions are recorded beside it.
   B3. Replies to an unfindable-arm item stop counting once a findable token appears in a later comment of the
       thread (thread_records), and an unfindable item under an earlier findable comment is dropped (arm_members);
       the findable arm has no such cut. With no real effect the outsider ratio is therefore above 1 (the review's
       synthetic world: 1.96; regulars 2.01). The cut stays as it is; the scored hit now also needs outsiders
       RELATIVE TO regulars: outsider_rr_over_regular_rr gets its own one-sided p (ne2_block). The replies and
       threads the cut removes are counted per arm as description.
+  B5. The --index module file is hashed (sha256, CRLF read as LF) before it is loaded, and the hash is written to
+      results["frozen"]; score_m1b.py checks it.
+  S1. A --next-replies folder with no reply row stops the run. results["data_coverage"] records, per next-month
+      folder, the rows read and their first and last time, and per month read the days of the item window and of
+      the look-back that have no trigger row; score_m1b.py refuses an empty reply source or an empty item day.
   S9. The label and the log no longer call every run a development look.
   S10. NBOOT, the default of --nboot, is 10,000 (it was 2,000; the registered run needs 10,000).
 
@@ -624,11 +631,34 @@ def script_sha256(path=None):
         return sha256_bytes(fh.read().replace(b"\r\n", b"\n"))
 
 
+def git_commit(repo=None):
+    """[review2, Dec 3-4 2026] the commit the script runs from, for the record in results["run"]; None if unknown."""
+    import subprocess
+    repo = repo or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{40,64}", r.stdout.strip()) else None
+
+
 def month_has_items(month):
     """False when every item time of the month touches the seal (October 2026 until the seal opens)."""
     t0, item_end, _ = month_bounds(month)
     lo, hi = SEALED[0] - FOLLOW_H * 3600, SEALED[1] + LOOKBACK_DAYS * 86400   # touches_seal(t) <=> lo <= t < hi
     return t0 < min(item_end, lo) or max(t0, hi) < item_end
+
+
+def item_window_days(lo, hi):
+    """[review2 S1] UTC day indexes that hold at least one second of [lo, hi) at which an item is clear of the seal
+    rule (touches_seal). Used only to record which days of a run's item window have no trigger row."""
+    s_lo, s_hi = SEALED[0] - FOLLOW_H * 3600, SEALED[1] + LOOKBACK_DAYS * 86400     # touches_seal(t) <=> s_lo <= t < s_hi
+    out = []
+    for d in range(lo // 86400, (hi - 1) // 86400 + 1) if hi > lo else ():
+        a, b = max(lo, d * 86400), min(hi, (d + 1) * 86400)
+        if a < b and not (s_lo <= a and b <= s_hi):
+            out.append(d)
+    return out
 
 
 def check_base(base):
@@ -700,13 +730,14 @@ def guarded(src, stream):
         yield d
 
 
-def read_lookback_mentions(src, month, cfg, mentions):
+def read_lookback_mentions(src, month, cfg, mentions, trig_days=None):
     """[review lamp-1] A month that can hold no item (every item time touches the seal: October 2026) still feeds
     the 28-day mention look-back of the next month's windows. Reads the two trigger streams through the same guards
     as any month (a row in the sealed window stops the run; the test lock applies) and counts tier A-C mentions per
     sub, name and UTC day by the item rule (a bare form under a tier A/B post or parent of this month counts as C).
     Nothing else is kept: no item, post, reply, word form or account.
-    -> (rows read, the month's UTC days whose counts are known = days with no second in the sealed window)."""
+    -> (rows read, the month's UTC days whose counts are known = days with no second in the sealed window).
+    [review2 S1] trig_days, when given, counts the trigger rows read per UTC day (for results["data_coverage"])."""
     T0, _, MONTH_END = month_bounds(month)
     post_ctx, com_ctx, bare = {}, {}, []
 
@@ -721,6 +752,8 @@ def read_lookback_mentions(src, month, cfg, mentions):
         text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
         post_ctx["t3_" + d["id"]] = context_names(tags)
         sub, day = (d.get("subreddit") or "").lower(), int(d.get("created_utc") or 0) // 86400
+        if trig_days is not None:
+            trig_days[day] += 1
         for nm, tr in tiers(tags, text).items():
             if tr in ("A", "B", "C"):
                 mentions[(sub, nm, day)] += 1
@@ -731,6 +764,8 @@ def read_lookback_mentions(src, month, cfg, mentions):
         if an:
             com_ctx["t1_" + d["id"]] = an
         sub, day = (d.get("subreddit") or "").lower(), int(d.get("created_utc") or 0) // 86400
+        if trig_days is not None:
+            trig_days[day] += 1
         for nm, tr in tiers(tags, URL.sub(" ", d.get("body") or "")).items():
             if tr in ("A", "B", "C"):
                 mentions[(sub, nm, day)] += 1
@@ -798,6 +833,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
     late = collections.defaultdict(list)           # [review lamp-2] item key -> replies dated after the item's month
     late_seen = set()                              # (parent, reply id) of replies to items near a month's end
     settled = set()                                # months whose replies have been flagged by their own index
+    # [review2 S1, Dec 3-4 2026] what was actually read, for results["data_coverage"]. Nothing was recorded before:
+    # an empty next-month reply folder, or a month with days missing, gave a results file that looked complete.
+    trig_days = collections.Counter()              # UTC day index -> trigger rows read (posts + comments, any name)
+    trig_item_days = collections.Counter()         # the same, only rows dated when a comment can be a counted item
+    item_span = {}                                 # month -> (first, end) time at which a comment can be an item
+    next_rows = {}                                 # month -> rows read from its next-month reply source
 
     def flagged(ix, rows):
         """outsider flag per reply: True / False / None (index has no answer)"""
@@ -830,7 +871,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 continue
             # [review lamp-1] no item can come from this month, but its trigger rows are the mention look-back of
             # the next month's windows
-            n_rows, known = read_lookback_mentions(src, month, cfg, mentions)
+            n_rows, known = read_lookback_mentions(src, month, cfg, mentions, trig_days)
             mention_days.update(known)
             month_log[month] = (f"look-back only: {n_rows:,} trigger rows read into the mention counts, no items "
                                 f"(every item time touches the sealed window); {len(known)} days known")
@@ -857,6 +898,14 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             return T0 <= t < end and not touches_seal(t)
 
         mention_days.update(range(T0 // 86400, MONTH_END // 86400))
+        # [review2 S1] the month's item window for comments (the unit M1b counts), before the seal rule
+        end_c = MONTH_END if (month in next_replies and month in next_comments) else ITEM_END
+        item_span[month] = (max(T0, items_range[0]), min(end_c, items_range[1])) if items_range else (T0, end_c)
+
+        def seen_trigger(t_):                        # [review2 S1] one trigger row dated t_
+            trig_days[t_ // 86400] += 1
+            if eligible_time(t_):
+                trig_item_days[t_ // 86400] += 1
 
         # ------------------------------------------------ 1. thread posts and items
 
@@ -902,6 +951,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for d in guarded(src, "posts/trig"):
             n += 1
             if observe: observe(d, "t3_")
+            seen_trigger(int(d.get("created_utc") or 0))
             tags = d.get("kw") or []
             text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
             key = "t3_" + d["id"]
@@ -928,6 +978,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             text = URL.sub(" ", d.get("body") or "")
             th = d.get("link_id") or ""
             t = int(d.get("created_utc") or 0)
+            seen_trigger(t)
             for nm in visible_names(cfg, text):
                 if t < first_vis_comment[th].get(nm, NEVER):
                     first_vis_comment[th][nm] = t
@@ -963,7 +1014,17 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
         n = 0
         nxt = next_replies.get(month)
-        streams = [guarded(src, "comments/replies")] + ([guarded(nxt, "comments/replies")] if nxt else [])
+        nstat = {"rows": 0, "lo": None, "hi": None, "used": 0}     # [review2 S1] the next-month source, as read
+
+        def from_next(rows):
+            for d_ in rows:
+                t_ = int(d_.get("created_utc") or 0)
+                nstat["rows"] += 1
+                nstat["lo"] = t_ if nstat["lo"] is None else min(nstat["lo"], t_)
+                nstat["hi"] = t_ if nstat["hi"] is None else max(nstat["hi"], t_)
+                yield dict(d_, _next=True)
+
+        streams = [guarded(src, "comments/replies")] + ([from_next(guarded(nxt, "comments/replies"))] if nxt else [])
         for d in (row for s_ in streams for row in s_):
             n += 1
             if observe: observe(d, "t1_")
@@ -973,6 +1034,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             t = int(d.get("created_utc") or 0)
             if not (0 <= t - it["t"] <= FOLLOW_H * 3600):
                 continue
+            if d.get("_next"):
+                nstat["used"] += 1                   # a direct reply to a kept item, inside its 7 days
             if it["late"]:                           # [review lamp-2] a reply found in two streams counts once
                 rid = (d.get("parent_id"), d.get("id"))
                 if rid in late_seen:
@@ -1000,6 +1063,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                         bm |= bit[nm]
             replies[d["parent_id"]].append((ah, (d.get("subreddit") or it["sub"]).lower(), t, am, bm, body is not None))
         log(f"{month} comments/replies: {n:,} rows; {sum(len(v) for v in replies.values()):,} eligible replies to items")
+        if nxt:
+            iso = lambda x: None if x is None else datetime.datetime.fromtimestamp(x, datetime.timezone.utc).isoformat()
+            next_rows[month] = {"rows": nstat["rows"], "created_utc_min": iso(nstat["lo"]),
+                                "created_utc_max": iso(nstat["hi"]),
+                                "rows_replying_to_a_kept_item_within_7_days": nstat["used"],
+                                "holds_replies_to": "posts and comments" if month in next_comments else "posts"}
+            log(f"{month} next-month replies: {nstat['rows']:,} rows, {nstat['used']:,} to kept items within 7 days")
 
         # outsider flag per reply. [review lamp-2] a reply dated after this month waits for that month's index;
         # lists are extended, never replaced (an item near the month's end has replies in two months)
@@ -1675,6 +1745,35 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         a, b, _ = month_bounds(m)
         windows.append([m, datetime.datetime.fromtimestamp(a, datetime.timezone.utc).isoformat(),
                         datetime.datetime.fromtimestamp(b, datetime.timezone.utc).isoformat()])
+    # [review2 S1, Dec 3-4 2026] days with no trigger row. Item-window days: UTC days holding a time at which a
+    # comment can be a counted item in this run; a day counts as empty when no trigger row (post or comment, any
+    # name) is dated in that part of it. Look-back days: the days the similar-sub look-backs of this run's design
+    # windows use (window of the item or of a reply up to 7 days later); empty = no trigger row that whole day.
+    day_str = lambda d: datetime.datetime.fromtimestamp(d * 86400, datetime.timezone.utc).strftime("%Y-%m-%d")
+    lb_days = set()
+    spans = [sp for sp in item_span.values() if sp[1] > sp[0]]
+    if spans:
+        ws = window_start(min(sp[0] for sp in spans))
+        while ws <= max(sp[1] for sp in spans) - 1 + FOLLOW_H * 3600:
+            lo_d, hi_d, _ = window_lookback(ws)
+            lb_days.update(range(lo_d, hi_d))
+            ws += WINDOW_S
+    coverage_months, lb_inside = {}, set()
+    for m in months:
+        a, _, b = month_bounds(m)
+        it_days = item_window_days(*item_span[m]) if m in item_span else []
+        lb = [d for d in range(a // 86400, b // 86400) if d in lb_days]
+        lb_inside.update(lb)
+        coverage_months[m] = {"item_window_days": len(it_days),
+                              "item_window_days_with_no_trigger_row": [day_str(d) for d in it_days
+                                                                       if not trig_item_days[d]],
+                              "lookback_days": len(lb),
+                              "lookback_days_with_no_trigger_row": [day_str(d) for d in lb if not trig_days[d]]}
+    data_coverage = {"months": coverage_months, "next_replies": next_rows,
+                     "lookback_days_outside_the_months_read": len(lb_days - lb_inside),
+                     "note": "item-window days: UTC days holding a time at which a comment can be a counted item; "
+                             "look-back days: the days the similar-sub look-backs of this run's design windows "
+                             "use; trigger rows: posts/trig and comments/trig, any name"}
     results = {
         # [review2 S9, Dec 3-4 2026] was "DEVELOPMENT DATA - not a test of any registered prediction", which would
         # have been false on the registered run's own output
@@ -1682,6 +1781,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         "month": months[0] if len(months) == 1 else "pooled " + ",".join(months),
         "months": months,
         "months_read": month_log,
+        "data_coverage": data_coverage,              # [review2 S1]
         "unit_rule": "one counted item per thread (the earliest in the arm); see thread_records",
         "outsider_flag": {"source": "; ".join(labels), "coverage_biased": biased,
                           "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
@@ -1771,9 +1871,20 @@ def main(argv=None):
                          "2026-06=...dumps/kwstudy/2026-06_julreplies); checked against its SHA256SUMS. "
                          "MONTH+comments=FOLDER when the folder also holds the replies to MONTH's comment items")
     a = ap.parse_args(argv)
+    # [review2 B1, Dec 3-4 2026] when the run started, by this machine's clock, in UTC. score_m1b.py refuses a
+    # fallback window that was started before its no-data date. Nothing was recorded before.
+    run_started = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     script_sha = script_sha256()                     # [review lamp-8] before anything is read
     if a.expect_script_sha256 and a.expect_script_sha256 != script_sha:
         sys.exit(f"script sha256 {script_sha} does not match the frozen {a.expect_script_sha256}; stopping")
+    # [review2 B5, Dec 3-4 2026] the index module decides every outsider flag and was pinned by nothing. Its file is
+    # hashed here, before it is first loaded (CRLF read as LF, like this script), and the hash goes into
+    # results["frozen"]; score_m1b.py holds the value the registered run must show.
+    index_sha = None
+    if a.index and a.index != "keyword-rows":
+        if not os.path.isfile(os.path.expanduser(a.index)):
+            sys.exit(f"--index {a.index}: no such file")
+        index_sha = script_sha256(os.path.expanduser(a.index))
     months = [m.strip() for m in a.months.split(",") if m.strip()] if a.months else [a.month]
     for m in months:
         if not re.fullmatch(r"\d{4}-\d{2}", m):
@@ -1846,7 +1957,14 @@ def main(argv=None):
                 if sha256_bytes(fh.read()) != h:
                     sys.exit(f"--next-replies {m}: {f} does not match SHA256SUMS; stopping")
         nxt[m] = file_source(folder)
-        log(f"{m}: next month's replies to its posts{' and comments' if what else ''} from {folder} (sha256 checked)")
+        # [review2 S1, Dec 3-4 2026] an empty folder (or one whose reply files are missing) used to pass: the run
+        # then dropped no item and counted the month's last week on no next-month reply at all. The rows are
+        # counted here, through the same guards as any read, before anything else is read.
+        n_next = sum(1 for _ in guarded(nxt[m], "comments/replies"))
+        if n_next == 0:
+            sys.exit(f"--next-replies {m}: {folder} holds no reply row (comments/replies is empty); stopping")
+        log(f"{m}: next month's replies to its posts{' and comments' if what else ''} from {folder} (sha256 checked; "
+            f"{n_next:,} rows)")
     activity = load_activity(a.index, SEALED)
     name_check = {}
     if a.name_check:
@@ -1864,8 +1982,13 @@ def main(argv=None):
                                 next_replies=nxt, next_comments=nxt_comments,
                                 late_index=lambda ym: load_index(a.index, ym))
     results["frozen"] = dict(info, script_sha256=script_sha,
+                             index_module_sha256=index_sha,          # [review2 B5] None = no index module given
                              utility_bots={"file_sha256": bot_sha} if botlist is not None else
                              "no list given: suffix fallback (drops ordinary names ending in 'bot')")
+    # [review2 B1 and nits] the record of the run itself
+    results["run"] = {"started_utc": run_started.isoformat(), "git_commit": git_commit(),
+                      "python": sys.version.split()[0], "numpy": np.__version__,
+                      "note": "started_utc is this machine's clock at the start of main(), in UTC"}
     results["generated"] = datetime.datetime.now().isoformat(timespec="seconds")
     results["seconds"] = round(time.time() - t_start)
     with open(os.path.join(out, "m1_results.json"), "w", encoding="utf-8") as fh:

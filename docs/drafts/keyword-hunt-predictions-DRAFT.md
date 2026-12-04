@@ -200,9 +200,9 @@ change, so the ten points move from hit to undetermined.)
 `m1_sep.py` refuses every record dated 2026-11-17 00:00 US Eastern or later, in any filter-output stream it reads,
 until this file is committed as `docs/keyword-hunt-predictions.md` with no DRAFT box and with no uncommitted
 change to it or to `scripts/kwstudy`. That is all the lock covers: `m1_sep.py`'s own reads of the filter output.
-It does not cover the steps that prepare the data: the filter pass, the next-month reply passes and the building
-of the first-seen index all read the raw months. Those steps compute no outcome and compare no arms; they are not
-a reading of results.
+It does not cover the filter pass or the building of the first-seen index, which read the raw months; those
+steps compute no outcome and compare no arms, so they are not a reading of results. The next-month reply pass
+checks the lock itself: it refuses a test-period month until this file is frozen.
 
 ## Pinned code and inputs
 
@@ -225,8 +225,8 @@ the results file carries (every row but its own) and answers "unscorable" on any
 | topic-group table v2 | `--expect-topics-sha256`, scorer | `88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd` |
 
 **Stated as text; no script checks these.** The data-preparation scripts live in the private repository. Their
-outputs do not record which script made them, so the results section will state the hash of each file actually
-used, and any difference from this table with the reason.
+outputs do not record which script made them (the reply pass's manifest does), so the results section will state
+the hash of each file actually used, and any difference from this table with the reason.
 
 | What | File (private repository) | sha256 |
 |---|---|---|

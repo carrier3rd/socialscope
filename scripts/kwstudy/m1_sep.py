@@ -1,5 +1,7 @@
-"""M1 literal-string contrast on one month of the sitewide keyword filter output: DEVELOPMENT look, not a
-registered test. (The file keeps its first name; the month is now a parameter, --month YYYY-MM.)
+"""M1 literal-string contrast on the sitewide keyword filter output. (The file keeps its first name; the months are
+parameters, --month YYYY-MM or --months.) [review2 S9, Dec 3-4 2026] This line used to say "DEVELOPMENT look, not a
+registered test". The same script makes the development looks and the registered M1b ("Lamp") run; whether a
+results file is the registered run is decided by score_m1b.py, not here.
 
 Reads the kwfilter output for the month (read-only):
     ~/socialscope_data/dumps/kwstudy/<month>/          (or --base / $KW_BASE)
@@ -96,6 +98,16 @@ Lamp freeze review (Dec 3 2026; independent review of the M1b test before the fr
   11. The one-sided p counts a 0/0 resample as "at or below 1" and is stored unrounded; --items-from/--items-to
       take an exact time with its offset.
 
+Lamp freeze review 2 (Dec 3-4 2026; second independent review, fresh clone). Marked "[review2 Bn]" / "[review2 Sn]":
+  B3. Replies to an unfindable-arm item stop counting once a findable token appears in a later comment of the
+      thread (thread_records), and an unfindable item under an earlier findable comment is dropped (arm_members);
+      the findable arm has no such cut. With no real effect the outsider ratio is therefore above 1 (the review's
+      synthetic world: 1.96; regulars 2.01). The cut stays as it is; the scored hit now also needs outsiders
+      RELATIVE TO regulars: outsider_rr_over_regular_rr gets its own one-sided p (ne2_block). The replies and
+      threads the cut removes are counted per arm as description.
+  S9. The label and the log no longer call every run a development look.
+  S10. NBOOT, the default of --nboot, is 10,000 (it was 2,000; the registered run needs 10,000).
+
 Sealed window: Oct 6-19 2026 (US Eastern) is never read. The script refuses a base path inside a sealed/ or
 _stage/ folder, stops if any input row falls in the window, and leaves out items whose 7-day follow window
 touches it. Usernames exist only in memory, hashed, and are never written.
@@ -105,7 +117,7 @@ import time, zlib
 import numpy as np
 
 SEED = 20260930
-NBOOT = 2000
+NBOOT = 10000                       # [review2 S10] was 2000 until Dec 3-4 2026; the registered run uses 10,000
 FOLLOW_H = 168                      # replies counted within 7 days of the item
 LOOKBACK_DAYS = 28                  # design 7.1 "new to sub"
 # sealed reserve window (owner decision Nov 30 2026): 2026-10-06 00:00 to 2026-10-20 00:00 US Eastern (EDT, UTC-4),
@@ -1090,7 +1102,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             if kinds & HEADLINE_KINDS:
                 arms["inv_on_post_version"].append(key)
             # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
-            # out of the strict arms, kept in the post-only version
+            # out of the strict arms, kept in the post-only version. [review2 B3] This is the item half of the cut
+            # described in thread_records: the findable arm has no matching rule.
             if any(first_vis_comment.get(it["thread"], {}).get(nm, NEVER) < it["t"] for nm in group):
                 drops["invisible_item_in_comment_exposed_thread"] += 1; continue
             if kinds & HEADLINE_KINDS:
@@ -1143,12 +1156,20 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                   stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
                                   stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
                                   items=n_items, rep=0, out=0, reg=0, unknown=0, comment_exposed_out=0,
+                                  comment_exposed_reg=0,
                                   out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
                                   base=[], drops=collections.Counter(reply_drops.get(key, {})))
             for ah, out, t, am, bm, hb, sub, b in reps.get(key, ()):
+                # [review2 B3, Dec 3-4 2026] THE CUT. In an unfindable arm a reply stops counting once the thread
+                # holds a findable token (in an earlier comment; a post-exposed thread never reaches these arms).
+                # The findable arm has no such cut, so with no real effect its threads keep more replies and the
+                # outsider ratio is above 1. Not changed here: score_m1b.py asks for outsiders relative to regulars,
+                # who lose replies to the same cut. What the cut removes is counted (description only).
                 if inv and any(exposure(nm, thread, t) != "none" for nm in group):
                     if out:
                         r["comment_exposed_out"] += 1
+                    elif out is False:
+                        r["comment_exposed_reg"] += 1
                     continue
                 r["rep"] += 1
                 if r["first_rep_t"] is None or t < r["first_rep_t"]:
@@ -1195,6 +1216,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
              "replies": sum(r["rep"] for r in th.values()), "outsider_replies": tot_out,
              "replies_outsider_unknown": sum(r["unknown"] for r in th.values()),
              "outsider_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_out"] for r in th.values()),
+             # [review2 B3] the cut, counted: replies from regulars it removes, and the threads whose outcome it
+             # could have changed (no counted reply of that kind, at least one removed). Description only.
+             "regular_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_reg"] for r in th.values()),
+             "threads_with_outsider_reply_only_after_the_cut": sum(1 for r in th.values()
+                                                                   if r["out"] == 0 and r["comment_exposed_out"] > 0),
+             "threads_with_regular_reply_only_after_the_cut": sum(1 for r in th.values()
+                                                                  if r["reg"] == 0 and r["comment_exposed_reg"] > 0),
              "outsider_replies_with_body": sum(r["out_body"] for r in th.values()),
              "outsider_replies_naming_target_unambiguous": sum(r["out_anchor"] for r in th.values()),
              "outsider_replies_bare_token_only": sum(r["out_bare_only"] for r in th.values()),
@@ -1392,9 +1420,20 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                    "vis_threads_with": row_.get("vis_threads_with_outsider"),
                                    "inv_threads_with": row_.get("inv_threads_with_outsider")}
                     ro, rg = o.get("rr_mh"), g.get("rr_mh")
-                    lv["outsider_rr_over_regular_rr"] = {
+                    oor = lv["outsider_rr_over_regular_rr"] = {
                         "est": round(ro / rg, 4) if (ro is not None and rg) else None,
                         "ci": ci_ratio(ratio_draws(do, dg)) if (do is not None and dg is not None) else None}
+                    if do is not None and dg is not None:
+                        # [review2 B3, Dec 3-4 2026] one-sided p for "the outsider ratio is above the regular
+                        # ratio": the share of resamples (the same sub draws for both ratios) in which outsider
+                        # ratio / regular ratio is at or below 1. A resample in which that ratio of ratios is not
+                        # a finite number (either ratio is x/0 or 0/0, or the regular ratio is 0) is no evidence
+                        # and counts as at or below 1. This is stricter than the outsider p above, which counts
+                        # x/0 with x > 0 as above 1. Kept unrounded for the comparison with 0.05.
+                        rd = ratio_draws(do, dg)
+                        p_rel = float(np.mean(~(np.isfinite(rd) & (rd > 1))))
+                        oor["p_one_sided_above_1"] = p_rel
+                        oor["p_one_sided_above_1_shown"] = round(p_rel, 5)
                 levels[lvl] = lv
             head = next((l for l in ("same_sub", "similar_sub") if levels[l]["matched_inv_threads"] >= NE2_MIN_INV),
                         None)
@@ -1637,7 +1676,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         windows.append([m, datetime.datetime.fromtimestamp(a, datetime.timezone.utc).isoformat(),
                         datetime.datetime.fromtimestamp(b, datetime.timezone.utc).isoformat()])
     results = {
-        "label": "DEVELOPMENT DATA - not a test of any registered prediction",
+        # [review2 S9, Dec 3-4 2026] was "DEVELOPMENT DATA - not a test of any registered prediction", which would
+        # have been false on the registered run's own output
+        "label": "M1 run; whether it is the registered M1b run is decided by score_m1b.py, not by this file",
         "month": months[0] if len(months) == 1 else "pooled " + ",".join(months),
         "months": months,
         "months_read": month_log,
@@ -1696,7 +1737,7 @@ def forms_table(forms):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="M1 literal-string contrast (development look)")
+    ap = argparse.ArgumentParser(description="M1 literal-string contrast")   # [review2 S9] no "development look"
     ap.add_argument("--month", default=os.environ.get("KW_MONTH", "2026-09"), help="YYYY-MM")
     ap.add_argument("--months", default=os.environ.get("KW_MONTHS"),
                     help="YYYY-MM,YYYY-MM,... pools several months in one run (overrides --month; uses --base-root)")
@@ -1775,7 +1816,7 @@ def main(argv=None):
             fh.write(line + "\n")
 
     t_start = time.time()
-    log(f"m1 start, months {','.join(months)} (development look; read-only on dumps)")
+    log(f"m1 start, months {','.join(months)} (read-only on dumps)")       # [review2 S9]
 
     def parts():
         # one month at a time: its index is opened here and let go before the next month's

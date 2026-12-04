@@ -1,12 +1,14 @@
 """scripts/kwstudy/m1_sep.py after the Lamp freeze review (Dec 3 2026): one test or more per finding
-("[review lamp-N]" in the code), on synthetic in-memory rows only."""
+("[review lamp-N]" in the code), on synthetic in-memory rows only. The second review (Dec 3-4 2026, "[review2 Bn]" /
+"[review2 Sn]") has its tests at the end."""
 import datetime
 import os
+import random
 import subprocess
 import tempfile
 import unittest
 
-from test.test_kwstudy_m1 import D, H, M1Base, StubActivity, StubIndex, World, np
+from test.test_kwstudy_m1 import D, H, M1Base, StubActivity, StubIndex, T0, World, np
 
 
 def ts(y, mo, d, h=0):
@@ -290,6 +292,128 @@ class Lamp11Nits(LampBase):
         self.assertAlmostEqual(p, 8 / 27, delta=0.02)          # the old rule gave 0: every draw counted as above 1
         self.assertEqual(p, round(p * 10000) / 10000)          # k / 10,000, not rounded further
         self.assertEqual(row["p_one_sided_above_1_shown"], round(p, 5))
+
+
+# ---------------------------------------------------------------- second review (Dec 3-4 2026)
+LAMP_PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arms", "inv_A_accidental", "levels")
+VIS, INV = ("Hasan Piker said this", "hasan.A_name"), ("hasanabi said this", "hasan.A_handle")
+
+
+def lamp_levels(res):
+    for k in LAMP_PATH:
+        res = res[k]
+    return res
+
+
+def null_world(subs=12, per_sub=40, out_at=2 * H, reg_at=2 * H, seed=7):
+    """The second review's no-effect world (harness null_bias.py), spread over several subs: both arms get an
+    outsider reply with the same chance (30%) and always a regular reply; in half the threads of BOTH arms someone
+    writes the bare, findable name an hour after the counted comment. Nothing here depends on the spelling."""
+    rnd = random.Random(seed)
+    w = World()
+    t0 = T0 + 9 * D                                  # Sep 10: window W2 (Sep 8-21), look-back Aug 11 - Sep 7
+    for s in range(subs):
+        sub = f"s{s}"
+        for k in range(per_sub):
+            t = t0 + (s * per_sub + k) * 60
+            for arm, (body, tag) in (("v", VIS), ("i", INV)):
+                p = w.post(sub, "weekend thread", [], t - H, trig=False)
+                c = "t1_" + w.comment(sub, body, [tag], t, p)
+                if rnd.random() < 0.5:
+                    w.comment(sub, "what did hasan do now", ["hasan.bare"], t + H, p)
+                if rnd.random() < 0.3:
+                    w.reply(c, sub, f"out{arm}{s}_{k}", t + out_at, link="t3_" + p)
+                w.reply(c, sub, f"reg{arm}{s}_{k}", t + reg_at, link="t3_" + p)
+    return w
+
+
+class Review2B3Cut(LampBase):
+    """[review2 B3] the cut on the unfindable arm, and the one-sided p for outsiders over regulars."""
+
+    def run_null(self, w, subs=12, nboot=2000):
+        aug = World()
+        aug.n = 10 ** 7
+        ix = StubIndex(lambda ah, sub, t: ah.startswith("out"))
+        top = ({f"s{s}": "politics_news" for s in range(subs)}, "f" * 64, "test")
+        res, _ = self.m.run_months([("2026-08", aug.src, ix), ("2026-09", w.src, ix)], self.cfg, self.anchors,
+                                   nboot=nboot, log=lambda *_: None,
+                                   activity=StubActivity({f"s{s}": 5000 for s in range(subs)}), topics=top)
+        return res
+
+    def test_no_effect_world_inflates_the_outsider_ratio_but_not_outsiders_over_regulars(self):
+        res = self.run_null(null_world())
+        for level in ("similar_sub", "same_sub"):
+            lv = lamp_levels(res)[level]
+            self.assertEqual((lv["matched_vis_threads"], lv["matched_inv_threads"]), (480, 480), level)
+            o, g, rel = lv["outsiders"], lv["regulars"], lv["outsider_rr_over_regular_rr"]
+            self.assertGreater(o["rr_mh"], 1.5, level)          # no effect, yet the outsider ratio is near 2 ...
+            self.assertLess(o["p_one_sided_above_1"], 0.05, level)   # ... and passes the old one-number test
+            self.assertGreater(g["rr_mh"], 1.5, level)          # the cut removes regulars' replies just the same
+            self.assertTrue(0.75 < rel["est"] < 1.3, (level, rel))
+            self.assertGreater(rel["p_one_sided_above_1"], 0.05, level)     # outsiders relative to regulars: no
+            self.assertEqual(rel["p_one_sided_above_1_shown"], round(rel["p_one_sided_above_1"], 5))
+        inv = res["tables"]["comment|hasan|s1"]["arms"]["inv_A_accidental"]
+        vis = res["tables"]["comment|hasan|s1"]["arms"]["vis_A_comment_only"]
+        self.assertGreater(inv["outsider_replies_exposed_by_earlier_comment_left_out"], 30)
+        self.assertGreater(inv["regular_replies_exposed_by_earlier_comment_left_out"], 150)   # the cut, counted
+        self.assertEqual(inv["threads_with_regular_reply_only_after_the_cut"],
+                         inv["regular_replies_exposed_by_earlier_comment_left_out"])          # one reply a thread
+        self.assertEqual(inv["threads_with_outsider_reply_only_after_the_cut"],
+                         inv["outsider_replies_exposed_by_earlier_comment_left_out"])
+        for k in ("outsider_replies_exposed_by_earlier_comment_left_out",
+                  "regular_replies_exposed_by_earlier_comment_left_out",
+                  "threads_with_outsider_reply_only_after_the_cut", "threads_with_regular_reply_only_after_the_cut"):
+            self.assertEqual(vis[k], 0, k)                      # the findable arm has no cut
+
+    def test_a_real_effect_still_shows_in_outsiders_over_regulars(self):
+        # the same world, but outsiders reply to the findable comment twice as often (60% against 30%)
+        rnd = random.Random(3)
+        w = null_world()
+        for r in list(w.s["comments/replies"]):
+            if r["author"].startswith("outi") and rnd.random() < 0.5:
+                w.s["comments/replies"].remove(r)
+        lv = lamp_levels(self.run_null(w))["similar_sub"]
+        self.assertLess(lv["outsiders"]["p_one_sided_above_1"], 0.05)
+        self.assertGreater(lv["outsider_rr_over_regular_rr"]["est"], 1.5)
+        self.assertLess(lv["outsider_rr_over_regular_rr"]["p_one_sided_above_1"], 0.05)
+
+    def test_p_for_outsiders_over_regulars_counts_a_resample_without_a_finite_ratio_as_not_above_1(self):
+        # 3 subs, same-sub strata, 30 threads an arm in each. Outsider replies: findable arm in every sub, unfindable
+        # arm in sub a only. Regular replies: every thread. A resample without sub a has an outsider ratio of x/0:
+        # the outsider p counts it as above 1 (as before), the ratio of ratios is not finite and counts as NOT
+        # above 1. Share of resamples without a: (2/3)^3 = 8/27.
+        w, t0 = World(), T0 + 9 * D
+        for si, sub in enumerate("abc"):
+            for k in range(30):
+                t = t0 + (si * 30 + k) * 60
+                for arm, (body, tag) in (("v", VIS), ("i", INV)):
+                    p = w.post(sub, "weekend thread", [], t - H, trig=False)
+                    c = "t1_" + w.comment(sub, body, [tag], t, p)
+                    w.reply(c, sub, f"reg{arm}{sub}{k}", t + 600, link="t3_" + p)
+                    if (arm == "v" and k < 12) or (arm == "i" and sub == "a" and k < 3):
+                        w.reply(c, sub, f"out{arm}{sub}{k}", t + 900, link="t3_" + p)
+        res, _ = self.m.run(w.src, "2026-09", self.cfg, self.anchors,
+                            StubIndex(lambda ah, sub, t: ah.startswith("out")), nboot=10000, log=lambda *_: None)
+        lv = lamp_levels(res)["same_sub"]
+        self.assertEqual((lv["matched_vis_threads"], lv["matched_inv_threads"]), (90, 90))
+        self.assertAlmostEqual(lv["regulars"]["rr_mh"], 1.0, places=6)
+        self.assertEqual(lv["outsiders"]["p_one_sided_above_1"], 0.0)          # x/0 counts as above 1 there
+        rel = lv["outsider_rr_over_regular_rr"]
+        self.assertAlmostEqual(rel["ci"]["nonfinite_share"], 8 / 27, delta=0.02)
+        self.assertAlmostEqual(rel["p_one_sided_above_1"], 8 / 27, delta=0.02)  # the stricter convention
+        self.assertEqual(rel["p_one_sided_above_1"], round(rel["p_one_sided_above_1"] * 10000) / 10000)  # unrounded
+
+
+class Review2Small(LampBase):
+    def test_default_resamples_and_label(self):                 # [review2 S9, S10]
+        m = self.m
+        self.assertEqual(m.NBOOT, 10000)
+        w = World()
+        w.post("a", "Hasan Piker clip", ["hasan.A_name"], T0 + 9 * D)
+        res, _ = m.run(w.src, "2026-09", self.cfg, self.anchors, StubIndex(lambda *a: False), log=lambda *_: None)
+        self.assertEqual(res["params"]["nboot"], 10000)         # the default, with no nboot given
+        self.assertNotIn("DEVELOPMENT", res["label"])
+        self.assertIn("score_m1b.py", res["label"])
 
 
 if __name__ == "__main__":

@@ -12,9 +12,8 @@
 > 2. *The next-month reply pass.* Its script is not written yet, so its hash below is a TODO line.
 > 3. *The owner's decision on the odds line and the two expected values.* They were written before the cut was
 >    applied to both arms and need a fresh look: see the note to the owner under "The prediction".
-> 4. A run of this code on development months on the server, and a third independent review. The development
->    run now matters twice over: the numbers under "Basis" were made with the cut on one arm only, and nobody
->    has yet seen how many findable threads the new rule leaves.
+> 4. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
+>    leaves 4,338 matched findable threads pooled; every practice window is undetermined.)
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
 > no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
@@ -146,7 +145,10 @@ change, so the ten points move from hit to undetermined.)
 >   more likely as the centre moves from 1.3 toward 1; fewer findable threads make the interval wider, which
 >   keeps most of the weight on undetermined.
 >
-> Also open until the development run: whether the findable arm still reaches 300 matched threads under rule 1.
+> **Development run under the new rule, Dec 4 2026 (see "Basis"):** pooled outsider ratio 1.08 (0.80-1.53),
+> outsiders-over-regulars 1.10 (0.81-1.55), regulars 0.99; September 1.10, August 0.80; all undetermined. The
+> findable arm keeps 4,338 matched threads pooled (1,510 in September), so rule 1 does not threaten the 300
+> minimum. The proposals above fit these numbers; the owner sets the final ones.
 
 ## Test data
 
@@ -283,8 +285,22 @@ arm, what the cut removed and how soon it fell (see "Limits"); no outcome rule r
 
 ## Basis (development data, already seen)
 
-All at the similar-sub level. The one-sided p for outsiders-over-regulars is new and was not computed on these
-runs; its two-sided 95% interval was. An interval wholly above 1 means that p would be under 0.025.
+**Rerun Dec 4 2026 with the code of this file (the same cut in both arms), scored as practice.** All at the
+similar-sub level; p is one-sided.
+
+| Data | Outsider ratio (95%), p | Regulars' ratio (95%) | Outsiders over regulars (95%), p | Matched unfindable / findable threads | As a verdict under the rule above |
+|---|---|---|---|---|---|
+| Jun-Oct pooled, topic table v2 | 1.08 (0.80-1.53), p 0.31 | 0.99 (0.87-1.12) | 1.10 (0.81-1.55), p 0.29 | 665 / 4,338 | undetermined |
+| September alone | 1.10 (0.68-2.06), p 0.35 | 0.96 (0.80-1.16) | 1.15 (0.70-2.15), p 0.29 | 278 / 1,510 | undetermined |
+| August alone | 0.80 (0.45-1.72), p 0.74 | 1.09 (0.85-1.42) | 0.74 (0.43-1.49), p 0.83 | 152 / 818 | undetermined |
+
+The two rehearsal windows were not rerun. Pooled, the cut fell within 7 days in 1,736 of 4,835 findable threads
+(median 0.85 hours after the counted comment) and 189 of 678 unfindable threads (median 1.2 hours); it removed
+274 and 36 outsider replies. Rule 1 left out 6,066 findable and 541 unfindable comments in threads that already
+carried the name. The findable arm stays far above 300 matched threads.
+
+**The earlier table, made with the cut on the unfindable arm only (kept for the record, superseded).** The
+one-sided p for outsiders-over-regulars was not computed on these runs; its two-sided 95% interval was.
 
 | Data | Outsider ratio (95%) | Outsiders over regulars (95%) | Matched unfindable threads | As a verdict under the rule above |
 |---|---|---|---|---|
@@ -302,11 +318,8 @@ These numbers come from runs made before the second review's fixes and **before 
 arms (Dec 4 2026)**. The review's other fixes change what a run records and refuses and add the new p; they do
 not change which threads or replies are counted. The Dec 4 change does, in the findable arm: a findable comment
 in a thread that already carried the name is left out, and replies after another findable comment stop counting.
-So every outsider ratio and regulars' ratio in this table was made with the cut on one arm only. Rule 2 alone
-can only lower the findable arm's counts, so the ratios above are very likely higher than the same data gives
-under the rule now in force; rule 1 also changes which findable threads are in the arm, and what that does to
-the ratio is not known. The development numbers were not rerun. They are to be rerun on the server before the
-freeze, and this table replaced.
+So every outsider ratio and regulars' ratio in this table was made with the cut on one arm only. The rerun above
+shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and September's from 1.74 to 1.10.
 
 ## Limits, stated before the result
 

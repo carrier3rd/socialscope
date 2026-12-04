@@ -16,8 +16,11 @@ Outcomes (owner decisions Dec 3 2026; "[review lamp-N]" = the independent review
                 ratio is above the regulars' ratio" (outsider_rr_over_regular_rr); each p is the share of the
                 10,000 whole-sub resamples at or below 1. [review2 B3] Until Dec 3-4 2026 the first p alone made a
                 hit. m1_sep.py stops counting replies to an unfindable comment once a findable spelling appears
-                later in the thread, and has no such cut for the findable arm, so with no real effect the outsider
-                ratio alone is above 1; regulars lose replies to the same cut.
+                later in the thread. Until Dec 4 2026 it had no such cut for the findable arm, so with no real
+                effect the outsider ratio alone was above 1; the second p was added against that, and holds only
+                if outsiders and regulars reply at the same times. [review2 B3, Dec 4 2026] m1_sep.py now applies
+                the same cut to both arms (its CUT_RULE; owner decision). The second p stays as a second guard:
+                one rule can still fall at different moments in the two arms.
   hit_small     "hit, smaller than 1.25": hit AND the upper end of the outsider ratio's interval is below r0
                 [review lamp-6]
   miss          not a hit, and the upper end of the outsider ratio's two-sided 95% interval is below r0 = 1.25
@@ -56,11 +59,18 @@ MIN_INV = 150                       # [review lamp-3] design 16: matched invisib
 MIN_VIS = 300                       # and matched visible threads; both are enforced
 SAME_MIN_INV = 30                   # the same-sub check needs this many matched invisible threads
 PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arms", "inv_A_accidental", "levels")
+# [review2 B3, Dec 4 2026] the two arms of the contrast and the counts of what the cut removed in each (m1_sep.py
+# summarize); copied into the verdict as description
+CUT_ARMS = ("vis_A_comment_only", "inv_A_accidental")
+CUT_FIELDS = ("reply_cut", "threads", "replies", "outsider_replies_exposed_by_earlier_comment_left_out",
+              "regular_replies_exposed_by_earlier_comment_left_out", "threads_with_outsider_reply_only_after_the_cut",
+              "threads_with_regular_reply_only_after_the_cut", "threads_where_the_cut_falls_within_7_days",
+              "median_hours_from_item_to_the_cut")
 
 # [review lamp-7] the registered run. Hashes as in the predictions file (scripts: sha256 with CRLF read as LF).
 NBOOT = 10000
 SEED = 20260930
-M1_SEP_SHA256 = "17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed"
+M1_SEP_SHA256 = "32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db"
 # [review2 B5, Dec 3-4 2026] the first-seen index module given as --index. It answers every "new to the sub"
 # question and was pinned by nothing. sha256 of the file with CRLF read as LF, as m1_sep.py records it.
 INDEX_SHA256 = "862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070"
@@ -197,6 +207,16 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
                                       for m, v in (get(res, "data_coverage", "next_replies") or {}).items()},
             "lookback_days_with_no_trigger_row": {m: get(v, "lookback_days_with_no_trigger_row")
                                                   for m, v in (get(res, "data_coverage", "months") or {}).items()}}
+    # [review2 B3, Dec 4 2026] what the cut removed in each arm, shown beside the verdict (description; no rule
+    # reads it). The predictions file promised these numbers "beside the result" and nothing printed them.
+    arms = get(res, "tables", PATH[1], "arms")
+    left = get(res, "tables", PATH[1], "items_left_out_thread_already_findable")
+    out["cut"] = {"contrast": get(res, "tables", PATH[1], "tier_a_only", "comment_only_thread", "cut"),
+                  "arms": {a: dict({k: get(arms, a, k) for k in CUT_FIELDS},
+                                   # an arm the item rule left nothing out of is not listed in the table: 0
+                                   items_left_out_thread_already_findable=(get(left, a, "items") or 0)
+                                   if isinstance(left, dict) else None)
+                           for a in CUT_ARMS}}
     lv = block(res)
     if lv is None or "similar_sub" not in lv:
         return unscorable("results block missing")
@@ -211,8 +231,9 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
         return unscorable("no estimate in the results block")
     rr, ci, p = o.get("rr_mh"), o["ci_subcluster"], o.get("p_one_sided_above_1")
     hi = num(ci.get("hi"))
-    # [review2 B3, Dec 3-4 2026] outsiders relative to regulars. The outsider ratio alone is above 1 with no real
-    # effect, because of the cut on the unfindable arm (see the docstring); regulars lose replies to the same cut.
+    # [review2 B3, Dec 3-4 2026] outsiders relative to regulars. The outsider ratio alone was above 1 with no real
+    # effect, because the cut was on the unfindable arm only (see the docstring); regulars lost replies to the same
+    # cut. [Dec 4 2026] The cut is now on both arms in m1_sep.py. This requirement stays, as a second guard.
     g, rel = sim.get("regulars"), sim.get("outsider_rr_over_regular_rr")
     p_reg, p_rel = get(g, "p_one_sided_above_1"), get(rel, "p_one_sided_above_1")
     out.update(rr_mh=rr, ci95=[ci.get("lo"), ci.get("hi")], p_one_sided=p,
@@ -249,7 +270,7 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
     else:
         if hi is None:
             return unscorable("no upper end for the outsider ratio's interval in the results block")
-        hit = p < alpha and p_rel < alpha            # [review2 B3] both; it was the first alone
+        hit = p < alpha and p_rel < alpha            # [review2 B3] both; it was the first alone. Kept Dec 4 2026.
         small = hi < r0                              # [review lamp-4] "unbounded" is +inf: never below r0
         out["hit_rule"] = {"outsider_ratio_above_1": p < alpha, "outsiders_over_regulars_above_1": p_rel < alpha}
         out["outcome"] = "hit_small" if hit and small else "hit" if hit else "miss" if small else "undetermined"

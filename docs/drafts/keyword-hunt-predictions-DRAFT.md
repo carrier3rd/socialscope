@@ -1,51 +1,92 @@
 # Lamp (M1b): prediction to be frozen — DRAFT, not yet the frozen file
 
-> **Status: DRAFT for the owner's OK, revised Dec 3 2026 after the independent review.** The freeze is the commit
-> of this text as `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this box
-> (the test lock refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has
+> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review.** The freeze is the
+> commit of this text as `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this
+> box (the test lock refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has
 > been read.
 >
-> **Open before the freeze (owner):**
-> 1. *Paths in the command line* are written as on the server from the notes; check them against
->    `run_m1_comments_t2.bat` before the freeze.
-> 2. *Not yet built or checked:* the two next-month reply folders, the January 2027 first-seen index, and that
->    the October 2026 first-seen index is complete on the server (see "Test data").
+> **The freeze waits for:**
+> 1. *Step zero part 4 (comment search).* The owner is doing it by hand. Until it is recorded, the claim that a
+>    name search finds a comment rests on post search only.
+> 2. *The next-month reply pass.* Its script is not written yet, so its hash below is a TODO line.
+> 3. *The owner's OK on two numbers revised in this session for the stricter hit rule:* the odds line and the
+>    expected value for outsiders-over-regulars (see "The prediction").
+> 4. A run of this code on development months on the server, and a third independent review.
+>
+> **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
+> no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
+> said they were); the index module is pinned by hash and two data-preparation scripts are named by hash; an
+> empty next-month reply folder or a day without data makes the run unscorable; the unit and the limits are worded
+> exactly; server paths are out of this file.
+>
+> **Not yet built or checked:** the two next-month reply folders and the January 2027 first-seen index. (Checked
+> Dec 3-4 2026: the October 2026 first-seen index on the server lists posts and comments as complete.)
 
 ## The question
 
 Do comments that name Hasan Piker in a spelling Reddit's search finds draw more **outsiders** (accounts with no
-earlier activity in that subreddit) into their threads than comments that name him in an accidental spelling the
-search cannot find? If something hunts for the name through search, the findable comments should attract more
-outsiders. Regulars of the subreddit see both kinds of comment the same way, so they are the comparison.
+activity in that subreddit in the 28 days before) into their threads than comments that name him in an accidental
+spelling the search cannot find? If something hunts for the name through search, the findable comments should
+attract more outsiders, and it should not attract more **regulars** in the same way. Regulars are the comparison:
+the result is a hit only if the outsider ratio is above 1 *and* above the same ratio computed for regulars.
 
-## What is scored (one number, scored once)
+## What is scored (scored once)
 
 - **Unit:** a comment naming the target with a tier A form (an unambiguous name form), in a thread whose post does
-  not name him; one counted comment per thread, the earliest (design section 8.2, "M1b redefined on comments",
-  owner decisions Dec 3 2026).
+  not carry the findable name; one counted comment per thread and arm, the earliest (design section 8.2, "M1b
+  redefined on comments", owner decisions Dec 3 2026).
 - **Arms:** findable (`vis_A_comment_only`) against accidental unfindable spellings, misspellings and glued forms
   with no deliberate dodge spellings (`inv_A_accidental`). Target: the name the S1 search string finds (Hasan).
-  S1 exclusions applied.
-- **Outcome per thread:** at least one outsider reply within 7 days (168 hours).
+  S1 exclusions applied. An unfindable comment is left out if it, or its thread's post, carries the findable form
+  of another listed name. A comment whose only form of the name is an untested one (a plural, a camelCase join)
+  is in neither arm. One thread can be in both arms, with a different counted comment in each.
+- **The cut on the unfindable arm.** Once a comment in the thread carries the findable name, the thread can be
+  found by search. So in the unfindable arm only: a comment is not counted if an earlier comment in its thread
+  already carries the findable name, and replies to a counted comment stop counting once any comment in the
+  thread carries it. The findable arm has no such cut. See "Limits" for what this does to the numbers.
+- **Outcome per thread:** at least one outsider reply within 7 days (168 hours). Only **direct replies to the
+  counted comment** count, not replies elsewhere in the thread.
+  - *Outsider* = the replying account has no post or comment in that subreddit in the 28 days before the reply,
+    to the second, by the first-seen index. A *regular* is a replying account that has one.
+  - A reply whose outsider flag is unknown (the index has no answer) is left out of both counts; the number of
+    such replies is reported.
+  - Dropped before counting: replies by deleted accounts, AutoModerator, the listed utility bots, replies marked
+    as a moderator's, replies whose text was removed or deleted, and replies by the author of the counted comment.
 - **Statistic:** the Mantel-Haenszel risk ratio, findable over unfindable, with threads matched across **similar
-  subs** (mention-rate bin x activity band x topic group, x thread depth x age x size). Interval and p-value from
-  10,000 resamples of whole subreddits (seed 20260930). The p-value is the share of resamples in which the ratio
-  is at or below 1; a resample with no outsider thread in either arm counts as "at or below 1".
-- **Read from:** `tables["comment|hasan|s1"]["tier_a_only"]["comment_only_thread"]["arms"]["inv_A_accidental"]["levels"]["similar_sub"]["outsiders"]`
-  by `scripts/kwstudy/score_m1b.py`.
+  subs**: mention-rate bin x activity band x topic group, x whether the comment is top-level or deeper x the
+  thread's age when the comment was written.
+  - **Threads are not matched on size.** The registered first-seen index holds no thread sizes (checked on the
+    server, Dec 3-4 2026: the module has no `thread_size_at`), so every thread is in size group "na".
+  - *Activity* is **account-days**: the number of distinct accounts with a post or comment in the subreddit on
+    each day, summed over the look-back days. It is not a comment count. It sets the activity band and is the
+    denominator of the mention rate.
+  - A subreddit that is not in the frozen topic table goes to topic group "other".
+  - A thread whose look-back is not fully known cannot be placed and is counted as unmatched.
+- **Two ratios, each with a p-value.** (1) The outsider ratio. (2) The outsider ratio divided by the regulars'
+  ratio (same threads, same matching, outcome "at least one regular reply"). Intervals and p-values come from
+  10,000 resamples of whole subreddits (seed 20260930), the same resamples for both. Each p-value is the share of
+  resamples in which the ratio is at or below 1. In (1), a resample with no outsider thread in either arm counts
+  as "at or below 1". In (2), every resample in which the ratio of the two ratios is not a finite number counts
+  as "at or below 1".
+- **Read from:** `tables["comment|hasan|s1"]["tier_a_only"]["comment_only_thread"]["arms"]["inv_A_accidental"]["levels"]["similar_sub"]`,
+  blocks `outsiders`, `regulars` and `outsider_rr_over_regular_rr`, by `scripts/kwstudy/score_m1b.py`.
+- **One primary, one level.** Lamp is the only primary prediction of this study. The conditional primary P1-NE
+  has not joined, so there is no Holm correction: each test is one-sided at 0.05. The hit needs both tests to
+  pass; requiring both cannot raise the chance of a false hit.
 
 ## Outcomes (fixed now)
 
 | Outcome | Rule |
 |---|---|
-| **Hit** | one-sided p < 0.05 that the ratio is above 1 |
-| **Hit, smaller than 1.25** | a hit whose interval's upper end is also below 1.25: there is an effect, and it is smaller than the smallest ratio worth caring about (owner, Dec 3) |
-| **Miss** | not a hit, and the upper end of the reported two-sided 95% interval is below **r0 = 1.25**, the smallest ratio worth caring about (owner, Dec 3) |
+| **Hit** | one-sided p < 0.05 that the outsider ratio is above 1, **and** one-sided p < 0.05 that outsiders-over-regulars is above 1 |
+| **Hit, smaller than 1.25** | a hit, and the upper end of the outsider ratio's interval is below 1.25: there is an effect, and it is smaller than the smallest ratio worth caring about (owner, Dec 3) |
+| **Miss** | not a hit, and the upper end of the outsider ratio's reported two-sided 95% interval is below **r0 = 1.25**, the smallest ratio worth caring about (owner, Dec 3) |
 | **Undetermined** | none of the above |
-| **Unscorable** | fewer than **150 matched unfindable threads or fewer than 300 matched findable threads** at the similar-sub level (both are required; design section 16); or the block is missing; or the results file is not from the registered run (below) |
+| **Unscorable** | fewer than **150 matched unfindable threads or fewer than 300 matched findable threads** at the similar-sub level (both are required; design section 16); or a block or p-value is missing; or the results file is not from the registered run (below) |
 
 **Low confidence** is added to any outcome when the same-subreddit version has 30 or more matched unfindable
-threads, has a finite ratio, and its interval excludes the similar-sub estimate.
+threads, has a finite ratio, and its interval excludes the similar-sub estimate. A same-subreddit interval that is
+unbounded at both ends says nothing and is not a reason.
 
 *Note on "miss":* section 16 of the design words the miss limit as a one-sided 95% upper limit. The script reports a
 two-sided 95% interval, so the scorer uses its upper end (the 97.5th percentile). That makes a miss slightly
@@ -58,15 +99,19 @@ harder to reach. This file governs.
 states the bound: the unfindable rate is under about 3/n (n = matched unfindable threads), so the ratio is at least
 the findable rate divided by 3/n. The outcome comes from Fisher's exact test on the matched counts, one-sided
 (the chance that every outsider thread falls in the findable arm): **hit** below 0.05, otherwise
-**undetermined**. This test ignores the matching groups; it is used in this case only. Low confidence is added if
-the same-subreddit interval lies wholly below the stated bound.
+**undetermined**. This test ignores the matching groups and does not compare outsiders with regulars; it is used
+in this case only. Low confidence is added if the same-subreddit interval lies wholly below the stated bound, or
+if the regulars' own ratio is above 1 with one-sided p < 0.05 (regulars favour the findable arm too).
 
 ## The prediction
 
-**The ratio is above 1: outsiders are drawn to findable comments (search-driven arrivals).** Expected value about
-**1.3**, with a plausible range of **0.9 to 1.8**.
+**Outsiders are drawn to findable comments, and more than regulars are (search-driven arrivals).** Both ratios
+are above 1. Expected values: outsider ratio about **1.3** (plausible range 0.9 to 1.8); outsiders-over-regulars
+about **1.2** (plausible range 0.8 to 1.7).
 
-Honest odds, from how much the development months disagree: hit about 40%, undetermined about 45%, miss about 15%.
+Honest odds, from how much the development months disagree: hit about 30%, undetermined about 55%, miss about 15%.
+(Revised Dec 3-4 2026 for the stricter hit rule; before it the line read 40%, 45%, 15%. The miss rule did not
+change, so the ten points move from hit to undetermined.)
 
 ## Test data
 
@@ -81,7 +126,8 @@ Honest odds, from how much the development months disagree: hit about 40%, undet
   month's last-week trigger posts and comments: a December pass for Nov 24-30 and a January 2027 pass for
   Dec 25-31. Each such reply is checked against the first-seen index of the month it is dated in, so the January
   2027 index is needed too. A comment whose 7 days run past the supplied replies, or into a month with no index,
-  is dropped; it is never counted on part of its replies.
+  is dropped; it is never counted on part of its replies. A next-month folder that holds no reply row stops the
+  run.
 - **The window that starts Nov 17: a 27-day look-back (owner decision, Dec 3 2026, evening).** Each thread is
   placed in a similar-sub group by the 14-day design window of its first counted reply (of the comment itself when
   it has none), using the subreddit's activity and mention counts in the 28 days before that window. Windows and
@@ -90,15 +136,28 @@ Honest odds, from how much the development months disagree: hit about 40%, undet
   is 27 days, 2026-10-21 to 2026-11-16 UTC, and both counts are multiplied by 28/27 before they are binned**. The
   windows that start Dec 1, Dec 15 and Dec 29 keep 28 days. October's first-seen index (activity) and filter
   output (mentions) must be on the server for Oct 21-31.
-- **If a dump never appears** (the Reddit API changes from 2027-01-12 put Arctic Shift at risk):
-  1. no January 2027 comment dump or no January first-seen index: items through **2026-12-24** only (their 7 days
-     end inside December), with the fallback 1 command below;
-  2. no December 2026 dump: items **2026-11-17 to 2026-11-23** only (their 7 days end inside November), with the
-     fallback 2 command below. One week is likely to fall under the minimum of 150 and 300 (the two-week
-     rehearsal check had 245 matched unfindable threads); it is then unscorable;
-  3. no November 2026 dump: **unscorable** (the December windows need November for their look-back).
-
-  Whichever applies is stated beside the result. The rule is fixed now, before any test data exists.
+- **The outsider flag always uses the full 28 days.** It is measured to the second, not in whole days. The
+  earliest possible reply is at 2026-11-17 05:00 UTC, and its 28 days start at Oct 20 05:00 UTC, one hour after
+  the seal ends. So no reply's look-back touches the seal, and the 27-day rule above does not apply to the
+  outsider flag. (Checked in the index module and its builder, Dec 3-4 2026: both cut at the seal's exact second,
+  and October activity from Oct 20 04:00 UTC on is in the index.)
+- **No-data dates, and which run is the verdict (owner decision, Dec 3 2026).** The Reddit API changes from
+  2027-01-12 put Arctic Shift at risk, so a dump may never appear. A date here means 00:00 UTC on that day.
+  - The November 2026 dump must be there by **2027-01-15**, the December 2026 dump by **2027-02-15**, the January
+    2027 dump and the January first-seen index by **2027-03-15**.
+  - **The primary window** (the command below) runs as soon as all its data exist.
+  - **Fallback 1** (items through **2026-12-24**, whose 7 days end inside December) may run only if the January
+    data is not there by 2027-03-15.
+  - **Fallback 2** (items **2026-11-17 to 2026-11-23**, whose 7 days end inside November) may run only if the
+    December dump is not there by 2027-02-15. One week is likely to fall under the minimum of 150 and 300 (the
+    two-week rehearsal check had 245 matched unfindable threads); it is then unscorable.
+  - No November dump by 2027-01-15: **unscorable** (the December windows need November for their look-back).
+  - **The first registered run that is scored is the verdict. No second run is scored**, whatever data appears
+    later.
+  - What the code enforces: `m1_sep.py` writes the run's UTC start time into the results, and the scorer answers
+    "unscorable" for a fallback 1 run started before 2027-03-15 or a fallback 2 run started before 2027-02-15.
+    The start time is the running machine's own clock. The other rules are kept by the people running it and
+    are stated beside the result.
 
 ## The test lock: what it covers
 
@@ -109,36 +168,54 @@ It does not cover the steps that prepare the data: the filter pass, the next-mon
 of the first-seen index all read the raw months. Those steps compute no outcome and compare no arms; they are not
 a reading of results.
 
-## Pinned code and inputs (checked at run start; any mismatch stops the run)
+## Pinned code and inputs
 
-The two script hashes are sha256 over the file with Windows line ends (CRLF) read as LF, so every checkout gives
-the same value (`.gitattributes` also forces LF for these files). The other four are sha256 of the file as it is.
+Every script hash is sha256 over the file with Windows line ends (CRLF) read as LF, so every checkout gives the
+same value (`.gitattributes` also forces LF for the two public scripts). The terms file, the utility-bot list and
+the topic table are hashed as the files are. The term configuration is not a file: its hash is the sha256 of the
+JSON dump (sorted keys) of the public patterns in `m1_sep.py` merged with the private terms.
 
-| What | Flag | sha256 |
+**Checked by code.** A mismatch in a row with a flag stops the run at its start. The scorer checks the six hashes
+the results file carries (every row but its own) and answers "unscorable" on any mismatch.
+
+| What | Checked by | sha256 |
 |---|---|---|
-| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256` | `17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed` |
-| `scripts/kwstudy/score_m1b.py` | (printed by the scorer as `scorer_sha256`) | `ff96b381e3a7066b8a6c5c7c4ee5d971ba979b7bf198c1a905c26791f45f3435` |
-| first-seen index module (`--index`) | (written to the results by `m1_sep.py`; checked by the scorer) | `862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070` |
-| private terms file | `--expect-terms-sha256` | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
-| term configuration (public patterns plus private terms) | `--expect-cfg-sha256` | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
-| utility-bot list | `--expect-bots-sha256` | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
-| topic-group table v2 | `--expect-topics-sha256` | `88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd` |
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256`, scorer | `17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed` |
+| `scripts/kwstudy/score_m1b.py` | printed by the scorer as `scorer_sha256`, to compare with this line | `ff96b381e3a7066b8a6c5c7c4ee5d971ba979b7bf198c1a905c26791f45f3435` |
+| first-seen index module (`--index`) | hashed by `m1_sep.py` before it is loaded; scorer | `862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070` |
+| private terms file | `--expect-terms-sha256`, scorer | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
+| term configuration (JSON dump, see above) | `--expect-cfg-sha256`, scorer | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
+| utility-bot list | `--expect-bots-sha256`, scorer | `44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198` |
+| topic-group table v2 | `--expect-topics-sha256`, scorer | `88c33956be752d75fe560267148e19bba5c871e57e08ee974b8c91389061dcbd` |
 
-**The command** (one line; split here for reading), run from the repo root on the server into a new folder:
+**Stated as text; no script checks these.** The data-preparation scripts live in the private repository. Their
+outputs do not record which script made them, so the results section will state the hash of each file actually
+used, and any difference from this table with the reason.
+
+| What | File (private repository) | sha256 |
+|---|---|---|
+| dump filter (makes each month's filter output) | `kwfilter.py` | `cf1bd6df0bb819ace3c55173f3a0124c55eb1990c245457de72f5b50c03eede3` |
+| first-seen index builder (will build the November, December and January indexes) | `firstseen.py` | `bd9af496826c526b7b50d9c03c5364722e15c1cfa85447bbee2f3ee5405cd0ea` |
+| next-month reply pass (December pass for Nov 24-30, January pass for Dec 25-31) | **TODO: not written yet** | **TODO: its hash goes here before the freeze.** The only reply pass that exists was made for another analysis: it keeps replies to posts only and is fixed to June and July. |
+
+The dumps are filtered with the filter named above, which writes the thread-post stream the comment unit needs.
+
+**The command** (one line; split here for reading), run from the repo root on the server into a new folder.
+`<data>` and `<private>` stand for the server's data folder and private input folder; the exact paths are kept
+privately.
 
 ```
-python scripts\kwstudy\m1_sep.py
+python -I scripts\kwstudy\m1_sep.py
   --months 2026-10,2026-11,2026-12
   --items-from 2026-11-17T00:00:00-05:00 --items-to 2027-01-01
-  --out C:\Users\probs\socialscope_data\kwstudy_results\pooled\m1_lamp_test
-  --base-root C:\Users\probs\socialscope_data\dumps\kwstudy
-  --private-terms C:\Users\probs\kwstudy\m1_private_terms.json
-  --index C:\Users\probs\kwstudy_tools\fs_index.py
-  --utility-bots C:\Users\probs\kwstudy\utility_bots.json
-  --topic-groups C:\Users\probs\kwstudy\topic_groups_v2.json
-  --next-replies 2026-11+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-11_decreplies
-  --next-replies 2026-12+comments=C:\Users\probs\socialscope_data\dumps\kwstudy\2026-12_janreplies
-  --nboot 10000
+  --out <data>\kwstudy_results\pooled\m1_lamp_test
+  --base-root <data>\dumps\kwstudy
+  --private-terms <private>\m1_private_terms.json
+  --index <private>\fs_index.py
+  --utility-bots <private>\utility_bots.json
+  --topic-groups <private>\topic_groups_v2.json
+  --next-replies 2026-11+comments=<data>\dumps\kwstudy\2026-11_decreplies
+  --next-replies 2026-12+comments=<data>\dumps\kwstudy\2026-12_janreplies
   --expect-script-sha256 17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed
   --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
   --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
@@ -147,44 +224,80 @@ python scripts\kwstudy\m1_sep.py
 ```
 
 `--items-from` is the exact start, midnight US Eastern on Nov 17. `--items-to 2027-01-01` is 00:00 UTC on Jan 1.
-**Fallback 1** (no January data) is the same command with `--items-to 2026-12-25` and without the
-`--next-replies 2026-12+comments=...` line. **Fallback 2** (no December dump) is the same command with
-`--months 2026-10,2026-11`, `--items-to 2026-11-24` and no `--next-replies` line.
+The number of resamples is the script's default, 10,000; the command does not set it.
+**Fallback 1** (no January data by 2027-03-15) is the same command with `--items-to 2026-12-25` and without the
+`--next-replies 2026-12+comments=...` line. **Fallback 2** (no December dump by 2027-02-15) is the same command
+with `--months 2026-10,2026-11`, `--items-to 2026-11-24` and no `--next-replies` line.
 
-Then `python -I scripts\kwstudy\score_m1b.py <out>\m1_results.json`. Before it reads the number, the scorer checks
-that the results file comes from this run and answers "unscorable" with the reason if not: 10,000 resamples, seed
-20260930, similar-sub matching as the primary, the first-seen index (not the coverage-biased fallback), the five
-hashes above, and the months, item window and reply months of the command or of fallback 1 or 2.
+Then `python -I scripts\kwstudy\score_m1b.py <out>\m1_results.json`. Before it reads any number, the scorer checks
+that the results file comes from this run and answers "unscorable" with the reason if not:
 
-The dumps are filtered with the current filter, which writes the thread-post stream the comment unit needs.
+- 10,000 resamples, seed 20260930, similar-sub matching as the primary, the first-seen index (not the
+  coverage-biased fallback);
+- the six hashes the results file carries: `m1_sep.py`, the index module, the terms file, the term
+  configuration, the utility-bot list and the topic table (the seventh, the scorer's own, is printed for
+  comparison with the table above);
+- the months, item window and reply months of the command or of fallback 1 or 2;
+- for a fallback, a start time on or after its no-data date;
+- that every next-month reply folder the window needs held rows, and that every day of the item window has at
+  least one trigger row (a day with none means missing data).
+
+The results file also records the commit, the Python and numpy versions, the rows read from each next-month
+folder with their first and last time, and the look-back days with no trigger row.
 
 ## Basis (development data, already seen)
 
-| Data | Ratio (95%) | Matched unfindable threads | As a verdict |
-|---|---|---|---|
-| Jun-Oct pooled, topic table v2 | 1.48 (1.11-2.09) | 668 | hit |
-| Rehearsal build, 2026-06-30 to 09-07 | 1.32 (0.91-2.09) | 384 | undetermined |
-| **Rehearsal check, 2026-09-08 to 09-21** | **1.58 (1.00-3.05)**, p 0.026 | 245 | hit |
-| August alone | 0.92 (0.54-1.96) | 153 | undetermined |
-| September alone | 1.74 (1.12-3.23) | 280 | hit |
-| July alone | — | 6 | unscorable (see limits) |
+All at the similar-sub level. The one-sided p for outsiders-over-regulars is new and was not computed on these
+runs; its two-sided 95% interval was. An interval wholly above 1 means that p would be under 0.025.
 
-Regulars, Jun-Oct pooled: 1.09; outsiders over regulars: 1.35 (1.01-1.91). Raw shares before matching are about
-equal (8.3% against 8.7%). No small set of accounts accounts for the outsiders.
+| Data | Outsider ratio (95%) | Outsiders over regulars (95%) | Matched unfindable threads | As a verdict under the rule above |
+|---|---|---|---|---|
+| Jun-Oct pooled, topic table v2 | 1.48 (1.11-2.09), p 0.004 | 1.35 (1.01-1.91) | 668 | hit |
+| Rehearsal build, 2026-06-30 to 09-07 | 1.32 (0.91-2.09), p 0.072 | 1.17 (0.80-1.84) | 384 | undetermined |
+| **Rehearsal check, 2026-09-08 to 09-21** | **1.58 (1.00-3.05)**, p 0.026 | 1.53 (0.94-2.95) | 245 | hit or undetermined: the interval includes 1, so the new p is above 0.025 and cannot be read off it (under the old rule: hit) |
+| August alone | 0.92 (0.54-1.96), p 0.59 | 0.81 (0.49-1.62) | 153 | undetermined |
+| September alone | 1.74 (1.12-3.23), p 0.008 | 1.69 (1.07-3.11) | 280 | hit |
+| July alone | — | — | 6 | unscorable (see limits) |
 
-These runs used the code before the review fixes. The fixes change which items a run keeps near a month's end and
-how a resample with no events is counted; the development numbers were not rerun.
+Regulars, Jun-Oct pooled: 1.09 (0.96-1.24). Raw shares before matching are about equal (8.3% against 8.7%). No
+small set of accounts accounts for the outsiders.
+
+These numbers come from runs made before the second review's fixes. Those fixes change what a run records and
+refuses and add the new p; they do not change which threads or replies are counted. The development numbers were
+not rerun.
 
 ## Limits, stated before the result
 
 - **Chosen after looking.** The post unit showed nothing on development data; the comment unit was chosen after
   that. This test is the first time the comment unit meets unseen data.
+- **The cut biases the outsider ratio upward.** Replies to an unfindable comment stop counting once the findable
+  name appears later in the thread; replies to a findable comment never stop. So even if spelling made no
+  difference at all, the unfindable arm would keep fewer replies and the outsider ratio would be **above 1**. On
+  made-up data with no effect, where the findable name appears later in half the threads, the outsider ratio
+  came out near 2 and so did the regulars' ratio; outsiders-over-regulars came out near 1. This is why a hit also
+  needs outsiders-over-regulars above 1, and why the outsider ratio alone, and its expected value above, must not
+  be read as the size of an effect.
+- **The comparison with regulars removes that bias only in part.** It is exact only if an outsider's reply and a
+  regular's reply are equally likely to come after the later findable comment. If outsiders tend to reply later
+  than regulars, the cut removes more of their replies, and outsiders-over-regulars is also above 1 with no real
+  effect. (On made-up data where every regular replies before the later comment and every outsider after it, a
+  no-effect world scores as a hit.) In the pooled development run the cut removed 36 of the 91 outsider replies to
+  unfindable comments; how many regulars' replies it removed was not recorded. From now on each run reports, for
+  each arm, the outsider and regular replies the cut removed and the threads whose outcome it could have changed.
+  They will be printed beside the result.
+- **For comments of Dec 25-31 the cut cannot see January.** The January pass keeps direct replies only, so a
+  findable comment written in January is not known and replies after it are still counted. This works against a
+  hit.
 - **The effect is uneven by month:** strong in September, absent in August. Only two development months are clean.
 - **June and July cannot feed the comment unit:** they were filtered before the thread-post stream existed, so the
   code cannot confirm a thread's post does not name the target and drops nearly every thread (July: 6). Re-filtering
   would mean downloading the raw months again (about 80 GB each); it was not done.
-- **A thread posted in an earlier month** is used only if that month's filter output holds its post; otherwise the
-  comment is dropped, in both arms alike.
+- **A thread posted before November 2026 is always dropped.** October is read for the mention counts only and
+  its posts are not kept, so a comment in such a thread has no known post and is left out. A December comment in
+  a thread posted in November is used only if November's filter output holds that post (it holds the posts that
+  matched a keyword themselves, and the thread posts of that month's keyword comments other than hits on a common
+  first name alone); otherwise the comment is dropped. Both arms alike.
+- **Threads are not matched on size**, and activity is account-days, not comments (see "What is scored").
 - **Search-driven is not the same as bots.** People who search the name and join in would produce the same
   pattern. Who is behind it is out of scope unless the result is overwhelming (owner, Dec 3).
 - The topic table was labelled by two model labellers from subreddit names only (agreement 498/581).

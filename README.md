@@ -4,6 +4,8 @@ Tools and a working method for studying bots, coordination, misinformation and o
 
 It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Claude can run every step below for you.
 
+**Site:** https://carrier3rd.github.io/socialscope/ (Bots and Lookup tabs).
+
 **Status:** research in progress. Every flag is a lead for a person to check, never proof. See [What it found](#what-it-found) and the limits in each write-up.
 
 ## What's inside
@@ -19,7 +21,12 @@ It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Cl
 | `socialscope/data/kremlin_narratives.csv` | Watchlist of 18 documented Kremlin narratives, each with rating, source, origin and whether it rests on forgeries. |
 | `socialscope/bundles.py`, `positions.py` | Opinion bundles: which positions the same accounts hold, who carries them between subreddits, seeder/amplifier pairs. |
 | `scripts/` | Command-line versions: coordination networks, brigading tests, blind stance coding, topics, sentiment, calibration. |
-| `docs/` | Write-ups of the October 2026 study. |
+| `docs/` | Write-ups, plus every registered predictions file and its results file (misses included). Drafts of studies not yet frozen are in `docs/drafts/`. |
+| `reports/` | Dated summaries of findings across studies. |
+| `scripts/weekly_botcheck/` | The standing weekly bot check: each week's known bots and random controls scored with the frozen model (`docs/weekly-botcheck-design.md`). |
+| `scripts/kwstudy/` | Keyword-bot study ("Lamp"): do outsiders turn up more in threads where a searchable name is written? Draft design and prediction in `docs/drafts/`; not frozen yet. |
+| `bluesky/` | Bluesky work: collection, feature building, detection and evaluation code, and the Fault Line and moth studies. |
+| `site/public/` | The public site, https://carrier3rd.github.io/socialscope/: a Bots tab (accounts banned by Bot Bouncer, named under ground rule 7) and a Lookup tab that scores one account in the visitor's own browser, straight from Arctic Shift, with nothing sent to us or stored. |
 | `archive/` | Finished one-off scripts, kept so published results can be rerun (see archive/README.md). |
 | `SKILL.md` | Full method, rules and thresholds, written for Claude but readable as a manual. |
 | `data/antiwest/`, `docs/antiwest-lexicon.md` | Draft lexicon of campist ("tankie") anti-Western talking points: factions, 49 claims, 77 terms, research sources, and timestamped transcripts of commentary videos. Untested on data so far. |

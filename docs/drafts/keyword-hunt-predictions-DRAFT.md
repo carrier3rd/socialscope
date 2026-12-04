@@ -9,9 +9,7 @@
 > **The freeze waits for:**
 > 1. *Step zero part 4 (comment search).* The owner is doing it by hand. Until it is recorded, the claim that a
 >    name search finds a comment rests on post search only.
-> 2. *The owner's decision on the odds line and the two expected values.* They were written before the cut was
->    applied to both arms and need a fresh look: see the note to the owner under "The prediction".
-> 3. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
+> 2. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
 >    leaves 4,338 matched findable threads pooled; every practice window is undetermined.)
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
@@ -120,34 +118,21 @@ if the regulars' own ratio is above 1 with one-sided p < 0.05 (regulars favour t
 ## The prediction
 
 **Outsiders are drawn to findable comments, and more than regulars are (search-driven arrivals).** Both ratios
-are above 1. Expected values: outsider ratio about **1.3** (plausible range 0.9 to 1.8); outsiders-over-regulars
-about **1.2** (plausible range 0.8 to 1.7).
+are above 1. Expected values: outsider ratio about **1.05** (plausible range 0.7 to 1.5); outsiders-over-regulars
+about **1.1** (plausible range 0.75 to 1.6).
 
-Honest odds, from how much the development months disagree: hit about 30%, undetermined about 55%, miss about 15%.
-(Revised Dec 3-4 2026 for the stricter hit rule; before it the line read 40%, 45%, 15%. The miss rule did not
-change, so the ten points move from hit to undetermined.)
+Honest odds: hit about 10%, undetermined about 65%, miss about 25%. With the outsider ratio expected near 1, the
+first test passes only if there is a real effect of about 1.3 or more; a miss (upper end below 1.25) is more
+likely with the centre near 1 than near 1.3; fewer findable threads make the interval wider, which keeps most of
+the weight on undetermined.
 
-> **NOTE TO THE OWNER (Dec 4 2026). To be settled and removed before the freeze.**
-> The three numbers above (outsider ratio about 1.3, outsiders-over-regulars about 1.2, odds 30 / 55 / 15) were
-> set **before** the cut was applied to both arms. They are left exactly as they were. They need a fresh look,
-> because the development numbers they rest on were made with the cut on the unfindable arm only, and that
-> pushes the outsider ratio up. Proposed replacements, from arithmetic on the development figures and not from a
-> new run (a development run under the new rule should replace this arithmetic):
-> - **Outsider ratio: about 1.05 (plausible range 0.7 to 1.5).** The development 1.48 came with a cut that removed
->   36 of 91 outsider replies from the unfindable arm and none from the findable arm; taking a similar share from
->   the findable arm brings 1.48 down to roughly 0.9 to 1.1.
-> - **Outsiders-over-regulars: about 1.1 (plausible range 0.75 to 1.6).** This ratio was already partly protected
->   (1.35 on development data), but if outsiders reply later than regulars the old cut raised it too; under the
->   new rule it should land between about 1.0 and 1.35.
-> - **Odds: hit about 10%, undetermined about 65%, miss about 25%.** With the outsider ratio expected near 1, the
->   first test passes only if there is a real effect of about 1.3 or more; a miss (upper end below 1.25) becomes
->   more likely as the centre moves from 1.3 toward 1; fewer findable threads make the interval wider, which
->   keeps most of the weight on undetermined.
->
-> **Development run under the new rule, Dec 4 2026 (see "Basis"):** pooled outsider ratio 1.08 (0.80-1.53),
-> outsiders-over-regulars 1.10 (0.81-1.55), regulars 0.99; September 1.10, August 0.80; all undetermined. The
-> findable arm keeps 4,338 matched threads pooled (1,510 in September), so rule 1 does not threaten the 300
-> minimum. The proposals above fit these numbers; the owner sets the final ones.
+These values are the owner's choice of Dec 4 2026 ("use your numbers"), made after the development run under the
+same cut in both arms (see "Basis"): pooled outsider ratio 1.08 (0.80-1.53), outsiders-over-regulars 1.10
+(0.81-1.55), regulars 0.99; September 1.10, August 0.80; all undetermined. That run leaves 4,338 matched findable
+threads pooled (1,510 in September), so the cut does not threaten the 300 minimum. Earlier lines, kept for the
+record: before review 2, outsider ratio about 1.3 (0.9 to 1.8), outsiders-over-regulars about 1.2 (0.8 to 1.7),
+odds 40 / 45 / 15; after review 2's stricter hit rule, odds 30 / 55 / 15. Both rested on development numbers made
+with the cut on the unfindable arm only, which pushed the outsider ratio up.
 
 ## Test data
 

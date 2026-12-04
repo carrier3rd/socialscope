@@ -680,6 +680,8 @@ predictions file governs).**
   matching, same resamples). Miss and "hit, smaller than 1.25" stay on the outsider ratio's interval. This cures
   the bias only if outsiders' and regulars' replies are equally likely to come after the later findable comment;
   the predictions file states that limit, and each run now counts what the cut removed.
+  (**Changed Dec 4 2026:** the findable arm now has the same cut, and the two-test rule stays as a second guard.
+  See "The same cut in both arms" below.)
 - **As built, stated exactly.** Activity is account-days (distinct accounts with a post or comment in the sub
   per day, summed over the look-back), a stand-in for the comment counts of item 2 below; it is also the
   denominator of the mention rate. The topic table is pinned by hash and is not extended after the freeze: a sub
@@ -690,6 +692,46 @@ predictions file governs).**
 - **The outsider flag is not touched by the 27-day rule below.** The earliest reply (Nov 17 05:00 UTC) looks back
   to Oct 20 05:00 UTC, one hour after the seal ends, and the index and its builder cut at the seal's exact
   second. The 27-day rule is for the day-based counts of the similar-sub groups only.
+
+**The same cut in both arms (owner decision, Dec 4 2026; the predictions file governs).** The Dec 3 answer to the
+second review's finding B3 (a hit also needs outsiders above regulars) holds only if outsiders and regulars reply
+at the same times. On made-up data with no effect, where regulars reply early and outsiders late, it still scored
+a hit. On Dec 4 the owner approved the direct fix: **apply the same cut to both arms.** As built in `m1_sep.py`
+(`CUT_RULE`, written into every results file):
+- **Rule 1, which comments are counted.** A comment is not counted if another comment in its thread already carried
+  the findable name before it. The counted findable comment is therefore the first comment in its thread to carry
+  the findable name; the counted unfindable comment comes before any comment that carries it. (The unfindable arm
+  always had this rule.)
+- **Rule 2, which replies are counted.** Replies to a counted comment stop counting once **another** comment in the
+  thread carries the findable name. The counted comment never triggers this itself; in the findable arm it carries
+  the name. A reply that writes the name is still counted, and the replies after it are not. (The unfindable arm
+  always had this rule.)
+- **Where it applies.** To every unfindable arm, as before, and now to the findable comment arms in threads whose
+  post does not carry the name. That covers both arms of M1b (`vis_A_comment_only` against `inv_A_accidental`) and
+  its regulars comparison, which is read from the same threads.
+- **Where it does not, and what that means.** Findable arms whose thread post carries the name have no cut: the
+  thread is findable from its start. That is every findable arm of the post unit, and findable comments under a
+  post that names the target. A ratio of such an arm over an unfindable arm is still cut on one side only, and
+  with no effect it is above 1 for outsiders and for regulars. This holds for every post-unit table (the
+  development headline, NE1, NE2 on posts, the name-checked version) and for the comment unit's `vis_on` over
+  `inv_on` and its "post names the target" version. They are description, each results block says which side the
+  cut is on, and none of them is the size of an effect. The post-only arm `inv_on_post_version` is unchanged (it
+  counts every reply and is valid only if comment search does not match).
+- **What it does on made-up data.** No effect, the findable name appearing later in half the threads: the
+  outsider ratio was 1.96 with the one-sided cut and is 0.94 (interval 0.81 to 1.07) with the same cut in both
+  arms; regulars 0.99. With regulars early and outsiders late, the one-sided cut scored a hit; the same cut in
+  both arms does not.
+- **What is left.** One rule can fall at different moments in the two arms: if people who answer a findable
+  comment repeat the name sooner than people who answer a misspelt one, the findable arm loses more replies (this
+  works against a hit; the opposite works for one). Each run counts, for each arm, the comments rule 1 left out,
+  the replies rule 2 removed, the threads whose outcome it could have changed, the threads in which the cut fell
+  within the 7 days and the median time to it. The two-test hit rule is kept for this reason.
+- **What it costs.** The findable arm gets smaller: a tier A comment that follows an earlier plain mention of the
+  name is no longer counted. How many findable threads remain is not known until a development run; the minimum
+  is 300 matched.
+- **Open (for the owner).** The expected values and the odds in the predictions draft were set before this change.
+  The development numbers in this section and in the draft's "Basis" were made with the one-sided cut and were not
+  rerun.
 
 **M1b (PRIMARY since Dec 1 2026; section 15).** Threads with at least one outsider arrival, visible against invisible spelling, in on-topic
 threads. The two arms are compared only inside matching groups, and the comparisons are combined into one
@@ -1032,6 +1074,11 @@ or automation, none is a kind of evidence in section 10.4, and none was in the p
     travelled less far in feeds that reach non-members" (home feeds reach subscribers, popular feeds reach
     outsiders). Outside search engines correct typos, so it speaks only to Reddit's own search. Lurkers count as
     outsiders. Code: `scripts/kwstudy/m1_sep.py` (`NE2_*` constants, `ne2_block`).
+  - *Noted Dec 4 2026.* On posts the cut of section 8.2 is on the invisible arm only (a findable post's thread is
+    findable from its start). With no effect both of NE2's ratios are therefore lifted above 1; only the first over
+    the second can be read, and only if outsiders and regulars reply at the same times. NE1 below uses the same two
+    arms: each of its ratios carries the same lift, and its before-and-after comparison removes it only if the cut
+    falls as often in both periods. The comment-unit version scored as M1b has the cut in both arms.
 - **NE1: before and after first publicity of the S1 string (DESCRIPTION; owner go Dec 2 2026).** The owner fixed
   the event as **first publicity, Jul 5 2026, 00:00 US Eastern** (first archived sighting; the date the string
   "appeared" is unknown, so this is a publicity date, not an onset date). Asks whether searchable spellings pulled
@@ -1869,7 +1916,10 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
 9. The scoring code, and the lock that refuses test-period records until items 1-8 are committed clean. The run
    records the commit and file hashes, as the weekly check does. (For M1b since Dec 3-4 2026: the run also
    records its start time and the hash of the first-seen index module, which the scorer checks; the predictions
-   file names the dump filter, the next-month reply pass and the index builder by hash, as text.)
+   file names the dump filter, the next-month reply pass and the index builder by hash, as text. Since Dec 4 2026:
+   the cut of section 8.2, the same in both arms, is part of the pinned `m1_sep.py` and is written into every
+   results file as `cut_rule`. The pooled development numbers of item 7 for M1b were made with the cut on one arm
+   only; they are to be rerun under the pinned code before the freeze.)
 10. The sha256 of each sealed test file, and of each raw dump file kept.
 
 After the freeze: no edits. Changes are dated addenda and apply only to windows not yet read. Each test is scored
@@ -1962,7 +2012,7 @@ threads and accounts, not replies.
 | # | Form | Range set from | Label |
 |---|---|---|---|
 | M1a (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Between m and n wrong-person threads visible to the S1 token per window draw at least one hand-confirmed off-topic reply about the target from a new-to-sub account (count range: descriptive). The ratio of that thread rate to the rate in matched same-sub threads without the token has a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected across the seven primaries). The ratio and its exact 95% interval are reported as description. The placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
-| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a, T2b and T3 pooled (Nov 17 to Dec 31, 2026; what is pooled if a dump never appears is fixed in section 16), for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. **Changed by owner decisions, Dec 3 2026 (the text above is kept as first written; the predictions file governs):** the unit is the **comment**, not the post: a tier A comment in a thread whose post does not name the target, one counted comment per thread, findable against accidental unfindable spellings only (no dodge spellings; section 8.2, "M1b redefined on comments"). Minimum: 150 matched invisible **and** 300 matched visible threads at the similar-sub level. r0 = 1.25. Miss: not a hit, and the upper end of the two-sided 95% interval is below 1.25. A hit whose upper end is also below 1.25 is reported as **"hit, smaller than 1.25"**. With no outsider thread at all in the invisible arm, the bound is stated and Fisher's exact test on the matched counts decides (section 16). **Changed again Dec 3 2026 (second independent review; the predictions file governs):** a hit needs two one-sided tests at 5%, the outsider ratio above 1 **and** the outsider ratio above the regulars' ratio (reason in sections 8.2 and 16). Threads are not matched on size. P1-NE has not joined, so no Holm level applies. | E3-W3 pooled (section 14); the comment unit: Jun-Oct pooled, topic table v2 (Dec 3 2026) | search-driven |
+| **M1b P** | **Primary since Dec 1 2026.** The Mantel-Haenszel risk ratio of threads with at least one outsider arrival, visible over invisible spelling, matched across similar subs (section 8.2), has a lower confidence limit above 1. Interval and p-value come from resampling whole subs (10,000 draws; one-sided at 5%, or at its Holm level if P1-NE has joined the primary set). Outcomes: hit; miss (upper limit below r0); undetermined; unscorable. Scored **once**, on T1, T2a, T2b and T3 pooled (Nov 17 to Dec 31, 2026; what is pooled if a dump never appears is fixed in section 16), for the target whose name the S1 string searches, post unit, the three invisible groups pooled. Per-window ratios, each invisible group, other targets and the same-sub version are reported beside it as description. If the same-sub interval excludes the similar-sub estimate, the result is marked low confidence. **Changed by owner decisions, Dec 3 2026 (the text above is kept as first written; the predictions file governs):** the unit is the **comment**, not the post: a tier A comment in a thread whose post does not name the target, one counted comment per thread, findable against accidental unfindable spellings only (no dodge spellings; section 8.2, "M1b redefined on comments"). Minimum: 150 matched invisible **and** 300 matched visible threads at the similar-sub level. r0 = 1.25. Miss: not a hit, and the upper end of the two-sided 95% interval is below 1.25. A hit whose upper end is also below 1.25 is reported as **"hit, smaller than 1.25"**. With no outsider thread at all in the invisible arm, the bound is stated and Fisher's exact test on the matched counts decides (section 16). **Changed again Dec 3 2026 (second independent review; the predictions file governs):** a hit needs two one-sided tests at 5%, the outsider ratio above 1 **and** the outsider ratio above the regulars' ratio (reason in sections 8.2 and 16). Threads are not matched on size. P1-NE has not joined, so no Holm level applies. **Changed Dec 4 2026 (owner decision; the predictions file governs):** the cut that the unfindable arm had (section 8.2) now applies to the findable arm in the same way; the two-test hit rule stays as a second guard. | E3-W3 pooled (section 14); the comment unit: Jun-Oct pooled, topic table v2 (Dec 3 2026) | search-driven |
 | M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
 | P1 (descriptive as written, no verdict; its natural-experiment version P1-NE is a CONDITIONAL PRIMARY, section 9.5) | Same-poster contrast (section 9.5): for each primary target, the Mantel-Haenszel risk ratio of threads drawing an outsider, target-naming posts over the same poster's control posts, is between r1 and r2 (descriptive), and its ratio to the same figure for the pooled placebo names has a lower confidence limit above 1 (one-sided at 5%; secondary, not Holm-corrected; outcomes as in section 16). Read as a ceiling on the search effect, not a measure of it. Scored only if the extra data pass is approved and run. | E3-W3 pooled | search-driven |
 | U1 (was primary; DEMOTED to descriptive Dec 1 2026: no verdict) | Dead threads in rare subs with an eligible target mention that draw at least one natural-bait reply, per 10,000 such threads, are between a and b for each primary target (descriptive). The ratio to the pooled placebo-name rate, and the ratio to the matched non-target late-reply rate, each have a lower confidence limit above 1 (exact test for two counts, one-sided, Holm-corrected). Ratios and exact 95% intervals are reported as description, with the accounts behind each count. | E3-W5 rates in all three | search-driven |
@@ -2076,6 +2126,11 @@ Holm across seven.)
     first-seen index module; for a fallback window, a start on or after its no-data date (section 3, rule 2);
     every next-month reply source the window needs holding rows; every day of the item window holding at least
     one trigger row. (k) Lamp is the only primary and P1-NE has not joined: alpha is 0.05, no Holm.
+  - **M1b, owner decision Dec 4 2026 (the predictions file governs).** (l) The cut is now the same in both arms
+    (section 8.2), so the reason given in (f) no longer holds as written: with no effect the outsider ratio is
+    near 1, not above it. The two tests of (f) are both kept; the second is a second guard, for a cut that falls
+    at different moments in the two arms. (m) The scorer copies into its output, for each arm, what the cut
+    removed and how soon it fell. No outcome rule reads those numbers.
 - **The exact test, pinned.** For each arm there is a count of events k and an exposure E (the number of units
   that could have had the event: threads for M1a and U1, account-windows for K3 and Q1). The exposures differ
   between arms, so they enter the test:
@@ -2793,7 +2848,7 @@ shows constants sha256 14ff2506bb1d04ed).
 Dec 3 2026, late: a second independent review (fresh clone) of the M1b test found five blockers and ten smaller
 points. Told of them, the owner said "make all fixes". Written into this file Dec 3-4 2026. The decisions:
 - **Hit rule (B3).** A hit needs the outsider ratio above 1 and the outsider ratio above the regulars' ratio,
-  each one-sided at 5%. The cut on the unfindable arm stays as built.
+  each one-sided at 5%. The cut on the unfindable arm stays as built. (**Changed Dec 4 2026:** see the next entry.)
 - **No-data dates (B1).** 2027-01-15 (November dump), 2027-02-15 (December dump), 2027-03-15 (January dump and
   January index). A fallback runs only after its date; the first registered run that is scored is the verdict.
 - **Thread size (B4).** Text corrected: M1b threads are not matched on size.
@@ -2811,6 +2866,28 @@ points. Told of them, the owner said "make all fixes". Written into this file De
 | R11-4 | Index module pinned; run start time recorded; data-preparation scripts named by hash | 14 (item 9), 16 |
 | R11-5 | "Scored on the three groups pooled" marked as changed by the comment-unit decision | 8.2 |
 | R11-6 | The outsider flag keeps 28 days for every reply; the 27-day rule is for the similar-sub counts only | 8.2 |
+
+### Owner decision, Dec 4 2026: the same cut in both arms (second review, B3)
+Dec 4 2026: the owner was told two things. First, the hit rule of Dec 3 (outsiders above regulars) answers B3 only
+if outsiders and regulars reply at the same times: a made-up no-effect world with regulars early and outsiders
+late still scored a hit. Second, on development data the cut had removed 36 of 91 outsider replies from the
+unfindable arm and none from the findable arm. The owner said "go ahead with the b3 fix": apply the same cut to
+both arms. Written into this file the same day. The decisions:
+- **The cut.** A comment is not counted if another comment in its thread already carried the findable name; replies
+  to a counted comment stop counting once another comment in the thread carries it. Both rules now apply to the
+  findable arm of M1b exactly as to the unfindable arm (section 8.2).
+- **Kept.** The two-test hit rule of Dec 3, as a second guard. The post-only arm.
+- **Not changed, and labelled.** Tables whose findable arm sits under a post that carries the name (every
+  post-unit table, NE1, NE2 on posts) are still cut on one side only. They are description.
+- **Left to the owner.** The odds and the two expected values in the predictions draft were set before this
+  change. The draft carries a note with proposed replacements; nothing was changed there. A development run under
+  the new rule is needed before the freeze.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R12-1 | The cut applies to both arms of M1b (rule 1: which comments are counted; rule 2: which replies); what it removes is counted per arm; the two-test hit rule kept as a second guard | 8.2, 14 (item 9), 15 (row M1b), 16 |
+| R12-2 | Tables still cut on one side are named and labelled as description | 8.2, 9.5 (NE2) |
+| R12-3 | Development numbers for M1b marked as made with the one-sided cut; rerun required before the freeze | 8.2, 14 (item 9) |
 
 ## 23. Owner to-dos from the literature-review changes
 

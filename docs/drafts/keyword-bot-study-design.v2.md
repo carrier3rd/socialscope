@@ -1,0 +1,1392 @@
+# Keyword-hunting and coordinated claim-pushing: study design (DRAFT, revision 2)
+
+Drafted Nov 30, 2026; revised the same day to fold in the feasibility pass, the keyword list, two research reviews
+and the news that Reddit is closing its public Data API. **This is a design draft. Nothing here is frozen, no
+prediction has been written, and nothing is committed.** The frozen version will be
+`docs/keyword-hunt-predictions.md` plus a spec file the scorer reads; results will go in
+`docs/keyword-hunt-results.md`, misses included. The first draft is kept next to this file as
+`keyword-bot-study-design.v1.md`.
+
+Inputs folded in (numbers are quoted here; the files hold the detail):
+- `docs/drafts/context-mismatch-dev-week.md`: the feasibility pass on the Nov 10-16 week. Code:
+  `scripts/context_mismatch/`.
+- Private repo, `docs/drafts/bot-target-keywords.md`: the sourced keyword list and the recovered search strings.
+  It quotes allegations about named people word for word, so this public draft uses target names and generic
+  claim labels only and points there for wording.
+- Private repo, `docs/drafts/coordination-leads-research.md`: published methods, ranked indicators, and a review
+  of methods M1 to M3.
+- Private repo, `docs/drafts/osint-data-sources-research.md`: data sources, the API closure, and how
+  professionals word conclusions.
+
+Numbers that can only come from the sitewide development months are still marked **[dev]**.
+
+## 1. What is being studied
+
+**The behavior, not the account type.** The primary outcome is a behavior: accounts that find mentions of certain
+streamers by keyword, in subreddits that have nothing to do with them, and reply with claims about that streamer
+that ignore what the thread is about; and groups of accounts that push the same claims in a coordinated way.
+Coordinated pushing by real people counts as foul play for this study just as automation would.
+
+The origin case: a bait post naming two streamers, placed in a dead subreddit on Nov 9, 2026, drew a reply about
+16 days later that defended one streamer and repeated serious allegations about another, with no connection to
+the post (reported on r/LivestreamFail, Nov 28, 2026). Since July 2026, Reddit's search box has been suggesting a
+ready-made query, `hasan -subreddit:destiny -subreddit:asmongold -subreddit:livestreamfail
+-subreddit:h3h3productions` (string S1, section 6.3): the name everywhere *except* four subs that are hostile to
+that streamer.
+
+Already known (Nov 30): an exact-text search over 2.62M items in 22 subs, Nov 3-29, found no copy-paste reuse
+(which 22 subs is not recorded in any document; the Nov 10-16 feasibility week covers 21: the 18 panel subs plus
+news, politics and worldnews).
+One other account made the same claim in different words (Nov 5). So this is not a copy-paste operation, and
+text-matching alone will not find it. "v7.1" names two things in this project: the account-age rule tier
+(`docs/bot-calibration-study.md`) and the re-pull gradient-boosting model trained on Bot Bouncer bans, which is
+driven by change signals such as new-subreddit share and solicitation (`docs/repull-results.md`). In this design
+"v7.1" means the model. Neither is built for this; the model is used here only as a description.
+
+### 1.1 The most this study can claim
+
+**Claim ceiling.** From public data the strongest statement this study can make is: *search-driven, standing,
+targeted inflow beyond what fans produce.* It never says "paid" and never says "automated" on the strength of
+public data. Who ran a search, whether anyone was paid, and whether two accounts are one person cannot be seen in
+what we have. Only the controlled bait (M3, section 12) or action by the platform can speak to automation.
+
+**Every finding carries a claim label.** Each result line in the results file says which of four claims it makes:
+
+| Claim | Meaning | What this study can support |
+|---|---|---|
+| Automated | a program is posting | Not from public data. M3 arrivals and platform listings only, and then as "consistent with". |
+| Coordinated | accounts act in concert beyond chance | Yes, with the three-kinds rule (section 10.4). |
+| Inauthentic | accounts are not what they appear to be | Weakly: cohort signals (section 11.1), as "signs consistent with". |
+| Attributed | who is behind it | Never. |
+
+Most findings here are labelled **search-driven** (a channel exists) or **coordinated**. A finding that fits none
+of the four is labelled "behavior only".
+
+**Fixed wording for confidence.** Every conclusion uses one likelihood phrase with its number band, and one
+confidence level. No other hedging words are used.
+
+| Likelihood phrase | Band |
+|---|---|
+| almost no chance | 1-5% |
+| very unlikely | 5-20% |
+| unlikely | 20-45% |
+| roughly even | 45-55% |
+| likely | 55-80% |
+| very likely | 80-95% |
+| almost certain | 95-99% |
+
+| Confidence | Rule |
+|---|---|
+| high | a primary prediction, hit in two test windows, with its placebo and comparison groups |
+| moderate | a primary prediction hit in one test window, or a secondary prediction hit in two |
+| low | anything exploratory, development-period, or resting on one kind of evidence |
+
+(The bands are the US intelligence-community standard as reproduced in secondary sources; the primary document
+was not read in full.) Many findings will be "low to moderate confidence". That is normal in this field.
+
+**Base rates go with every number.** Any rate for flagged accounts is printed next to the same rate for the
+placebo names and the matched comparison group, and any count of flagged accounts is printed next to the count the
+placebo pipeline flags. No "N accounts found" is published without them. There are no labelled positives, so no
+detector accuracy is claimed anywhere.
+
+### 1.2 The four types the design must tell apart
+
+| Type | What it is | What separates it |
+|---|---|---|
+| 1. Lone keyword-hunter | One account that searches for a name and replies everywhere. Obsessive, not coordinated. | Single-account measures high; **no** multi-account structure. |
+| 2. Swarm | A link is shared (a home sub, a stream, chat) and many people pile into one thread. | Many accounts, one thread, a visible link before the burst (section 9.2), accounts with a normal home-sub history, mixed wording, gone the next window. |
+| 3. Organized campaign | Several accounts, same targets and direction, similar claim mixes, recurring. | Multi-account structure across **many** threads and subs, above the chance rate, with three independent kinds of evidence (section 10.4). |
+| 4. Automated or inauthentic accounts | Accounts that are not what they appear to be. | **Cannot be assigned from public data** (section 1.1). Reported only as aggregate "signs consistent with" on type 1 or 3 accounts. |
+
+**Rule: a single-account measure is never read as coordination.** Only measures defined on two or more accounts
+(section 10) can support "coordinated". A lone hunter with no partners is type 1, however extreme.
+
+**Swarms in reporting (owner decision).** Swarms are their own type in every table, and are counted with the
+coordinated types in totals. For a swarm "coordinated" means "acted together after a shared, visible trigger". A
+swarm row never implies inauthentic or automated accounts, and tables show the type 2 and type 3 counts
+separately next to any combined total.
+
+### 1.3 Research questions
+
+- **RQ1 (behavior exists).** Do accounts make keyword-triggered replies in subs where the target is rarely
+  mentioned, at a rate above (a) other people in the same threads and subs, and (b) placebo names?
+- **RQ2 (who and how much).** How concentrated is it: how many accounts, how many subs, how late, how off-context?
+- **RQ3 (the search channel).** Does part of the inflow follow the literal **string** and not the topic (M1)?
+  Does an account's activity fit a known search string?
+- **RQ4 (routes).** How much outsider inflow follows a visible link or call-out, and how much arrives with none?
+  Is the flow one-directional and specific to the target?
+- **RQ5 (coordination).** Among hunting accounts, is there multi-account structure beyond chance?
+- **RQ6 (type).** How does the activity split among types 1 to 3?
+- **RQ7 (symmetry).** The same measures for every target and both directions (for and against). No direction is
+  assumed in advance.
+- **RQ8 (origin).** Do the pushed claims circulate in the streamer communities' own chats and streams first?
+- **RQ9 (discovery).** Which words draw outsiders, including names nobody listed (M2)?
+- **RQ10 (secondary: signs of inauthenticity).** Do hunting accounts show cohort signs or later Bot Bouncer bans?
+- **RQ11 (the alarm's blind spot).** How much of this does the existing brigade alarm see?
+
+## 2. What changed on Nov 30 and why
+
+The first draft was approved by the owner the same morning (section 22). The changes below came afterwards, from
+the four inputs. Nothing had been frozen, so these are edits to a draft, not addenda to a prediction.
+
+| Change | Why |
+|---|---|
+| **Claim ceiling, four claim labels, fixed confidence wording, base rates with every number** (1.1). | Both research reviews: coordination is not inauthenticity, and public data almost never supports "automated", "paid" or "who". |
+| **Type 4 can no longer be assigned.** It stays in the framework as a named type the data cannot fill. | Follows from the claim ceiling. |
+| **"Leaked search string" is now "recovered search string".** The first draft also said it excluded "the places where fans normally talk". | The keyword research found the string in Reddit's own search-box suggestions, not in a leak, and its four excluded subs are the ones most hostile to the target. A second, mirror-image string exists. |
+| **Sub classes replaced by mention-rate bins** (7.1). "Out-of-place" is now "rare: under 1 mention per 1,000 comments in the 28 days before", and every result is reported by bin. | Feasibility pass: the panel's "non-home" subs range from 0 to 58 mentions per 1,000; one cut would be arbitrary. |
+| **Off-context score rebuilt** (7.3): a percentile of the same sub's ordinary replies, two cuts (10th and 25th), short replies as their own stratum, validated by two labellers on a score-stratified sample. | Feasibility pass: the raw score is compressed (a random pairing scores 0.52, a real reply 0.63), and random sampling gave 2 off-context replies in 70, too few to validate anything. |
+| **M1, M2, M3 moved inside the design** (8.2, 9.4, 12) with the fixes the review asked for. | They were an appendix. |
+| **New step zero** (section 5): a dated, by-hand test of how Reddit search treats words, done before any dump output is read. | M1 and the query fingerprint both assume things about Reddit search that no document confirms, including whether `-subreddit:` works at all. The test surfaces are closing. |
+| **New measures:** natural-bait replies with the innocent routes removed (8.1), link-traced against untraced arrivals (9.2), directional flow against placebo names (9.3), account cohort signals (11.1). | The review's top-five indicators. |
+| **Promoted to primary: M1a**, off-topic replies about the target in threads about *other people who share the name*. | The one comparison where fans and searchers behave differently by construction: a fan has no reason to be there, a keyword match does. It was secondary prediction Q4. |
+| **Promoted to primary: U1**, the natural-bait count. | The owner said it may be a headline; the review ranked it third. It had no prediction at all in the first draft. |
+| **Demoted to secondary: K6** (home avoidance) and **Q1** (query fit). **K6 was restored to primary the same afternoon** after step zero showed the exclusion operator works (section 22); Q1 stays secondary. | Both lean on "the account avoids the excluded subs". That reading has no weight until step zero shows the exclusion operator works, and people banned from those subs show the same pattern. |
+| **Demoted to secondary: C2** (number of organized groups). | After the three-kinds rule the expected count in a 14-day window is near zero, so a count range says little. It is still reported in full. |
+| **Dropped: stylometry.** The templated-phrasing measure (old C5) is replaced by a plain count of near-duplicate texts across accounts. | Single-account authorship calls from public text are weak (about 0.68 AUC in the literature), they confuse community dialect with authorship, and they are the closest thing here to profiling individuals. |
+| **Dropped: timing rhythm as an automation test** (old A2). Rhythm is measured only in M3. | One-reply accounts give too few events, and keyword alert tools make humans rhythmic too. |
+| **Dropped: votes as a signal.** | One 36-hour snapshot, fuzzed counts, and Reddit's own 2018 review found no effective vote manipulation in a known operation. |
+| **Sweeps relabelled.** A sweep shows a search session, not coordination. | One obsessive person produces it exactly. |
+| **Co-arrival tightened** (10.3): repeated across distinct triggers, computed after link-traced bursts are removed, cross-checked against a published implementation. | A stream moment makes fans arrive together once; that is a swarm, not a campaign. |
+| **Three kinds of evidence before any group is called coordinated** (10.4). | The data-sources review; also the main lesson of public misattribution cases. |
+| **Post time is no longer estimated from the post ID by default.** | That Reddit IDs rise with time is assumed everywhere but confirmed nowhere; it must be calibrated first (section 13). |
+| **Data and timeline reworked** (section 3). | Reddit is closing public API access and the archive we use depends on it. December may be the last sitewide test. |
+| **Privacy rule "no posting, no bait posts" narrowed.** | The owner approved M3. Posting is now limited to M3 posts made by the owner by hand under section 12. |
+
+Primary predictions: **M1a, U1, K3, K6, K7, C1, S1** (seven). This revision first proposed six (K3, K7, C1 and S1
+kept; K6, Q1 and C2 demoted; M1a and U1 promoted). Step zero then showed that `-subreddit:` works, and the owner
+signed off on seven on Nov 30 (afternoon), with K6 restored to primary; Q1 and C2 stay secondary (section 22).
+
+## 3. Data, and what the API closure changes
+
+**Sources.** Sitewide data comes from Arctic Shift monthly dump files, filtered on a rented CPU pod (section 20).
+Panel and broad pulls are weekly, through Arctic Shift. No Reddit API is used by this project.
+
+**The new constraint.** Reddit announced on Sep 30, 2026 that it is ending public Data API access: no new access
+requests since Oct 31, 2026; unregistered apps cut from Jan 12, 2027; all public access ends in March 2027. (Dates
+are from news coverage; Reddit's own pages refused automated fetches. Check them on Reddit before relying on a
+date.) Arctic Shift collects through that API and has published no plan for afterwards. **New Reddit data for this
+project may stop within three to four months, possibly sooner.** Dump files already published stay usable.
+
+| Month | Status (Nov 30) | Role |
+|---|---|---|
+| Jun, Jul 2026 | published | look-back; the weeks around the July publicity (owner approved) |
+| Aug, Sep, Oct 2026 | published; Oct was the pilot | development and rehearsal; Sep is run first |
+| Nov 2026 | expected early December | Test 1 (Nov 17-30); Nov 1-16 is development |
+| Dec 2026 | expected early January, **not certain** | Test 2 |
+| Jan 2027 and later | **uncertain** | scored as extra forward windows if they appear; nothing depends on them |
+
+Rules that follow:
+
+1. **Test 2 (December) may be the last sitewide test.** No third test is planned. If January or February dumps
+   appear, they are scored under the same frozen file as extra forward windows; this is declared now so it is not
+   a later choice.
+2. **If a dump never appears.** A fixed date is written into the predictions file for each (proposed: Jan 15, 2027
+   for November, Feb 15, 2027 for December). After that date the sitewide predictions for that test are recorded
+   as **unscorable: no data**, never as hits or misses. Predictions that can be computed on the weekly panel and
+   broad pulls (B1, the panel part of K1, C7, C8, L1) are still scored there, labelled "panel only". The panel
+   cannot see the main behavior (section 19, item 1), so a panel-only test is a weak test and will be described
+   that way. Section 21, decision 4 offers a reserve window as insurance.
+3. **Raw dump files are kept for every study month** (Jun to Dec 2026), with their checksums, in the private data
+   store, not only the filtered output. Reasons: the torrents may stop being seeded; M2 needs a second kind of
+   pass; a filter bug found later can only be fixed from the raw file. Where they are kept and what that costs is
+   unpriced until the September run reports file sizes (section 20).
+4. **The weekly panel and broad pulls continue for as long as they work.** A week that cannot be pulled is a gap
+   and falls under the completeness rule (section 16).
+5. **The Bot Bouncer listings pull runs daily from Dec 1**, so a sudden end loses at most a day. Pulling is not
+   reading: the locks in section 17 are unchanged.
+6. **Two pieces of work are time-limited** and are scheduled first: the search-behavior test (section 5), whose
+   logged-out surfaces may change or close, and anything for M3 (section 12), which loses its collection route
+   when the archive stops.
+7. **Outside this study:** the only official research route after March 2027 is Reddit's researcher programme,
+   which needs a university affiliation and ethics review. It is noted here because M3 would need the same things.
+
+## 4. Units of analysis
+
+- **Target.** A streamer or public figure from the keyword list (section 6.1).
+- **Placebo name.** Ludwig, xQc, Pokimane, Atrioc: public names of the same kind that nobody alleges are hunted.
+- **Trigger item.** A post or comment that names a target at tier A, B or C (section 6.2).
+- **Triggered reply.** A direct reply to a trigger comment, or a top-level comment on a trigger post, by a
+  different account. **Open (decision 1):** the feasibility code requires the reply to name the target itself
+  (narrow unit); this design can also count replies that do not (wide unit). Recommendation: wide for the hunter
+  and search-channel tests, because a hunter can answer without repeating the name; narrow for the claim and
+  stance tests, where the reply must be about the target to be coded; and the narrow count reported next to every
+  wide one. Whether the reply names the target is recorded as a field either way.
+- **Arrival.** A triggered reply in a rare-bin sub (section 7.1) by an account that is new to that sub.
+- **Account-window.** One account in one 14-day window, Tuesday 00:00 to Tuesday 00:00 US Eastern, the same week
+  edges as `docs/weekly-botcheck-design.md`.
+- **All windows are dated by the reply.** A reply made in a window counts in that window whatever the age of the
+  item it answers; parents and posts are looked up in earlier months. So a window is complete once its own month
+  is published, and late replies do not need a later dump.
+- **Account pair** and **group**. Units for every coordination measure.
+- **Claim** (an entry in the claim index), **claim instance** (a comment asserting it) and **claim burst**.
+
+Dropped everywhere and counted: `[deleted]` authors, AutoModerator, mod-distinguished comments, removed bodies,
+and a frozen list of utility bots (clip mirrors, reminders, summarizers).
+
+## 5. Step zero: how Reddit search actually treats words
+
+M1 and the query fingerprint assume that Reddit search matches the exact word and honours `-subreddit:`. The
+review found the backend is term matching with no documented fuzzy matching, but stemming, possessives, hyphens,
+underscores and the minus operator are undocumented: Reddit's current help pages list only `NOT`, and the minus
+form appears only in a pre-2018 wiki. New Reddit, old Reddit and the API are known to return different results.
+
+**The test.** Done by the owner, by hand, logged out, and written down with the date and interface for every
+line. On new Reddit, old Reddit, and the public search endpoint (see the note below):
+
+| # | Question | How |
+|---|---|---|
+| 1 | Does a singular match a plural, and the reverse? | common dictionary words |
+| 2 | Does a word match its possessive? | same |
+| 3 | Does a word match inside a hyphenated compound? an underscored one? | existing compounds |
+| 4 | Does a word match inside an all-lowercase compound? a camelCase one? | existing compounds |
+| 5 | Does a one-letter typo or a doubled letter match? | common words |
+| 6 | Does `-subreddit:x` exclude the sub? Does `NOT subreddit:x`? Do several exclusions in a row work? | a common word, a large sub |
+| 7 | Do post search and comment search behave the same on 1 to 6? | both tabs |
+| 8 | With sort set to New, how far back do results go, and how many are returned? | a common word |
+| 9 | How long after posting does a new item appear in search? | only if M3 goes ahead (section 12) |
+
+Rules for the test:
+- **Non-person test words only.** The real target names are not searched on live Reddit: that would add searches
+  for those names to Reddit's own trending data, which is part of what is being studied.
+- Existing public content is used wherever possible. A test post in a sub the owner controls is made only if a
+  form cannot be tested otherwise, and counts as posting under section 12's rules.
+- **When.** Before any dump output for this study is read, and as soon as possible: the logged-out and endpoint
+  surfaces are the ones being closed. Target: the first week of December. It is repeated once at the end of the
+  December test window, while it still can be, in case Reddit changed search during the study.
+- The dated record goes into the frozen design by sha256. Arctic Shift's own search is **not** used to decide
+  what a Reddit searcher could see: its comment search stems words and its post search differs.
+- **Note on "the API".** The owner decided on Nov 13 that this project makes no Reddit API calls, and new access
+  requests are closed anyway. For this test "the API" can only mean opening the public search URL in a browser,
+  by hand, with no app, script or sign-in. Whether that is acceptable is decision 3. If not, that column is
+  recorded as "not tested" and results that depend on it say so.
+
+**What the result decides.**
+- The **visibility map**: which spellings are search-visible, which are invisible, and which are ambiguous and
+  left out of both M1 arms.
+- Whether the **exclusion signature** (section 8.3) carries any weight. If `-subreddit:` is not honoured on any
+  interface, "absent from the excluded subs" cannot be read as following the string, and K6, Q1 and Q2 are
+  unscorable on that reading.
+- The **exposure window** for "visible at reply time": how long a new item stays reachable by a New-sorted search.
+
+Limits that the test does not remove: other channels match differently. Search engines correct spelling and may
+reach some "invisible" spellings; keyword alert services publish no matching rules. So M1 estimates "the channel
+that matches the exact token": Reddit search plus any alert tool that behaves like it.
+
+## 6. Targets, keywords and search strings
+
+### 6.1 Targets (owner approved Nov 30)
+
+"Evidence" is how well the keyword research supports the entry as a real *target* of keyword-driven reply
+accounts. It is not a claim that any mention is botted. Sources and quotes are in the private keyword file.
+
+| Target | Role | Evidence that it is a target | Bare-name ambiguity |
+|---|---|---|---|
+| Hasan Piker | primary | high: named in S1 and S2; the origin case | very ambiguous (a common first name; several public figures) |
+| Destiny | primary | high: the origin case; named with the first target in community bans on the topic | very ambiguous (a game, a band, a common word, a first name) |
+| Ethan Klein / h3h3 | secondary | medium-high: his sub is one of S1's exclusions; reported reply patterns | bare forms very ambiguous; anchors unambiguous |
+| David Pakman | secondary | medium: one episode, July 2026 | surname unambiguous |
+| Professor Dave | secondary | medium: one documented reply; the bait also named another target, so the trigger word is unknown | full form mostly unambiguous; bare first name unusable |
+| Asmongold | secondary | medium: appears as an excluded community in S1; not shown as a reply trigger | unambiguous |
+| Hutch | exploratory | low: owner lead; no source shows keyword-triggered replies | very ambiguous |
+| Lonerbox | exploratory | low: owner lead; no source shows keyword-triggered replies | unambiguous |
+
+Both primary targets have a home sub in the panel and a chat archive. Exploratory targets are run and reported;
+they carry no prediction.
+
+**Claim families** used as phrase features (never as standalone filters, and only together with a target name in
+the same text). Wording is in the private file.
+
+| Label | About | Broad type |
+|---|---|---|
+| H-A, H-B | Hasan Piker | conduct allegation |
+| H-C | Hasan Piker | political-label accusation |
+| D-A, D-B, D-C | Destiny | conduct allegation |
+| D-D | Destiny | political-label accusation |
+| E-A, E-B | Ethan Klein | conduct allegation; political-label accusation |
+| P-A | David Pakman | money |
+
+The research found claim families on both sides of the feud, which the symmetry rules need.
+
+**Nicknames and dodge spellings.** Communities use altered spellings of the first target's name, partly to avoid
+the search. The list is in the private file (some are insults) and is tagged by pattern in the matcher. The switch
+to dodge spellings in one community began on a known date, **Jul 20, 2026**, the same day the search string got
+wide publicity.
+
+**Placebo names** need matcher entries and a precision check of their own, which are not written yet. "Ludwig" has
+other well-known bearers, which gives the placebo its own wrong-person arm (section 8.2). All four are streamers
+from the same broad scene; if one of them is itself hunted, the placebo comparison becomes harder to pass, not
+easier.
+
+### 6.2 Precision tiers
+
+Matching is broad on purpose; sorting into tiers keeps it honest. Tiers, as in `scripts/context_mismatch/kw.py`
+(version 2), for each target separately, on the reply's own text with quoted lines removed:
+
+- **A** an unambiguous term (full name, handle, community name).
+- **B** two targets' bare names in one text.
+- **C** a bare name plus a streamer-context word, or a bare name under a tier A/B parent or post title.
+- **D** a bare name alone.
+- **X** a bare name removed by an exclusion rule (other people with the name, the word, the game, the band).
+  Counted, never used as a target mention. Tier X is the raw material for the wrong-person arm.
+
+**What the feasibility week showed** (Nov 10-16; 641,634 comments in 21 subs; 310 items read by hand, on version 1
+of the matcher, by one labeller who knew the hypothesis):
+
+| Tier | Hits in the week | Read as correct, all subs | Read as correct, subs outside the five home subs |
+|---|---|---|---|
+| A | 932 | 40 of 40 | 30 of 30 |
+| B | 728 | 40 of 40 | 30 of 30 |
+| C | 3,380 | 40 of 40 | 30 of 30 |
+| D | 3,255 | 39 of 40 | 26 of 30 (87%; 95% interval 70-95%) |
+| X | 88 | not sampled | 25 of 30 correctly excluded, 4 wrongly, 1 not checkable |
+
+A perfect sample of 40 has a lower 95% bound of about 91%, and of 30 about 89%, so tiers A to C are "very high",
+not "perfect", and these samples are too small for the rule below. Every false match was another person with the
+first target's name. One exclusion bug was found and fixed in version 2. Recall was not measured (known gaps:
+first names alone, some nicknames, mentions only inside links).
+
+How tiers are measured and frozen:
+1. The keyword file fixes terms and exclusion rules per target. Version 2 of the matcher is the starting point.
+2. Precision is the share of hits that really are about the target, on hand-checked random samples, **blind to
+   sub and account**, for each target x tier x stratum. Strata: (i) the feud subs (section 7.1), (ii) other panel
+   and broad subs, (iii) the rest of Reddit, with the rare bin sampled separately. Panel precision does **not**
+   carry over to all of Reddit, where one bare name is mostly a video game and the other is mostly other people.
+   The feasibility week gives a first look at (i) and (ii); the September dump gives (iii).
+3. Sample size: 100 per cell for tiers B-D, 50 for tier A. Two labellers; agreement reported (kappa).
+4. Use rule, fixed now: a cell is **primary** if the lower end of its 95% Wilson interval is at least 0.90,
+   **secondary** if at least 0.70, **excluded** otherwise. Primary measures use primary cells only. A target with
+   no primary cell outside the feud subs is "descriptive only".
+5. Tier D is not primary anywhere, and is dropped in politics and news subs unless a streamer word is present. On
+   the pod it is counted and sampled (1 in N), not kept in full. A frozen list of game and music subs is skipped
+   on the pod and counted.
+6. The matcher file is frozen by its sha256. A later version is a dated addendum for windows not yet read.
+
+### 6.3 Recovered search strings
+
+Two strings were recovered, both from screenshots of Reddit's search-box suggestions posted by many independent
+users in opposing communities. No leak, scrape or bot code was involved.
+
+| | String | First archived | Last seen | Status |
+|---|---|---|---|---|
+| **S1** | `hasan -subreddit:destiny -subreddit:asmongold -subreddit:livestreamfail -subreddit:h3h3productions` | Jul 5, 2026 | Nov 29, 2026 | **confirmed** (owner, Nov 30) |
+| **S2** | `hasan -subreddit:hasan_piker -subreddit:leftoversh3 -subreddit:dggsnark -subreddit:fearand` | Jul 20, 2026 | Aug 1, 2026 (text); not checked since | **exploratory** |
+
+S1 looks for the name outside four subs hostile to the target; S2 is its mirror image, outside four subs friendly
+to him. A three-sub precursor of S2 was typed by a commenter on Jul 5, and on Aug 6 users of one community openly
+tried to push a phrase of their own into the suggestions (call it H1; wording in the private file). No string for
+any other target was found.
+
+**What a suggestion proves, and what it does not.**
+- It shows that a query was run often. It does not show who ran it or how. After each wave of publicity (Jul 5,
+  Jul 20, Sep 21) thousands of curious users typed or clicked it, which keeps it popular, and H1 shows people can
+  push entries on purpose.
+- **Which surface showed it is not settled.** Reddit's help pages say type-ahead suggests communities and
+  profiles only; text queries appear as "trending searches" or as the device's own recent searches. The
+  screenshots show both a trending icon and a plain search icon, and users saw the string in private windows and
+  on other people's devices, which argues against "one device's history". It is recorded as unsettled.
+- No archived trace of S1 exists before Jul 5, 2026, despite claims that it is older.
+- S1 as typed has no sort order or time range. A searcher watching for new mentions would sort by New; that is a
+  guess.
+
+**Replay rule.** A string defines a set of items that can be rebuilt from the dumps: whole-word, case-insensitive
+match on the term (post title and body; comment body), sub not in the excluded set. The replay keeps the string
+literal: it does not match the handle, the doubled-letter misspelling, or dodge spellings, which go in separate
+arms. Posts and comments are replayed separately because nobody knows which was searched. S1 is replayed from
+June 2026, so the weeks before the first sighting are a baseline; S2 from July 2026. For targets with no known
+string, a generic query (bare name, feud subs excluded) is run as exploratory.
+
+The predictions file lists every string: verbatim text, source, date seen, status, and the windows it applies to.
+No string is added after the freeze except by dated addendum, for windows not yet read.
+
+## 7. Building blocks for the single-account measures
+
+Everything in sections 7 to 9 is a **single-account, single-reply or single-thread** measure. These establish the
+behavior and the search channel. None of them is evidence of coordination.
+
+### 7.1 Where a reply lands: mention-rate bins
+
+- **Feud subs.** The eight subs named in S1 and S2: destiny, asmongold, livestreamfail, h3h3productions,
+  hasan_piker, leftoversh3, dggsnark, fearand. These are comparison ground, never where hunting is looked for.
+  Each primary target also has one **home sub** (its own community), used in section 9.3.
+- **Every other sub gets a bin** from its own prior mention rate: tier A-C mentions of the target per 1,000
+  comments in the 28 days before the window.
+
+| Bin | Rate per 1,000 comments | From the feasibility week |
+|---|---|---|
+| **rare** | under 1 (reported in two parts: none at all, and above 0) | news and worldnews at 0.1 |
+| occasional | 1 to 10 | politics 1.1, neoliberal 2.7 |
+| frequent | 10 or more | a politics-show sub at 14, samharris 23, atrioc 58 |
+
+  Results are **reported for every bin**; no single cut is chosen. "Rare" is where hunting is defined. A sub with
+  fewer than 1,000 comments in the 28 days has no stable rate and is binned by count (rare if it has 2 mentions
+  or fewer); that small-sub rule is provisional and set on the development months **[dev]**.
+- **New to sub.** The account has no post or comment in that sub in the 28 days before the reply.
+
+Why bins: in the feasibility week 89.5% of keyword comments and 93% of triggered ones were in five home subs, and
+the 16 other subs held only 373 triggered replies, 74% of them in 10 threads. The panel barely contains
+"out-of-place" at all.
+
+### 7.2 Lateness
+
+- `h_post` = hours from the post to the reply; `h_parent` = hours from the parent comment; `h_quiet` = hours
+  since the thread's previous comment.
+- A post or parent older than the window is looked up in the earlier months' files (the feasibility pull could
+  not do this: 6 to 11% of keyword comments had no post time). Estimating a post's time from its ID is allowed
+  only if the calibration in section 13 holds, with the error reported.
+- **Dead-thread reply**: `h_post` at least 72 and `h_quiet` at least 24. Provisional. In the feasibility week,
+  replies more than 72 hours after the post were 0.0 to 0.4% of all replies in every group and the median delay
+  after the parent was about 20 minutes for everyone; but that pull was capped at seven days, so the frozen cut
+  comes from the sitewide months **[dev]** (target: a cut ordinary replies pass under 2% of the time). Full
+  distributions are reported by bin, for triggered and other replies.
+
+### 7.3 Off-context score
+
+- **Score.** Cosine similarity between the reply and its parent (for a top-level reply: the post title and body),
+  bge-small-en-v1.5, with every target and placebo name masked in both texts. Secondary: the higher of that and
+  the similarity to the post.
+- **Read as a percentile, never raw.** The score is expressed as a percentile of **the same sub's ordinary
+  (non-keyword) replies**. A sub needs at least 200 scored ordinary replies in the development months; smaller
+  subs borrow the distribution of their bin. The shuffled-pair distribution (the reply against a random parent
+  from the same sub) is reported next to it.
+- **Two cuts, both reported:** below the same-sub 10th percentile, and below the 25th.
+- **Short replies** (under 8 words) are their own stratum: counted and reported, never scored into the cuts.
+
+Why (feasibility week, names masked): ordinary replies in non-home subs had a median of 0.63, a 10th percentile of
+0.48 and a 25th of 0.54, while a reply against a *random* parent still scored 0.52. The bottom quarter of real
+replies cannot be told from random pairings by the raw number. Triggered keyword replies were *more* related to
+their parent than ordinary ones (0.71), because in the panel they are streamer arguments answering streamer
+arguments. Leaving names unmasked inflated triggered replies by about 0.03. 22.8% of ordinary replies were under
+8 words, against 6.9% of keyword comments.
+
+**Validation before use.** The hand check in the feasibility week found 2 off-context replies in 70 (3%; 95%
+interval 0.8-9.9%). The score ranked one of them lowest of 69 and the other 9th lowest. With two positives the
+AUC of 0.95 is not evidence. So, on the first sitewide month:
+1. A **written rule** for "off-context": the reply is a jab or talking point about the target that does not
+   engage what the parent or post says. Rebuttals, sarcasm and deliberate subject-changing ("you call out X but")
+   get explicit lines in the rule, because that is where the labels blurred.
+2. A sample **stratified by score decile**: 20 per decile from rare-bin subs (200 replies), names masked, sub and
+   account hidden.
+3. **Two labellers**, independently. Agreement (kappa) and AUC with its interval are reported, then weighted back
+   to the population rate.
+4. The score is used in rules only if kappa is at least 0.6 and AUC at least 0.75. Otherwise it is reported and
+   removed from every rule, and the design stands on structure (rare sub, new to sub, dead thread), which needs
+   no reading of meaning.
+
+The score describes a reply. Fans drag threads to their topic too, so it is never evidence of coordination.
+
+### 7.4 Arrivals and hunters
+
+- **Arrival.** A triggered reply (primary tiers) in a rare-bin sub by a new-to-sub account.
+- **Hunting arrival.** An arrival that is also a dead-thread reply or off-context (at the 10th-percentile cut). A
+  fixed rule; no model is fitted, because there are no labelled positives to fit one on.
+- **Lone reply.** The arrival is the only keyword comment in its thread. This separates a hunter from someone
+  joining a pile-on. The feasibility week had 2 in the whole panel.
+- **Keyword-hunter (account-window).** At least 3 hunting arrivals in at least 3 different rare-bin subs in one
+  window, for one target. The "3" is provisional and set from the development months so that under 0.1% of
+  matched-volume mentioners qualify **[dev]**. Baseline from the feasibility week: 0 of 259 accounts made
+  triggered replies in two or more non-home subs, while 12% of all commenters in those subs appeared in two or
+  more. People spread out; keyword replying, in the panel, did not.
+- **Pile-ons do not count toward hunter measures.** A thread where an argument is already running among many
+  accounts (the bulk of the feasibility week's non-home triggered replies) is swarm material (section 10.5).
+- **Sweep.** At least 3 hunting arrivals in 3 different subs inside 6 hours by one account. A sweep is a sign of
+  **one search session worked through from the top**. It says nothing about coordination.
+
+## 8. The search channel
+
+### 8.1 Natural bait: replies in threads no feed would show
+
+The closest thing in the data to the origin case, and to ground truth: a reply to a target mention in a thread
+dead for days, in a sub with almost no traffic, by an account that has never been there. Nobody reaches that by
+browsing. It can only have been found by search, an alert, following someone's profile, or a shared link.
+
+**Natural-bait reply** = an arrival that is a dead-thread reply in a rare-bin sub, after removing the innocent
+routes:
+
+| Innocent route | How it is handled |
+|---|---|
+| **Inbox notification** | Drop any replier who already posted in that thread, and any reply to someone who had replied to the replier. |
+| **Spam** | Drop replies containing links, and the utility-bot list. |
+| **Following one person's profile** | Check, in aggregate, whether the *parent authors* repeat (someone follows a person) or the *name* repeats (someone follows a string). |
+| **Search-engine traffic to old threads** | Cannot be seen in the data, so it is controlled, not removed: the same count is taken for (a) late replies to **non-target** threads matched on sub, thread age, depth and size, and (b) placebo-name threads. Both get the same search-engine traffic. Results are also split by thread age. |
+
+The headline number is the natural-bait rate for each target next to (a) and (b). The base rate matters: late
+replies happen everywhere at some low rate, and the count means nothing without it.
+
+### 8.2 M1: the literal-string contrast
+
+**Idea.** A fan follows a **topic**; a search follows a **string of letters**. The same person, discussed in the
+same kind of thread, is visible to a keyword search or not depending only on spelling. Fans reach both; searchers
+reach only the visible. No published study was found that uses this.
+
+**Arms** (set by the visibility map from step zero; ambiguous forms are left out of all arms):
+- **Visible, on-topic:** the bare token S1 searches for, in threads about the target.
+- **Visible, wrong person:** the same token in threads about *other people who share the name* (tier X).
+  Search-visible, topic-irrelevant.
+- **Invisible:** misspellings, dodge spellings and the name inside compound handles.
+
+**Visibility is judged at reply time.** A reply is "exposed" if, the moment before it was written, the thread's
+title, body or an earlier comment contained the visible token, within the exposure window from step zero. A
+thread is not visible or invisible as a whole; it can become visible when someone first writes the token.
+
+**M1a, the headline comparison (primary).** In wrong-person threads, count replies from new-to-sub accounts that
+are *about the target* and do not engage the thread's actual subject. Every counted reply is hand-coded by two
+labellers, blind, names masked, with jokes about the name mix-up coded separately and excluded. Compared with:
+- matched threads **in the same subs** that do not contain the token (how often does anyone bring the target up
+  unprompted there?);
+- wrong-person threads spelled in a search-invisible way (other people whose name differs by one letter);
+- the placebo name's wrong-person threads.
+
+A reply that pushes claims about a streamer into a thread about a senator or a comedian is explained by a string
+match and by very little else. Expected to be rare.
+
+**M1b (secondary).** Outsider arrivals per thread, visible against invisible spelling, in on-topic threads matched
+on sub, thread age and size at reply time. Because the visible arm is huge (a common first name), it is sampled
+down to the invisible arm's size and sub mix. Where one thread has both, replies before and after the visible
+token first appears are compared within the thread, which holds the community constant.
+
+**M1c (development period, pre-specified, not a test prediction).** The before/after around the **Jul 20, 2026**
+spelling switch. The switch coincides with the July publicity of the search string, so a plain before/after mixes
+"the spelling changed" with "more people started searching". Therefore: a difference-in-differences against the
+placebo names, which had no switch; an event-study plot with the weeks before the date to show there was no
+trend already under way; and a narrow window around the date. The specification is written and dated before the
+June and July files are read (decision 5). It is reported as a development-period analysis at low confidence,
+whatever it shows.
+
+**M1d (secondary).** Adaptation: do outsider arrivals in dodge-spelling threads rise after the switch? Searchers
+can learn the dodge spellings too, so M1 is always worded as "searches for the bare token".
+
+**Known weaknesses.** Dodge spellings are used by one side, so their threads differ in tone and authorship: match
+on stance where coded, and lean on the wrong-person arm, which has no tone difference. Wrong-person threads sit in
+other subs with their own base rates: compare within sub. Exposure is not a yes/no flag: results are capped and
+tilted to recent and popular items, so an old thread in a dead sub is reachable mainly by a New-sorted search.
+
+**Data.** Already in the dump filter: broad matching keeps every spelling with its pattern tag. No extra cost.
+
+### 8.3 Query fingerprint (search replay)
+
+For any account: does its activity look like someone working through S1? Four measures per account-window, each
+against all other accounts that mention the same target and against matched-volume mentioners.
+
+- **(a) Query fit.** Of the account's comments outside the excluded subs, the share that are **direct** replies
+  to a match-set item. Any thread about the target matches the keyword, so the weaker "in a thread with a match"
+  version is nearly automatic; it is reported but not used.
+- **(b) Exclusion signature.** The share of the account's target mentions that fall in the excluded subs, with a
+  specificity check against placebo exclusion sets (other groups of four subs of similar size and mention
+  volume). **Read only if step zero shows the exclusion operator works**, and never alone: people banned from
+  those subs show the same pattern.
+- **(c) Timing.** Whether the delay to a reply depends on how alive the thread is. Ordinary commenters almost
+  never reach a dead thread; a searcher's delay does not care. The origin reply came 16 days late, so the measure
+  is independence from thread activity, not speed.
+- **(d) Wrong-person replies.** This is M1a, counted per account here.
+
+**Query-fit rule:** at least 5 comments outside the excluded subs, and (a) and (b) both beyond the 99.9th
+percentile of the baseline accounts. No fitted model.
+
+**What cannot be rebuilt:** Reddit's ranking, sort order, result cap, indexing delay, and which results a searcher
+scrolled to. Only the yes/no match set and the timing can be rebuilt.
+
+**Limits.** Fitting a query says an account's activity is consistent with following a search. It does not say who
+is behind the account, and several accounts fitting one query is not coordination. Accounts working from one
+shared queue may *avoid* answering the same item twice, so "many accounts fit one query with almost no overlap in
+the items they answer" is recorded as its own pattern (division of labour), and co-arrival is read two-sided.
+
+## 9. Comparison groups and inflow routes
+
+### 9.1 Comparison groups
+
+| Group | What it controls for |
+|---|---|
+| **Same-thread others**: other accounts replying in the same threads | the thread and the sub |
+| **Same-sub mentioners**: accounts naming the same target in the same bin without a hunting arrival | interest in the target |
+| **Matched-volume mentioners**: accounts with the same number of target mentions in the window, matched 3:1 | how much they talk about the target |
+| **Placebo names**: the whole pipeline run on Ludwig, xQc, Pokimane, Atrioc | how often anyone turns up late in a strange sub to talk about *any* named streamer |
+| **Salience-matched placebo names** (section 9.3) | a home sub's ordinary interest in a name it discusses just as often |
+| **Matched non-target threads** | the ordinary rate of late replies, and search-engine traffic |
+| **Other targets and the opposite direction** | whether a finding is general or one-sided |
+
+The placebo comparisons are the main protection against calling ordinary fan behavior a finding: people do search
+for their favorite streamer's name. The claim is only ever "more than for a placebo name, and more than matched
+commenters". Every method that held up in the literature compared the flagged behavior with the same measure on
+ordinary users; the ones that did not read as suggestive at best.
+
+### 9.2 Link-traced against untraced arrivals
+
+Outsider inflow either follows a visible trigger or arrives with none. For each arrival, look in the 12 hours
+before it (the span is set from the development lag profile **[dev]**) for:
+- a crosspost of the thread, or a link to it in any post or comment anywhere on Reddit (from the dumps);
+- a link to the thread, or its title, in a logged chat;
+- the thread being read or called out in a stream transcript (text match on the title, hand-checked on a sample).
+
+An arrival with any of these is **link-traced**; otherwise **untraced**. Link-traced inflow should peak within
+hours of its trigger; steady untraced inflow with no peak is the contrast. Sources: one primary target's stream
+transcripts and Twitch chat, and the other's community chat (live log from Nov 3, 2026; an older archive where it
+covers the dates).
+
+**Read one way only.** A trace is evidence of a swarm route. No trace proves nothing by itself: the trigger may
+have been on Discord, X, a group chat or a stream we do not log. Untraced inflow counts only in comparison (the
+same share for placebo names, and for home-sub members arriving in non-target threads). The two targets do not
+have the same sources, and the table says so, so that a gap in our logs cannot pass for a difference in behavior.
+
+### 9.3 Directional, topic-specific flow
+
+For a home sub H and an outside sub D: are members of H far more likely to appear in D's threads that mention the
+target than in D's other threads, and is the reverse flow absent?
+
+Fans of H care about the target, so some lift is expected. The control is **placebo names that H itself discusses
+about as often**: names whose mention rate in H is within a factor of two of the target's, picked by that rule
+from a fixed candidate list on development data, before any flow is computed. If the lift for the target is much
+larger than for equally discussed names, interest alone does not explain it. A pre-period comparison and the
+reverse direction are reported with it. "Member of H" = the account's home community under the rule in 9.4.
+
+This shows targeted leakage. It does not show that anyone organized it.
+
+### 9.4 M2: magnet words (discovery and a leakage map)
+
+**Idea.** Instead of choosing keywords, score every word by how strongly its presence in a thread draws accounts
+from distant communities, relative to other threads in the same sub. High scorers are candidate targets,
+including ones nobody listed; where the outsiders come from is a map of leakage between communities. No published
+paper does this per word, so it has to be validated.
+
+**Definitions, with the review's fixes:**
+- **Title and post-body words only.** Words in comments may have been brought by the outsiders themselves; words
+  in the title and body exist before anyone arrives. This removes the reverse-causation problem.
+- **Outsider = distance, not "a different sub".** An account's home community is where it has the most items in
+  the look-back window; how far that is from the thread's sub is measured by overlap of commenters between
+  communities, computed on development months and cut into bands. Where a sub uses Reddit's crowd-control
+  feature, its collapse flag is used as a check on the definition.
+- **Pull of a word** = outsider share in threads of a sub whose title or body contains it, against other threads
+  of that sub matched on size, age and date, pooled across subs, **with shrinkage for rare words** (log-odds with
+  an informative prior) and a minimum number of threads and subs fixed on development data.
+- **Null and error control.** Outsider labels are shuffled within sub x week x thread-size strata and every word
+  rescored, many times; words are reported only if they pass false-discovery control at a level fixed in advance
+  (proposed 5%). The placebo names, common words and random names of similar frequency are shown beside the top
+  list.
+- **No circularity.** Scoring is frozen on development months. On test months the report gives the ranks of the
+  pre-registered targets **and** the unexpected high scorers; the unexpected ones are hand-coded blind to score
+  (what are they, is there a plausible innocent reason) before anything is said about them.
+- **Privacy.** The filter output for M2 is every comment's thread, sub, time and author id, sitewide, with no
+  text: a large personal-data table. Author ids are hashed with a salt **at filter time**, on the pod, so no raw
+  id leaves it. The project's own salt is never copied anywhere, so M2 uses a separate salt made for this study
+  (decision 7). Where per-thread counts by distance band are enough, only those are kept. A deletion date is
+  written into the predictions file.
+
+**Confounds.** Big events pull outsiders into everything (match on date; report with and without the top event
+weeks). Threads that reach the front page draw outsiders whatever they contain (stratify on thread size, and on
+the 36-hour score as an exposure measure only; see section 18).
+
+**What it is for.** Discovery and the leakage map. It is **not** evidence of coordination: fans also flow to
+topics they care about. New names it finds feed M1 and section 9.3 for windows not yet read, by dated addendum.
+
+## 10. The claim index and the coordination tests
+
+### 10.1 Claim index
+
+The index records **that a claim is repeated and by how many accounts, never whether it is true.**
+
+Built on development data only:
+1. Take tier A-C mentions of a target, 12 or more words after cleaning (quotes, links and markup removed).
+2. Embed and cluster with the settings of `scripts/tp_embed.py` at cosine 0.85 (chosen on Nov 2; at 0.80, 41% of
+   clusters were a shared *topic*, not a shared claim).
+3. For each target, the 40 largest clusters with at least 5 accounts and 2 subs are hand-labelled, **blind to
+   sub, account and time**, as: a claim (written as one neutral sentence), a topic with no single claim
+   (dropped), or a joke, quote or meme (dropped). Duplicates are merged. The claim families of section 6.1 are a
+   checklist for coverage, not a substitute for the clusters.
+4. Each claim gets: target, direction (**for** the target, **against**, or no lean), a broad type (conduct
+   allegation, political position, hypocrisy, money, personal, other), and 5-10 exemplar comments.
+5. **Symmetry check:** the index is reported as counts per target x direction. A target with fewer than 5 usable
+   claims in either direction is flagged, and direction comparisons for that target are unscorable.
+6. **Matching new comments to a claim:** cosine to the claim's exemplars above a per-claim cut, checked on a blind
+   hand sample of 50 matches per claim. A claim is **usable** if at least 80% are correct (asserting that claim,
+   in that direction; a comment quoting the claim to rebut it is wrong).
+
+**Frozen index plus frozen procedure.** A frozen list cannot contain a claim that first appears in the test
+period. So two things are frozen: the index, and the *procedure* of steps 1-3, which is run unchanged on each
+test window to find **new claim clusters**, labelled blind before any timing or account measure is computed.
+
+### 10.2 Stance toward the target
+
+Stance is toward a named target (for, against, both, neither: the codes of `scripts/stance.py`), not general
+sentiment. It is coded on blind sheets with the sub hidden, on samples: every hunter's triggered replies up to 20
+per account, and an equal number from each comparison group. Two labellers on 20%; stance-dependent results are
+unscorable if kappa is under 0.6. Every stance result is shown for every target and both directions in one table
+with the same cuts.
+
+### 10.3 Multi-account measures
+
+Each is computed per target x direction x window, on hunting arrivals, against a chance model.
+
+- **Co-arrival.** Two accounts co-arrive when both make an arrival in the same thread, or in the same rare-bin
+  sub within 24 hours of each other. Two strangers both turning up late in the same dead thread is rare by
+  chance, which is what makes this informative at very low volume.
+- **Diffuse coordination index (DCI).** Observed co-arrival pairs divided by the number expected by chance. Chance
+  model: reshuffle which account made which arrival 1,000 times, keeping each account's number of arrivals, each
+  thread's and sub's number of arrivals, the target and the day. Reported as the ratio with its 95% range and the
+  share of shuffles at or above the observed count; read two-sided (section 8.3). Two conditions added by the
+  review:
+  - **Traced triggers removed.** The headline DCI is computed on untraced arrivals (section 9.2). Co-arrival that
+    disappears once link-traced bursts are taken out was a swarm.
+  - **Repeated, across distinct triggers.** A pair counts toward a group only if it co-arrives on two or more
+    separate occasions. One shared stream moment makes fans arrive together once.
+- **Cross-check.** The same hashed table (account, thread, time) is run through CooRTweet, the published
+  reference implementation of "same action, N times, within a window". Disagreement between it and the DCI
+  pipeline is reported, not smoothed over.
+- **Sweep synchrony.** Pairs of accounts whose sweeps start within 60 minutes of each other on 2 or more
+  occasions, against the same shuffle. (One account's sweep shows a search; many accounts sweeping the same
+  results in the same hours, repeatedly, is a multi-account pattern.)
+- **Claim-mix similarity.** For accounts with at least 8 claim instances in a window: cosine between their claim
+  count vectors. "Near-identical" = above the 99th percentile of pairs of **home-sub regulars** with the same
+  number of instances, so that ordinary shared fandom does not count.
+- **Near-duplicate text.** A plain aggregate count of exact or near-exact texts posted by different accounts.
+  No authorship model is used. Exact reuse is already known to be absent in 22 subs, so a zero here is expected
+  and does not rule out machine-written variation.
+- **Synchronized emergence.** For a claim burst: the number of rare-bin subs where the claim appears from
+  new-to-sub accounts within 6 hours of its first appearance. Baseline: claims that start in home subs on news
+  days. Expected to be rare or zero (prior: 0 of 1,916 clusters reached 3 subs within an hour on Nov 2).
+- **Persistence.** Whether the same pairs or groups recur in a later window.
+
+**Candidate group.** Accounts joined by repeated co-arrival or sweep-synchrony links that each beat the shuffle at
+the 1% level; at least 3 accounts. A candidate group is a lead. It is not called coordinated.
+
+### 10.4 Three kinds of evidence before "coordinated"
+
+A candidate group is called an organized campaign (type 3), and labelled **coordinated**, only when at least
+**three independent kinds** of evidence agree. The kinds available here:
+
+| Kind | Measure |
+|---|---|
+| A. Co-activity | repeated untraced co-arrival beyond the shuffle (required for every group) |
+| B. Timing | repeated sweep synchrony |
+| C. Content | near-identical claim mixes against home-sub regulars, or near-duplicate texts |
+| D. Account cohort | cohort signals beyond their baseline (section 11.1), only if the ID calibration holds |
+| E. Later platform action | Bot Bouncer listings above the matched rate; deferred until the locks open |
+
+A and B both rest on timing and are not fully independent; the results file says which kinds agreed for each
+group, in aggregate. Recurrence in a second window is not a sixth kind (it is the same signal twice) but raises
+the confidence level. A group with fewer than three kinds stays a candidate group.
+
+### 10.5 Sorting activity into types (rules frozen before the test)
+
+| Type | Rule |
+|---|---|
+| 2. Swarm | A burst of arrivals where at least 60% land in one thread, the burst is link-traced (section 9.2), and the accounts do not recur as a group in another window. |
+| 3. Organized campaign | A candidate group with links across at least 3 different threads in at least 2 subs, one direction for at least 80% of coded replies, **and** three kinds of evidence (10.4). |
+| 1. Lone keyword-hunter | A keyword-hunter account-window that is in no swarm and no candidate group. |
+| Candidate group, not sorted | A candidate group short of the type 3 rule. Reported as a count. |
+| 4. Automated or inauthentic | Not a bin. Section 11 reports aggregate signs on type 1 and 3 accounts. |
+| Unsorted | Everything else; a count. |
+
+Swarms are also described on a scale from organic to seeded: whether a small, tight early cluster (shared timing
+or cohort) comes before an ordinary tail. That is a description, not a verdict.
+
+A link in chat is evidence of a swarm; a link plus an instruction to go and reply is a call to action and is
+recorded as such, in aggregate. A campaign whose call to action happened where we cannot see will look like type 3
+without one. That is stated in the results.
+
+### 10.6 Origin test (chat and stream)
+
+For each new claim cluster about a primary target in a test window: was the claim circulating beforehand in the
+stream transcript or logged chats listed in 9.2? "Circulating" = at least `k` matching messages from at least `k`
+chatters in the 7 days before the first Reddit appearance, the match checked by hand on a sample; `k` is set in
+development.
+
+**Read one way only.** A claim seen in a community's chat or stream first looks organic. A claim **not** seen
+there proves nothing. Absence is reported as "no origin seen in the sources we have". Targets with no chat source
+are unscorable on this test. Chat is compared with Reddit at the level of claims and dates only; **no chat account
+is ever linked to a Reddit account.**
+
+## 11. Secondary: signs of inauthenticity, Bot Bouncer, the alarm
+
+Computed only for accounts already sorted into type 1 or 3, against matched-volume mentioners. All of it is
+reported in aggregate under the claim label "inauthentic: signs consistent with", at low confidence unless three
+kinds agree.
+
+### 11.1 Account cohort signals
+
+- **Creation clustering.** Whether arriving accounts sit close together in account-ID space, compared with all
+  first-time commenters in the same subs and weeks, and with placebo-name threads. A cluster can be a wave of new
+  fans who joined after publicity, so the comparison is the whole point.
+- **Dormant, then awake only for the target.** Measurable only inside the study months (June to December 2026).
+- **Later-deleted replies.** The dumps re-read each item about 36 hours later and record whether it had been
+  deleted, and how. Compared with the deletion rate of the same accounts' non-target comments and of other
+  outsiders' target comments. Moderator removal is kept apart from self-deletion. Deletions after 36 hours are
+  not seen.
+
+These are the only cheap signs that point at batch-made or repurposed accounts. They are weak alone. They are
+used only after the checks in section 13.
+
+### 11.2 Other descriptions
+
+- The `ai_style` / `ai_lite` screen rules and the frozen v7.1 model's score (the re-pull model, not the age-rule
+  tier): described, never used to select anyone, and
+  never worded as "automated".
+- **Timing rhythm is not computed on dump data** as a sign of automation (section 2).
+- **Bot Bouncer outcome, deferred:** the share later listed as banned. Read only through `Guard` in
+  `scripts/weekly_botcheck/wbc.py`. Bot Bouncer's definition targets *automation*, not coordination, and a model
+  trained on its labels learns what its submitters notice. So if its bans are used as any outcome here, a random
+  sample of listings is first **hand-checked by two labellers, by account-age band**, also through `Guard`, and
+  the outcome is reported by age band with that estimated precision next to it.
+
+### 11.3 Comparison with the brigade alarm
+
+`scripts/brigade_alarm` flags hours when one panel sub gets far more outsider comments than its baseline. By
+construction it cannot see anything outside the 18 panel subs, or a few replies a day spread over many subs. For
+each test window, in panel subs only: the share of hunting arrivals and of type 3 group comments that fall in an
+alarm hour, against the share of all comments that do; and the share of alarm hours that contain any swarm or
+group activity. Expected: the alarm overlaps with swarms and barely with hunters and diffuse groups. The alarm's
+own Bot Bouncer step is skipped or run through `Guard`.
+
+## 12. M3: tripwire subs (controlled bait)
+
+**Last, small, and only if the conditions below are met.** M3 is the only source of ground truth, and the only
+place a statement about automation could come from. It also has low power and an unclear position under Reddit's
+rules, and it is very likely human-subjects research. It is a separate study with its own pre-registration; it
+carries no prediction in section 15.
+
+**Design** (modelled on the closest published study, a keyword honeytrap on X presented in 2026):
+- The owner creates a few new, empty subs. Any arrival came by search or a shared link.
+- **One keyword per post**, so the trigger is identifiable. (The origin bait named two people and nobody can say
+  which name drew the reply.)
+- **Benign control keywords** alongside the names: neutral terms or public figures, never private people.
+- **A unique tag in every post** (a short random string), which shows whether an arrival came by exact-text
+  search and which post it saw.
+- **No contact.** No replies to, reports of, messages to or profiling of arriving accounts.
+- Names are the main factor; stance (for, against, neutral) is varied only for one primary target; posting time
+  is randomized within blocks, not a factor. Wording is truthful and quoted or neutral: no new claims about
+  anyone.
+- **Measures:** arrivals per post and arm; delay from the post's **first appearance in search**, not from posting
+  (this is the one place timing rhythm is measured); whether a reply matches the post's stance or only its name.
+  Counts and delays only.
+
+**Constraints:**
+1. **Only data a logged-out visitor could see.** Reddit's user agreement allows information that only moderators
+   can see to be used only for moderating. So no mod log, no removed or filtered items, no spam queue, no modmail,
+   no traffic statistics. The first draft's "the owner's own view of the subs" is withdrawn.
+2. **It is probably human-subjects research.** Placing a bait changes people's environment for research purposes.
+   Before any post: a written case for waiving consent, argued point by point (minimal risk; not practicable
+   otherwise; no identifiable data beyond what is needed; no harm to rights or welfare; debriefing). **If the
+   work is, or becomes, affiliated with the owner's university (coursework included), its ethics board reviews it
+   first.**
+3. **Public pre-registration**, dated, on a registry: hypotheses, arms, counts, schedule, stopping rule.
+4. **Tell Reddit first.** Describe the design to Reddit and keep the reply. The one well-documented case of
+   research Reddit learned about afterwards ended in bans and legal demands.
+5. **A stopping rule**: the study ends at once if a pile-on starts or the subs become a target; anything that
+   turns into harassment is removed. No cross-posting, no promotion, no other accounts, no votes.
+6. **An aggregate debrief**: a pinned explanation in each sub afterwards, numbers only.
+7. **Verify first that new posts are searchable.** Posts in new subs can be held by filters or left out of
+   search, and then "no arrivals" means "not findable". Each post is confirmed in search from a logged-out
+   browser before it counts. Posts come from an account with ordinary age and history. Whether that account is
+   labelled as a research account is argued in the pre-registration.
+8. **Power.** Estimated from the dumps first: how often does a new post naming a target in a dead sub draw an
+   outsider within 7 days? If each arm cannot expect about 20 arrivals, run fewer arms or do not run.
+9. **Check the live rules.** The moderator code of conduct, the spam page, the data terms and the public content
+   policy were seen only second-hand in the review. The owner reads the live pages before posting.
+10. **Time limit.** Collection would use the archive for the tripwire subs plus logged-out viewing by hand. The
+    archive may stop in early 2027, and whether reading the subs through it fits the user agreement is itself
+    unclear. If M3 cannot be finished while a permitted collection route exists, it is not started.
+
+## 13. Checks before relying on anything
+
+| Check | Why | If it fails |
+|---|---|---|
+| **Step zero** (section 5) | search behavior is assumed, not documented | M1 arms shrink to the forms tested; exclusion signature unscorable |
+| **ID-to-date calibration.** Fit account ID and post ID against creation time on records where the creation time is present; report the error. | That IDs rise with time is unconfirmed, and one report says some new IDs no longer do. | Cohort clustering is reported in ID space only, or dropped; post times come only from real records. |
+| **Dump fields present.** Confirm on the first month that the deletion, removal, crowd-control and author-ID fields are filled as documented. | The field list was read from documentation, not from our files. | The measure that needs a missing field is unscorable. |
+| **Off-context validation** (7.3) | 2 positives so far | Score removed from every rule. |
+| **Positive controls from Reddit's own disclosures.** Reddit named accounts from state-linked operations in 2018, 2019 and 2020. The co-activity and cohort measures should fire on them. | A method that cannot find a known operation should not be trusted on an unknown one. | Reported as a failed check, with the measure's confidence capped at low. |
+| **Bluesky as the calibration ground.** Detector-style measures (cohort clustering, co-activity, synchrony) are tuned and their false-positive rates measured on Bluesky, where the platform publishes takedown and suspension labels, and then applied frozen to Reddit. | It is the only place an individual gets platform-issued labels going forward. | Those measures are reported without a stated error rate. |
+| **Predictions log.** Every group called coordinated, and every hunter cohort, is logged with the date. The log is checked later against platform action. | After-the-fact confirmation is the only scorecard for a method with no labels. | n/a |
+| **Bot Bouncer labels by account age** (11.2) | labels encode who reports what | Bot Bouncer outcome not reported. |
+
+Honest limits on three of these:
+- **The positive controls are not in our data.** The disclosed operations ran in 2015 to 2020; this study's files
+  cover June to December 2026. Using them means fetching old dump months (unpriced, decision 8), and those older
+  files lack the 36-hour re-read fields. The operations posted links and planted documents; none was a
+  keyword-reply campaign. So they can check the co-activity and cohort measures, **not** the hunting measures. If
+  the old months are not fetched, this check is recorded as "not done". Their account names are public, but they
+  are hashed on load like any others and reported in aggregate.
+- **Bluesky is a different platform.** Calibration there transfers imperfectly, and nothing shows keyword-hunting
+  exists there. It calibrates the general detectors, not this behavior. It also depends on the Bluesky recorder
+  being in service.
+- **The predictions log has few things to check against.** Later platform action here means Bot Bouncer listings
+  (through `Guard`), the dumps' own deletion fields, and Bluesky labels for the Bluesky side. Checking Reddit
+  account status directly (suspended or not) needs per-account lookups, which this project has not done for this
+  study and which will stop working with the API. Whether to do one aggregate status pass on logged groups and
+  matched controls is decision 9.
+
+## 14. What is frozen, and what must be committed before any test data is read
+
+Committed together, in the public repo, before any file or record dated Nov 17 or later is opened for this study:
+1. `docs/keyword-hunt-predictions.md` (design, definitions, predictions, scoring rules) and its spec file.
+2. The step-zero record (dated test results and the visibility map), by sha256.
+3. The keyword matcher, feud-sub and home-sub lists, bin rules, placebo names, salience-matched placebo names per
+   home sub, and utility-bot list, each by sha256; the search strings with source, date and status; the placebo
+   exclusion sets.
+4. Every cut: lateness, off-context percentiles, hunter threshold, natural-bait exclusions, the trace span,
+   claim-match cuts, the claim-mix cut, the M2 scoring rule and error level, the shuffle recipe and seed, the
+   three-kinds rule, the type rules.
+5. The written labelling rules (off-context, wrong-person replies, stance) and the confidence wording of 1.1.
+6. The claim index: a **public** version (claim ID, target, direction, broad type, counts) and the sha256 of the
+   **private** version (wording and exemplars).
+7. Tier precision tables, the off-context validation result, the calibration results of section 13, and the
+   development numbers each prediction range came from.
+8. The no-data dates of section 3, and the list of which predictions fall back to panel-only.
+9. The scoring code, and the lock that refuses test-period records until items 1-8 are committed clean. The run
+   records the commit and file hashes, as the weekly check does.
+10. The sha256 of each sealed test file, and of each raw dump file kept.
+
+After the freeze: no edits. Changes are dated addenda and apply only to windows not yet read. Each test is scored
+against the predictions as they stood when its run started.
+
+**The calendar:**
+
+| Period (Tue-Mon, Eastern) | Role | Sources |
+|---|---|---|
+| Jun 1 | look-back only | Jun dump |
+| E1 Jun 2-15, E2 Jun 16-29 | **Pre-publicity baseline** for the search replay and M1c. Account measures that need a 28-day history are not computed here (there is no May file). | Jun dump |
+| E3 Jun 30-Jul 13, E4 Jul 14-27 | **Development.** Holds the first sighting of S1 (Jul 5) and the spelling switch (Jul 20). | Jun, Jul dumps |
+| E5 Jul 28-Aug 10, E6 Aug 11-24 | **Development** | Jul, Aug dumps |
+| W1 Aug 25-Sep 7, W2 Sep 8-21, W3 Sep 22-Oct 5 | **Development** | Aug-Oct dumps; panel weeks |
+| W4 Oct 6-19, W5 Oct 20-Nov 2 | **Rehearsal**: the provisional rules are scored here once; one declared revision is allowed afterwards; then these join development. W5 holds the Oct 20-26 news shock, the organic baseline. | Oct dump (Nov 1-2 from the Nov dump or the panel week); panel weeks |
+| W6 Nov 3-16 | **Development**, already partly read (feasibility pass on Nov 10-16; reuse search). Its sitewide part joins only if the Nov dump arrives before the freeze. | panel and broad weeks; chat log from Nov 3 |
+| **T1 Nov 17-30** | **Test 1 (held out).** | panel and broad weeks Nov 17, Nov 24; Nov dump, Nov 17-30 part; chats |
+| **T2a Dec 1-14, T2b Dec 15-28** | **Test 2 (forward).** Possibly the last sitewide test. | Dec panel and broad weeks; Dec dump; chats |
+
+Notes:
+- The rehearsal is not a result. It is there so that the first surprise lands on data we are allowed to learn
+  from. It will be reported as a rehearsal, with the revision it caused.
+- **Disclosed contact with T1:**
+  - the exact-text reuse search read items of Nov 17-29 in 22 subs (result: nothing);
+  - the origin case (a reply made about Nov 25) and its Nov 5 echo are known, and are excluded from scoring and
+    counted separately;
+  - the Nov 17-23 week was used to draw the second forward test's cohort (names only). It will be used for the
+    weekly bot check, which has not run yet: so far that week's pull was only checked for completeness (counts,
+    no accounts, flags or scores; `docs/nov17-botcheck-predictions.md`);
+  - the keyword research on Nov 30 read public threads dated up to Nov 29 about the origin case, and ran a
+    handful of sitewide phrase spot-checks on comments after Sep 1 through a third-party archive, so a few subs
+    where particular claim phrases appeared are known.
+
+  None of the measures in this design was computed on T1. T2 has no such contact.
+- When the Nov dump is filtered, the Nov 17-30 part is written to separate files that stay unopened; the same for
+  chat days from Nov 17 on. The loader refuses any record dated Nov 17 or later until the predictions file is
+  committed with no uncommitted change. Keeping the raw November file does not break this: it is stored, not read.
+
+## 15. Predictions to be written
+
+Forms only. Each range is set from the named development number: the centre from the development windows, the
+width from their spread and from the rehearsal miss, whichever is wider. **P** marks the seven primary predictions.
+Each is scored separately for T1, T2a and T2b. The claim label each result will carry is in the last column.
+
+**Search channel**
+
+| # | Form | Range set from | Label |
+|---|---|---|---|
+| **M1a P** | Wrong-person threads visible to the S1 token draw between m and n hand-confirmed off-topic replies about the target from new-to-sub accounts per window, at least r times the rate in matched same-sub threads without the token; the placebo name's wrong-person threads draw at most z. (Was Q4.) | E3-W5 counts in all arms | search-driven |
+| M1b | Outsider arrivals per thread are r1-r2 times higher under the visible spelling than the invisible, matched. | E3-W5 | search-driven |
+| M1d | Outsider arrivals per dodge-spelling thread in the test are within a-b of their post-switch development level (tests adaptation). | E5-W5 | search-driven |
+| **U1 P** | Natural-bait replies per 10,000 eligible target mentions in dead threads in rare subs are between a and b for each primary target, at least r times the placebo-name rate and at least r times the matched non-target late-reply rate. | E3-W5 rates in all three | search-driven |
+| Q1 | For S1: x-y per 100,000 mentioning accounts meet the query-fit rule, at least r times the rate under placebo exclusion sets and for placebo names. **Scored only if step zero confirms the exclusion operator.** (Was primary.) | E3-W5 | search-driven |
+| Q2 | Exclusion signature: hunters make x-y% of their target mentions in the excluded subs, against u-v% for other mentioning accounts. Same condition. | E3-W5 | search-driven |
+| Q3 | For query-fit accounts, the reply rate to match items in dead threads is at least r times the baseline's, and their median delay differs between dead and busy threads by less than d hours. | E3-W5 | search-driven |
+| Q5 | x-y% of hunters also meet the query-fit rule, and x-y% of query-fit accounts are hunters. | E3-W5 overlap | behavior only |
+| SW1 | x-y% of hunter account-windows contain a sweep, against u-v% of matched-volume mentioners. | E3-W5 | search-driven |
+
+**Behavior**
+
+| # | Form | Range set from | Label |
+|---|---|---|---|
+| K1 | Precision of tiers A, B, C in the test, on a blind sample of 100 per cell, stays within the development interval for that cell. | tier tables, three strata | behavior only |
+| K2 | Hunting arrivals per 100,000 triggered replies are between a and b, per primary target, **in each bin**. | E3-W6 rates | behavior only |
+| **K3 P** | Hunter account-windows per 100,000 mentioning accounts are at least r times the placebo-name rate, for each primary target. | E3-W5 target and placebo rates | behavior only |
+| K4 | Among arrivals, the off-context share is at least r times that of same-thread others, at the 10th- and at the 25th-percentile cut. (Unscorable if the score failed validation.) | validation result; E3-W5 ratio | behavior only |
+| K5 | The top 1% of arriving accounts supply x-y% of hunting arrivals. | E3-W5 | behavior only |
+| **K6 P** | x-y% of hunters have zero items in the S1 excluded subs in the window, against u-v% of matched-volume mentioners. **Read as following the string only if step zero confirms the operator** (step zero part 1 confirmed it, Nov 30). (Demoted in this revision, restored to primary by the owner Nov 30; section 22.) | E3-W5 | behavior only |
+| **K7 P** | Blind read of up to 60 hunters and 60 matched-volume mentioners, mixed, unmarked, names masked, two labellers with the written rule: "replies ignore the thread and push claims about the target" is judged true for at least p% of hunters and at most q% of the others. | rehearsal read of 30 + 30 in W4-W5 | behavior only |
+| K8 | x-y% of development-period hunters are hunters again in the test window. | recurrence across development windows | behavior only |
+
+**Routes and discovery**
+
+| # | Form | Range set from | Label |
+|---|---|---|---|
+| L1 | x-y% of arrivals for each primary target are link-traced, against u-v% for placebo names; traced arrivals peak within h hours of the trigger and untraced ones show no peak. | W6 mainly (chat log starts Nov 3); low confidence | behavior only |
+| D1 | Home-sub members are r1-r2 times more likely to appear in outside threads that mention the target than in the same subs' other threads; for salience-matched placebo names the lift is at most r3; the reverse flow is at most r4. | E3-W5 | behavior only |
+| G1 | With scoring frozen on development months: at least k of the listed target anchors rank in the top N title-and-body words on the test months; between m and n unlisted words pass the error control; placebo names do not. | development months with M2 output | behavior only |
+
+**Coordination**
+
+| # | Form | Range set from | Label |
+|---|---|---|---|
+| **C1 P** | The DCI for untraced hunting arrivals, pooled over primary targets, is between a and b; the same index for placebo names and for matched-volume mentioners is between c and d (expected near 1). Two-sided. | E3-W5 DCI in all three groups | coordinated |
+| C2 | Between m and n candidate groups per window, and between m' and n' meet the type 3 rule with three kinds of evidence; the placebo pipeline yields at most z. (Was primary.) | E3-W5 counts | coordinated |
+| C3 | Share of hunter account-windows by type: lone x-y%, in a swarm x-y%, in a candidate group x-y%, in a type 3 group x-y%, unsorted x-y%. | E3-W5 split | coordinated |
+| C4 | The number of hunter pairs above the home-regular claim-mix cut is r1-r2 times the number expected from home-sub regulars. | E3-W5 | coordinated |
+| C5 | Near-duplicate texts across different hunter accounts: at most n per window. (Zero is a legitimate prediction. Replaces the templating measure.) | E3-W5; the Nov 3-29 search found none | coordinated |
+| C6 | At most n claim bursts per window reach 3+ rare-bin subs from new-to-sub accounts within 6 hours. | E3-W5 | coordinated |
+| C7 | x-y% of eligible mentions in the test match a usable index claim (how fast the index goes stale). | an early index scored on later development windows | behavior only |
+| C8 | x-y% of new claim clusters about a primary target with 20+ Reddit instances were circulating in a logged chat or stream first; among bursts that involve a type 3 group the share is lower by at least d points. | W6 only; low confidence | behavior only |
+| V1 | CooRTweet and the DCI pipeline agree on at least x% of linked pairs. (A method check, not a finding.) | E3-W5 | n/a |
+
+**Symmetry, signs of inauthenticity, the alarm**
+
+| # | Form | Range set from | Label |
+|---|---|---|---|
+| **S1 P** | For each primary target, the "against" share of hunters' coded replies is between a and b. Two-sided for each target; all four cells (2 targets x 2 directions) are reported with counts, whichever way they fall. | E3-W5 stance split | behavior only |
+| S2 | Stance agreement: kappa at least 0.6. | rehearsal double-coding | n/a |
+| H1 | Arriving accounts are r1-r2 times as clustered in ID space as first-time commenters in the same subs and weeks; x-y% of hunters' target replies are self-deleted within 36 hours against u-v% of their other comments. (Scored only if the calibration and field checks pass.) | E3-W5 | inauthentic (signs) |
+| B1 | In panel subs, x-y% of hunting arrivals fall in a brigade-alarm hour (expected close to the share of all comments that do), and x-y% of swarm comments do (expected well above). | W4-W6 panel weeks | behavior only |
+| A1 | The v7.1 model (re-pull model) flags x-y% of hunters at the strict line (expected low; the model was not built for this). | E3-W5 | n/a (description) |
+| A3 (deferred) | x-y% of hunters, and of type 3 group members, have a Bot Bouncer "banned" listing within 60 days, against matched mentioners, by account-age band. Scored only after the locks open and the hand-check of 11.2 is done. | weekly-check base rates; low confidence | automated (platform listing, "consistent with") |
+
+Old A2 (timing rhythm) is gone. M1c is a development-period analysis and M3 has its own pre-registration; neither
+is in this list.
+
+With seven primary predictions, the headline count is "N of 7 primary hit". Secondary ones are listed in full and
+never promoted afterwards. Where a p-value is used, the primary set is corrected with Holm's method. The headline
+is a statement about behavior and the search channel. Even 7 of 7 does not license "bots", "paid" or a named
+source.
+
+## 16. Scoring rules, unscorable rules, minimum sizes
+
+- Range ends count as inside. Rates are counts divided, with 95% Wilson intervals; rare-event counts (M1a, U1,
+  C5, C6) use exact intervals. Shuffle results give the observed value, the shuffle mean and the 95% shuffle
+  range. Every rate is printed with its placebo and comparison-group rate (section 1.1).
+- **Minimum sizes.**
+  - A rate needs at least 30 units in its group; a comparison needs 30 in each group.
+  - Tier precision: 100 per cell (50 for A), two labellers.
+  - Off-context validation: 200 replies, 20 per score decile, two labellers.
+  - Same-sub percentile: 200 scored ordinary replies in the sub, otherwise the bin's distribution.
+  - M1a: at least 500 wrong-person threads in each arm, and both labellers agreeing on each counted reply. If the
+    development months show fewer than 10 such replies a month, M1a is written as a count range and not as a
+    ratio, and T1, T2a and T2b are pooled (said in advance).
+  - U1: at least 500 eligible dead-thread target mentions and 500 matched non-target ones.
+  - M1b: at least 200 threads in the invisible arm after matching.
+  - Query fit: 5 comments outside the excluded subs per account.
+  - L1 and C8: chat coverage with gaps under 20% of stream hours.
+  - D1: at least 30 arriving home-sub members and at least 3 placebo names that pass the salience match.
+  - M2: a word needs a minimum number of threads and subs (provisional: 50 threads in 5 subs) **[dev]**.
+  - H1: at least 50 arriving accounts, and the calibration error inside the bound fixed in the predictions file.
+  - A claim needs 20 instances from 10 accounts in a window; claim-mix needs 8 instances per account and 20 such
+    accounts.
+  - DCI: at least 50 untraced arrivals from at least 20 accounts for the target and window, otherwise targets are
+    pooled; if still short, unscorable.
+  - Type shares: at least 30 hunter account-windows. Blind read: at least 20 hunters. A1, A3: 20 accounts.
+- **Unscorable**, not missed, when:
+  - a minimum size is not met, or the tier cell is not primary;
+  - **the dump for the window has not appeared by its no-data date** (sitewide predictions), or a panel week
+    could not be pulled;
+  - step zero was not done, or did not confirm the exclusion operator (Q1, Q2, the string reading of K6), or left
+    a spelling ambiguous (that spelling leaves M1);
+  - the off-context score failed validation (K4; the hunting-arrival rule then uses dead-thread only);
+  - kappa is under 0.6 (S1, K7, M1a; the direction rule in type 3 falls back to "not assessed");
+  - the ID calibration or a field check failed (H1; kind D of the three-kinds rule is then unavailable);
+  - a completeness check fails for more than 5% of the window's hours;
+  - a Bot Bouncer lock is closed, or the hand-check is not done (A3; kind E unavailable).
+- When kinds D and E are both unavailable, a group can still reach three kinds through A, B and C. If it cannot,
+  it stays a candidate group and the results say which kinds could not be assessed.
+- Two-part predictions: both hit = hit, one = partial, none = miss; an unscorable part is set aside.
+- Short test windows will make several of these unscorable in T1. That is expected and will be shown, not hidden.
+  T2a and T2b may be pooled for a prediction only where the predictions file says so in advance.
+- A verdict, once written, is never changed.
+
+## 17. Privacy and safety rules
+
+- Reddit usernames are hashed with `C.H` in `scripts/repull_run/common.py`. The salt is never printed, logged or
+  copied. Files holding names or comment text stay in the private data folder and are never committed.
+- **Author ids are hashed where they are filtered.** On the pod, ids are hashed before anything is written, with
+  a salt made for this study that is passed in at run time and never written to the pod's disk or logs. The M2
+  table has a deletion date.
+- **No per-account labels are published.** Public output is aggregate: counts, rates, intervals, type shares,
+  per target x direction. No individual, and no account that may be a real person, is called a bad actor, a
+  brigader or a bot. The existing exception stands unchanged: an account may be named only once Bot Bouncer has
+  banned it, under the rules already in force.
+- **No profiling of individuals.** No authorship model, no account-by-account write-ups. Cohort signals,
+  profile-following checks and the predictions log are aggregate. An aggregate "linked to" figure is never
+  allowed to be read as "these accounts are bots": every such figure states what the method cannot tell apart.
+- **Wording** follows section 1.1: the claim label, the fixed confidence phrases, the claim ceiling, and base
+  rates beside every number.
+- Example comments in public files are paraphrased or left out; none is quoted in a form that can be searched.
+- **Claims about real people.** The index records repetition, not truth. Claims that are serious allegations
+  appear in public only as a type and a label ("conduct allegation D-A"), never with their wording. The wording,
+  the nickname lists and the quoted sources stay in the private repo. Nothing in this study repeats such a claim
+  in a public file, and this draft does not either.
+- **Symmetry is a safety rule too.** Every table shows all targets and both directions. The person running this
+  study belongs to one of the communities involved; blind sheets with masked names, the placebo pipeline and
+  fixed symmetric cuts are there so the result cannot be steered, and so it cannot fairly be read as partisan.
+- Chat accounts are never linked to Reddit accounts or to real identities. Chat is used as dated claim and link
+  counts only.
+- **Bot Bouncer locks.** Listings dated Nov 3, 2026 or later stay unread until forward test 1 is scored on Dec 1
+  and its results file is committed. Listings of Dec 1-31 stay locked until forward test 2 is scored (Jan 1,
+  2027) and its results file is committed. This study opens no Bot Bouncer file itself: every read goes through
+  `wbc.Guard`, which also drops the second test's drawn accounts' listings until Mar 1, 2027. The daily pull from
+  Dec 1 changes how often listings are saved, not when they may be read.
+- **No interference with the second forward test.** No account found by this study is sent to the review queue or
+  reported anywhere before Jan 1, 2027 if it is in that test's drawn list, and nothing published joins membership
+  in the draw with any finding here.
+- **Reddit itself.** No Reddit API calls, no scraping, no sign-in by any script. Live Reddit search is used only
+  for step zero, by hand, with non-person words. **No posting, except M3 posts made by the owner by hand under
+  section 12** (and a step-zero test post only if decision 3 allows it). No contact with accounts, ever. Claude
+  never posts, searches or submits on Reddit.
+- **M3 adds its own rules** (section 12): logged-out-visible data only, no moderator view, counts and delays
+  only, a stopping rule, an aggregate debrief.
+
+## 18. Threats and confounds
+
+| Threat | How it is handled |
+|---|---|
+| **Keyword ambiguity** | Tiers with measured precision in three strata; primary cells only; tier D and exclusions counted; game and music subs skipped on the pod and counted. Every false match so far was another person with the same name. |
+| **Fans search too** | Placebo names; matched-volume comparison; the hunter threshold needs repetition across subs; M1a, where a fan has no reason to be in the thread; and the claim ceiling. |
+| **Search behavior assumed** | Step zero, dated, repeated at the end; ambiguous spellings left out; Arctic Shift search never used to decide visibility. |
+| **The exclusion operator may not work** | Step zero item 6. Until confirmed, "avoids the excluded subs" is not read as following the string. |
+| **Banned from the excluded subs** (an ordinary critic looks "home-avoidant") | The exclusion signature is never a rule alone; placebo exclusion sets; the blind read checks what the replies look like. |
+| **The suggestion list can be pushed by people, and curiosity keeps a string popular** | A suggestion is treated as proof that a query was frequent, nothing more. S2 is exploratory. |
+| **Other channels match differently** (search engines, alert tools) | M1 is worded as "the channel that matches the exact token". Natural bait is split by thread age. |
+| **Search-engine traffic to old threads** | Matched non-target late-reply base rate and placebo-name threads; it is controlled, not removed, and the results say so. |
+| **Inbox notifications and spam** | Repliers already in the thread and replies with links are dropped from natural bait. |
+| **Dodge spellings belong to one side** | Stance matching; within-thread before/after; the wrong-person arm as the headline. |
+| **The Jul 20 switch coincides with publicity** | Difference-in-differences against placebo names, a pre-trend check, a narrow window; reported as development-period, low confidence. |
+| **Name mix-up jokes in wrong-person threads** | Coded separately by two labellers and excluded from M1a. |
+| **Exposure** (popular threads draw outsiders whatever they say) | Match on thread size and age at reply time. The 36-hour score is used only as an exposure stratifier, never as a signal, and with a warning: it is one fuzzed snapshot and partly reflects the outsiders themselves. |
+| **Reverse causation in M2** (outsiders bring the word) | Title and body words only. |
+| **Many words, some high by chance** | Shrinkage, a shuffled null, false-discovery control, placebo words shown, blind coding of unexpected scorers. |
+| **Sarcasm, quotes, subject-changing** | Quoted lines are stripped; a claim quoted to rebut it is a wrong match; a written off-context rule with explicit lines for these; two labellers; a kappa bar. |
+| **Drama-sub culture** (short, ironic replies are normal) | Feud subs are comparison ground; the score is a same-sub percentile; short replies are their own stratum. |
+| **Daily threads and megathreads** (the post has no topic) | The primary score uses the parent, not the post. |
+| **Pile-ons look like the pattern** | The dominant thing in the feasibility week. Pile-on threads go to the swarm rule; lone replies and multi-sub counts do the separating. |
+| **News shocks** | News days are defined mechanically (a target's home-sub mention volume above the 95th percentile of development days) and results are split by them; the Oct 20-26 week is in the rehearsal as the organic baseline. |
+| **Shared fandom looks like coordination** | Claim-mix cut set on home-sub regulars; DCI against a shuffle that keeps volumes and days; traced bursts removed; repeated co-arrival; three kinds of evidence. |
+| **Coordination is not inauthenticity** | Claim labels; human-run campaigns can be more coordinated than bots; nothing here is worded as "bots". |
+| **A new-account cluster may be new fans** | Compared with all first-time commenters in the same subs and weeks. |
+| **IDs may not rise with time** | Calibrated first; otherwise ID-space only or dropped. |
+| **Topic interest explains directional flow** | Placebo names the home sub discusses as often; reverse direction; pre-period. |
+| **Labels that encode who reported what** | Bot Bouncer outcome only by age band, after a two-labeller hand-check. |
+| **Base-rate neglect** | With a rare behavior, most flags from even a good rule are false. Placebo counts beside every flagged count; no accuracy claimed. |
+| **Labeller bias** | So far one labeller who knew the hypothesis. From here: written rules, two labellers, names masked, sub and account hidden. |
+| **The archive stops** | No-data dates; panel-only fallback named in advance; raw files kept; December treated as the last sitewide test; time-limited work first. |
+| **Arctic Shift ingest gaps** | Per-hour completeness check per month; the Oct pilot matched the API pulls 100%; windows with gaps are unscorable for the affected measures. |
+| **Deleted and removed content** | Dumps hold a comment as first seen plus a 36-hour re-read. Comments removed at once are missing, so prevalence is a floor. Removed parents get no score. |
+| **Missing parents and posts** | Earlier months as look-back (June for July); real records preferred over ID estimates. |
+| **Partisan framing** | Symmetric cuts, all cells shown, direction prediction two-sided, blind coding, placebo names. |
+| **Multiple comparisons** | Seven named primary predictions, Holm correction, everything else labelled secondary. |
+| **No ground truth** | The blind read, M1a and natural bait are the nearest things; M3 if it runs; rates against comparison groups, never "bots found". |
+| **Selection on one known case** | The origin case shaped the definitions; it and its echo are excluded from scoring. |
+| **Sources we cannot see** (Discord, X, private chats) | Trace and origin tests read one way only. |
+| **Placebo names are from the same scene** | If one is itself hunted the test gets harder to pass; noted, not corrected. |
+| **Index goes stale** | C7 measures it; the frozen procedure finds new clusters each window. |
+| **Low counts** | Likely the biggest practical risk. Minimum sizes and unscorable rules are fixed in advance. |
+| **M3 risks** (rules, ethics, retaliation, contamination) | Section 12: run last, small, disclosed, or not at all. |
+
+## 19. Critical review: where the approach is still weak
+
+1. **The panel cannot see the phenomenon.** The origin case happened in a dead sub outside the 18. In the
+   feasibility week 93% of triggered replies were in five home subs. **The sitewide dumps are the study**, and
+   they are the part now at risk.
+2. **The strongest observational test is a rare event.** M1a may produce single-digit counts. It is primary
+   because of what one such reply means, not because there will be many.
+3. **M1 depends on a test not yet run.** If step zero shows Reddit search is fuzzier than the documents suggest,
+   the invisible arm shrinks.
+4. **The query fingerprint is weaker than the first draft made it.** Fit is nearly automatic, the exclusion
+   signature rests on an undocumented operator, and S1's popularity is partly curiosity.
+5. **"Synchronized emergence" fits the phenomenon badly.** A hunter who replies 16 days late is not synchronized
+   with anything. Kept as secondary (C6).
+6. **The three-kinds rule will leave most candidate groups unsorted** in 14-day windows. That is the honest
+   outcome; "candidate group" is a lead, not a finding.
+7. **Clusters are topics more often than claims** (41% at 0.80), so the index needs hand labels and a per-claim
+   check.
+8. **Chat and stream sources are small and uneven.** Two targets, different kinds of source for each, one log
+   starting Nov 3. Trace and origin tests cannot carry a headline.
+9. **The off-context score is unvalidated.** The design stands without it.
+10. **There is no positive class.** Nothing here is a detector with an error rate.
+11. **Fourteen-day test windows are short, and there may be only two tests.** T1 is closer to a first look; T2
+    may be the last. If the December file never appears, the confirmatory test is T1 alone.
+12. **The validation checks are thinner than they sound.** The historical positive controls are a different kind
+    of operation in files we do not have; Bluesky is a different platform.
+13. **M2 is new.** No published precedent scores words this way. Treat its first run as exploratory.
+
+## 20. Compute and cost
+
+**No spend happens without the owner's priced go-ahead.** Rate: Runpod cpu3g at $0.04 per vCPU-hour; an 8-vCPU
+pod is $0.32 per hour (the Oct pilot's shape).
+
+**On the server (no cost), one sub or one day at a time, 3 threads, small memory:**
+- panel and broad extraction and scoring (the `scripts/context_mismatch/` pipeline);
+- everything after the pod: tiers, bins, arrivals, embeddings of the kept items, clustering, shuffles, the
+  CooRTweet cross-check, M2 scoring, chat and transcript matching, scoring.
+- Embedding ran at about 16 texts a second on 3 CPU threads in the feasibility pass (41 minutes for 14,595
+  comments, about 630 MB of memory). Long runs are sized from that.
+- Every job runs as a scheduled task under the job watchdog with a time budget, a status file, a half-run log and
+  a line in the jobs record, and needs no Claude session to keep going.
+
+**On a Runpod CPU pod (paid), one month per run:**
+- Pass 1 over the comments file: keep comments that match the broad keyword set, every spelling with its pattern
+  tag (this is what M1 needs); record trigger, thread and author ids; count tier D and skipped subs and keep a
+  1-in-N sample; keep tier X items (the wrong-person arm).
+- Also in pass 1, for each listed search string: an id-only row for every raw match outside the excluded subs.
+- Pass 2: direct replies to match-set items (no text); triggers' parents and direct replies; all comments of
+  trigger threads (capped per thread); every item in the month by authors of arrivals in rare-bin subs; any item
+  that links to a trigger thread (for the trace test); matched non-target threads for the base rates.
+- The same two passes over the smaller posts file. Output partitioned by day, author ids hashed on the pod, list
+  of sha256 written.
+- Built on `dump_filter.py` and the fixed download script from the Oct pilot (80 GB disk limit: one file at a time).
+
+| Run | Estimate | Ceiling (pod stops itself) | Status |
+|---|---|---|---|
+| Sep, first (measures real hit volume, speed, file sizes, and the size the M2 output would be) | $0.96 | $1.60 | approved |
+| Jun, Jul | $1.92 | $3.20 | approved (about $1 each) |
+| Aug, Oct | $1.92 | $3.20 | approved as a contingency, if Sep shows enough volume |
+| Nov (early Dec) | $0.96 | $1.60 | decision 10 |
+| Dec (early Jan, if it appears) | $0.96 | $1.60 | decision 10 |
+| **Seven months** | **about $6.72** | **$11.20** | |
+
+**Not yet priced:**
+- **The M2 output** (every comment's thread, sub, time and hashed author, plus post title and body words). Its
+  size and the extra run time are unknown. The September run counts the rows it would write without writing them.
+  It is priced, and needs its own go-ahead, after that.
+- **Keeping the raw dump files** for seven months. File sizes come from the September run. Fetching them at home
+  costs no pod time but needs disk; the choice and any cost wait for those numbers.
+- **Old dump months for the positive controls** (2015 to 2020), if wanted.
+- **M3**: no compute, but owner time, and possibly an ethics review.
+
+No paid model API is in this plan. Hand labels and blind coding are done by the owner and by Claude sessions on
+the existing subscription. Estimated owner time: about 1 hour for step zero; 5 to 7 hours for second labelling
+(tier samples, the 200-reply off-context sample, wrong-person replies, the index review); 1 to 2 hours for the
+blind read per test.
+
+## 21. Order of work and owner decisions
+
+1. **Now.** Owner reads this revision. **Decision 1:** the reply unit (section 4). **Decision 2:** the primary
+   predictions: settled Nov 30 (afternoon) as seven, M1a, U1, K3, K6, K7, C1, S1 (section 22). **Decision 11:** the wording for swarms and for type 4
+   (section 1.2).
+2. **Step zero, first week of December.** **Decision 3:** go ahead by hand; whether the public search URL may be
+   opened in a browser given the Nov 13 no-API decision; whether a test post in the owner's own sub is allowed.
+3. **September dump** (approved). On the server afterwards: field checks, ID calibration, sitewide tier precision,
+   bins, lateness cuts, off-context validation, first counts of hunters, natural-bait replies and wrong-person
+   replies, placebo run, and the size of the M2 output and of the raw files.
+4. **Decision 4 (insurance):** whether to seal one already-published window as a reserve test in case the
+   November or December file never appears. Recommended: seal W4 (Oct 6-19) and rehearse on W5 only. It costs half
+   the rehearsal; it guarantees one sitewide held-out window. It must be decided before October is read.
+5. **Decision 5:** write and date the M1c specification before the June and July files are read. Then June and
+   July (approved), and August and October (approved if September shows enough volume).
+6. **Decision 6:** where the raw files are kept and at what cost. **Decision 7:** the M2 output, priced, with its
+   deletion date and its separate salt.
+7. Provisional freeze of the single-account and multi-account measures on the development windows (a private
+   note with a hash, not a public prediction). Score the rehearsal. Write down what missed and the one revision.
+8. Build and hand-label the claim index. Owner reviews the private index and approves the public version's
+   wording.
+9. **Decision 8:** the historical positive controls (fetch old months, or record the check as not done).
+   **Decision 9:** whether to run one aggregate account-status pass for the predictions log while lookups still
+   work. Bluesky calibration proceeds if the recorder is in service.
+10. Write `keyword-hunt-predictions.md` with numbers and the no-data dates. Owner signs off on the ranges. Commit
+    everything in section 14. Only then is test data opened.
+11. **Test 1.** Panel and broad weeks Nov 17 and Nov 24; **Decision 10 (spend):** Nov dump, $0.96 / $1.60. Score,
+    blind read, results file.
+12. **Test 2.** December weeks as they are pulled; repeat step zero at the end of December; **Decision 10
+    (spend):** Dec dump if it appears. Score T2a and T2b, or record "unscorable: no data" on the fixed date.
+13. Deferred parts once the locks open: Bot Bouncer outcome (A3) after Jan 1, 2027, by age band, after the
+    hand-check. Predictions log checked.
+14. **Decision 12 (M3):** go or no-go, only after everything above, and only with the university question
+    answered, Reddit told, and a public pre-registration. Not started if no permitted collection route remains.
+15. **Decision 13:** what is published. Aggregates only, wording as in sections 1.1 and 17.
+
+## 22. Owner decisions (Nov 30, 2026)
+
+Recorded as given. Items marked **revisit** were approved before the changes in section 2.
+
+1. Framing, the four types, the dev/test split: **approved**. The seven primary predictions: **approved, now
+   revisit** (decision 2: six, with M1a and U1 in and K6, Q1, C2 out). Settled the same afternoon: seven, with K6
+   restored (see "Owner decision, Nov 30 2026 (afternoon)" below).
+2. Spend: September dump first, about $0.96 (ceiling $1.60): **approved**.
+3. Spend: August + October (about $1.92, ceiling $3.20), if September shows enough volume: **approved as a
+   contingency**.
+4. Targets, placebo names and search strings: **approved**. Primary targets Hasan Piker and Destiny; secondary
+   Ethan Klein/h3h3, David Pakman, Professor Dave, Asmongold; exploratory Hutch, Lonerbox (owner leads,
+   unconfirmed). Placebo names: Ludwig, xQc, Pokimane, Atrioc. S1 is confirmed and may carry a primary prediction
+   (it now carries M1a, through its bare token); S2 is exploratory only. The replay window starts in June 2026
+   (June month, about $1, included) so the July publicity is a before/after.
+5. Open questions:
+   - (a) Widened reply unit as primary: **still undecided.** Recommendation in section 4.
+   - (b) Swarms: **their own type (type 2) in every table, and counted the same as the other coordinated types
+     in reporting.** Wording in section 1.2; **revisit** only to confirm that wording.
+   - (c) The "natural bait" count may be a headline number: **yes**. It is now primary prediction U1.
+   - (d) July look-back month (about $1): **approved**.
+6. Months: September first, then June, July, August, October: **approved**.
+7. Methods M1, M2, M3: **approved**, now with the conditions in sections 5, 8.2, 9.4 and 12.
+
+### Owner decision, Nov 30 2026 (late): reserve test window sealed
+Oct 6-19, 2026 is sealed as a reserve test window, in case the November or December dump never appears. When the October dump is filtered, every item created Oct 6 00:00 to Oct 20 00:00 Eastern goes to separate sealed files that are not opened until the predictions are frozen. The rehearsal uses Oct 20-Nov 2 only.
+
+### Step zero record, part 3 (autocomplete), Nov 30 2026, about 12:00-12:30 ET (owner, by hand, reddit.com web)
+Screenshots kept privately. Search box typeahead, desktop web:
+- `hasan` (logged in, and again logged out in a normal, non-private window; identical lists, same order): hasan ohnepixel,
+  hasan piker, **S1 verbatim** (3rd of 5), hasan valkyrae, hasan. S1 shows the plain magnifier icon, not the trending
+  arrow, and not the clock icon Reddit uses for a user's own recent searches.
+- `destiny`: destiny 2, destinyfomo, destiny 2 halloween stream twitch drops, destiny, destiny 2 unvaulting update
+  (no exclusion string; game dominates).
+- `ethan klein`: ethan klein response (trending arrow), ethan klein, ethan klein apology, ethan klein tamara, ethan klein hila.
+- `asmon`: asmongold mother (trending arrow), asmongold, asmongold gta 6, asmongold controversy, asmongold reacts to ...
+- `pakman`: pakman only.
+- Repeat on a second computer in a Chrome private (incognito) window, logged out, same day (phone photos kept
+  privately): `has` gives **S1 as the top suggestion**, then hasan piker, hasan dog, ha sisters, hasan valkyrae;
+  `hasan` gives the same five as above, S1 3rd; `destiny` and `pakman` unchanged; `dgg` gives dgg snark, dgg, dg gats,
+  dggtop, dgg trilogy (no exclusion string).
+Reading: S1 is still offered site-wide five months after it was first seen, as a standing (not trending) suggestion,
+and no other target shows an exclusion-style suggestion. The private-window repeat on a second device rules out account and
+browser history: the suggestion is site-wide. Open: part 1 (does `-subreddit:` exclude?) and part 2 (token matching, own test post).
+
+### Step zero record, part 1 (exclusion syntax), Nov 30 2026 (owner, by hand, reddit.com web, photos kept privately)
+- `hasan -subreddit:destiny` (Posts, Relevance, All time): no r/Destiny post among the visible results (about six:
+  r/LivestreamFail, r/Hasan_Piker), although several are about Destiny.
+- `hasan NOT -subreddit:destiny` (as typed, All tab): no r/Destiny post among the visible results (r/confusedbythissmug,
+  r/ShitLiberalsSay, r/Hasan_Piker, r/TankieTheDeprogram, r/popculturechat). One result is about Hasan Minhaj, an example
+  of the wrong-person matches M1a relies on.
+- Plain `hasan` (same tab and sort): no r/Destiny post near the top either, so the two searches above were not conclusive.
+- Controlled test with a known matching post: `hasan subreddit:destiny` lists r/Destiny posts, incl. one titled about
+  Fuentes vs Hasan "as Dictator". `hasan fuentes dictator` (Posts, Relevance, All time): that r/Destiny post is the
+  **top result**, and a second r/Destiny post is 4th. `hasan fuentes dictator -subreddit:destiny` (All tab): **both
+  r/Destiny posts are gone** from the post results (top results now r/SubredditDrama, r/MapBasedPolls, r/Hasan_Piker).
+- **Result: the `-subreddit:` form excludes the named sub from post search results (Nov 30 2026).** The "avoids the
+  excluded subs" measures (K6, Q1-Q2) therefore keep their meaning; they may be restored toward primary status at the
+  owner's sign-off.
+- Two side findings: (1) search does not require every word: posts matching only `hasan` rank below ones matching more
+  words, so a query's match set is ranked, not filtered, by the extra words (relevant to M1's "visible" definition);
+  (2) the AI summary panel above the results ("Sources: r/Destiny, ...") still cites the excluded sub, so the
+  exclusion applies to the result list, not to that panel.
+- `hasan -subreddit:destiny` sorted by **New** (Posts): newest results were 8, 10, 12, 31, 43 and 50 minutes old, from
+  r/communism101, r/hasan_snark (2), an NSFW Turkish-language story sub, r/shopifyDev and r/FramioCam. Most titles do not
+  contain the name, so the match is in the body, and several are plainly other people named Hasan (Turkish text,
+  unrelated tech posts). Readings: (1) posts are searchable within minutes, so the search can surface fresh posts almost
+  in real time; (2) a monitor using S1 sorted by New would be fed a steady stream of unrelated Hasans, the raw material
+  of M1a's wrong-person arm; (3) no r/Destiny result on the first screen, consistent with the exclusion.
+- Still open: part 2 (token matching with the owner's own test post).
+- Earlier provisional reading (superseded): the `-subreddit:` form excludes the sub. Still needed to make it conclusive: the same search
+  without the exclusion (`hasan`, same tab and sort) showing r/Destiny posts near the top, so their absence above is
+  caused by the exclusion, and one check sorted by New.
+
+### Step zero record, part 2 (token matching), Nov 30 2026, 12:18-12:45 ET (owner, own new public test sub, photos kept privately)
+Six posts with a made-up word, one spelling each: A `zorblat`, B `Zorblat's`, C `zorblatt`, D `zorblatabi`,
+E `zorblat_piker`, F `zorblat-piker`. Searched about 12-15 minutes after posting, Posts tab, sort New, in an incognito
+window, logged out.
+- `zorblat` finds **A, B, E, F**; not C, not D. (Below them, two older posts from other subs also appear; not checked
+  whether they contain the word, so they are left out of the reading.)
+- `zorblatabi` finds **D only**.
+- `zorblat piker` finds **E and F only**.
+Reading (Reddit post search, Nov 30 2026):
+- Case-insensitive, and a possessive matches the base word (B).
+- Underscore and hyphen split words: `name_surname` and `name-surname` are found by a search for the name (E, F).
+- **No fuzzy matching**: a one-letter misspelling is not found (C).
+- **No substring matching**: a name glued into a longer handle is not found by the name (D), only by the whole handle.
+- Posts were searchable within about 12-15 minutes in a brand-new sub; logged-out view counts reached 16-23 per post
+  within 10-13 minutes with no members or links (counts may include the owner's views and crawlers; baseline for M3).
+Consequence for M1: for a `hasan` search, VISIBLE = `Hasan`, `hasan's`, `hasan_piker`, `hasan-piker` and the bare name in
+any case; INVISIBLE = misspellings (`hassan`, `hasaan`), handles that glue the name (`hasanabi`, `hasanthehun`), and
+dodge nicknames. The visible/invisible arms are fixed on this basis before any data is read. Step zero is complete.
+- Post insights for one test post at about 12:36 ET: 24 views, all in the first hour, "Top views by country: United
+  States 100.0%". No breakdown by source (feed, search, external). The owner is in the US and opened the posts
+  repeatedly on two devices, so most or all views are probably the owner's own; the view counts are NOT evidence of
+  outside readers, and insights cannot show where views came from. M3 must measure arrivals by replies and other
+  public activity, not by view counts.
+
+### Owner decision, Nov 30 2026 (afternoon): seven primary predictions
+Step zero (part 1) showed the `-subreddit:` form does exclude the named sub, so the reason for demoting the exclusion
+signature is gone. The owner signed off on **seven primaries**: the six of the revision (M1a, U1, K3, K7, C1, S1) plus
+**K6, home avoidance against matched-volume mentioners** (the "avoids the excluded subs" signature), restored to
+primary. Q1 (query fit against placebo exclusion sets) stays secondary. Multiple-comparison handling covers seven.

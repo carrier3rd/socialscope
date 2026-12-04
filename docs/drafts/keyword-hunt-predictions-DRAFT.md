@@ -1,6 +1,7 @@
 # Lamp (M1b): prediction to be frozen — DRAFT, not yet the frozen file
 
-> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review.** The freeze is the
+> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review, and on Dec 4 2026 so
+> that the cut is the same in both arms (owner decision; see "Changed Dec 4 2026" below).** The freeze is the
 > commit of this text as `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this
 > box (the test lock refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has
 > been read.
@@ -9,15 +10,22 @@
 > 1. *Step zero part 4 (comment search).* The owner is doing it by hand. Until it is recorded, the claim that a
 >    name search finds a comment rests on post search only.
 > 2. *The next-month reply pass.* Its script is not written yet, so its hash below is a TODO line.
-> 3. *The owner's OK on two numbers revised in this session for the stricter hit rule:* the odds line and the
->    expected value for outsiders-over-regulars (see "The prediction").
-> 4. A run of this code on development months on the server, and a third independent review.
+> 3. *The owner's decision on the odds line and the two expected values.* They were written before the cut was
+>    applied to both arms and need a fresh look: see the note to the owner under "The prediction".
+> 4. A run of this code on development months on the server, and a third independent review. The development
+>    run now matters twice over: the numbers under "Basis" were made with the cut on one arm only, and nobody
+>    has yet seen how many findable threads the new rule leaves.
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
 > no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
 > said they were); the index module is pinned by hash and two data-preparation scripts are named by hash; an
 > empty next-month reply folder or a day without data makes the run unscorable; the unit and the limits are worded
 > exactly; server paths are out of this file.
+>
+> **Changed Dec 4 2026** (owner: "go ahead with the b3 fix", meaning apply the same cut to both arms): the cut
+> that the unfindable arm always had now applies to the findable arm in the same way ("What is scored"). Until
+> then the outsider ratio was above 1 even with no effect at all. The requirement that outsiders also beat
+> regulars stays, as a second guard. The two script hashes below changed with it.
 >
 > **Not yet built or checked:** the two next-month reply folders and the January 2027 first-seen index. (Checked
 > Dec 3-4 2026: the October 2026 first-seen index on the server lists posts and comments as complete.)
@@ -40,10 +48,18 @@ the result is a hit only if the outsider ratio is above 1 *and* above the same r
   S1 exclusions applied. An unfindable comment is left out if it, or its thread's post, carries the findable form
   of another listed name. A comment whose only form of the name is an untested one (a plural, a camelCase join)
   is in neither arm. One thread can be in both arms, with a different counted comment in each.
-- **The cut on the unfindable arm.** Once a comment in the thread carries the findable name, the thread can be
-  found by search. So in the unfindable arm only: a comment is not counted if an earlier comment in its thread
-  already carries the findable name, and replies to a counted comment stop counting once any comment in the
-  thread carries it. The findable arm has no such cut. See "Limits" for what this does to the numbers.
+- **The cut, the same in both arms (changed Dec 4 2026, owner decision).** Once a comment in a thread carries
+  the findable name, the thread can be found by a name search. Two rules follow. They apply to the findable arm
+  exactly as to the unfindable arm:
+  1. *A comment is not counted if another comment in its thread already carried the findable name before it.* So
+     the counted findable comment is the first comment in its thread to carry the findable name, and the counted
+     unfindable comment comes before any comment that carries it.
+  2. *Replies to a counted comment stop counting once another comment in the thread carries the findable name:*
+     a reply dated after such a comment is left out. The counted comment never triggers this itself (in the
+     findable arm it carries the name). A reply that writes the name is still counted; the replies after it are
+     not.
+
+  Until Dec 4 2026 only the unfindable arm had these two rules. "Limits" says what that did and what is left.
 - **Outcome per thread:** at least one outsider reply within 7 days (168 hours). Only **direct replies to the
   counted comment** count, not replies elsewhere in the thread.
   - *Outsider* = the replying account has no post or comment in that subreddit in the 28 days before the reply,
@@ -113,6 +129,25 @@ Honest odds, from how much the development months disagree: hit about 30%, undet
 (Revised Dec 3-4 2026 for the stricter hit rule; before it the line read 40%, 45%, 15%. The miss rule did not
 change, so the ten points move from hit to undetermined.)
 
+> **NOTE TO THE OWNER (Dec 4 2026). To be settled and removed before the freeze.**
+> The three numbers above (outsider ratio about 1.3, outsiders-over-regulars about 1.2, odds 30 / 55 / 15) were
+> set **before** the cut was applied to both arms. They are left exactly as they were. They need a fresh look,
+> because the development numbers they rest on were made with the cut on the unfindable arm only, and that
+> pushes the outsider ratio up. Proposed replacements, from arithmetic on the development figures and not from a
+> new run (a development run under the new rule should replace this arithmetic):
+> - **Outsider ratio: about 1.05 (plausible range 0.7 to 1.5).** The development 1.48 came with a cut that removed
+>   36 of 91 outsider replies from the unfindable arm and none from the findable arm; taking a similar share from
+>   the findable arm brings 1.48 down to roughly 0.9 to 1.1.
+> - **Outsiders-over-regulars: about 1.1 (plausible range 0.75 to 1.6).** This ratio was already partly protected
+>   (1.35 on development data), but if outsiders reply later than regulars the old cut raised it too; under the
+>   new rule it should land between about 1.0 and 1.35.
+> - **Odds: hit about 10%, undetermined about 65%, miss about 25%.** With the outsider ratio expected near 1, the
+>   first test passes only if there is a real effect of about 1.3 or more; a miss (upper end below 1.25) becomes
+>   more likely as the centre moves from 1.3 toward 1; fewer findable threads make the interval wider, which
+>   keeps most of the weight on undetermined.
+>
+> Also open until the development run: whether the findable arm still reaches 300 matched threads under rule 1.
+
 ## Test data
 
 - **Window:** comments created from **2026-11-17 00:00 US Eastern** (05:00 UTC, epoch 1794891600, the moment the
@@ -180,8 +215,8 @@ the results file carries (every row but its own) and answers "unscorable" on any
 
 | What | Checked by | sha256 |
 |---|---|---|
-| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256`, scorer | `17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed` |
-| `scripts/kwstudy/score_m1b.py` | printed by the scorer as `scorer_sha256`, to compare with this line | `ff96b381e3a7066b8a6c5c7c4ee5d971ba979b7bf198c1a905c26791f45f3435` |
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256`, scorer | `32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db` |
+| `scripts/kwstudy/score_m1b.py` | printed by the scorer as `scorer_sha256`, to compare with this line | `04bab4ce3f87f9c59ac2f01cb5cca328f1d35669e0bb1a49ea95195012c01d38` |
 | first-seen index module (`--index`) | hashed by `m1_sep.py` before it is loaded; scorer | `862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070` |
 | private terms file | `--expect-terms-sha256`, scorer | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
 | term configuration (JSON dump, see above) | `--expect-cfg-sha256`, scorer | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
@@ -216,7 +251,7 @@ python -I scripts\kwstudy\m1_sep.py
   --topic-groups <private>\topic_groups_v2.json
   --next-replies 2026-11+comments=<data>\dumps\kwstudy\2026-11_decreplies
   --next-replies 2026-12+comments=<data>\dumps\kwstudy\2026-12_janreplies
-  --expect-script-sha256 17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed
+  --expect-script-sha256 32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db
   --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
   --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
   --expect-bots-sha256 44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198
@@ -243,7 +278,8 @@ that the results file comes from this run and answers "unscorable" with the reas
   least one trigger row (a day with none means missing data).
 
 The results file also records the commit, the Python and numpy versions, the rows read from each next-month
-folder with their first and last time, and the look-back days with no trigger row.
+folder with their first and last time, and the look-back days with no trigger row. The scorer prints, for each
+arm, what the cut removed and how soon it fell (see "Limits"); no outcome rule reads those numbers.
 
 ## Basis (development data, already seen)
 
@@ -262,32 +298,48 @@ runs; its two-sided 95% interval was. An interval wholly above 1 means that p wo
 Regulars, Jun-Oct pooled: 1.09 (0.96-1.24). Raw shares before matching are about equal (8.3% against 8.7%). No
 small set of accounts accounts for the outsiders.
 
-These numbers come from runs made before the second review's fixes. Those fixes change what a run records and
-refuses and add the new p; they do not change which threads or replies are counted. The development numbers were
-not rerun.
+These numbers come from runs made before the second review's fixes and **before the cut was applied to both
+arms (Dec 4 2026)**. The review's other fixes change what a run records and refuses and add the new p; they do
+not change which threads or replies are counted. The Dec 4 change does, in the findable arm: a findable comment
+in a thread that already carried the name is left out, and replies after another findable comment stop counting.
+So every outsider ratio and regulars' ratio in this table was made with the cut on one arm only. Rule 2 alone
+can only lower the findable arm's counts, so the ratios above are very likely higher than the same data gives
+under the rule now in force; rule 1 also changes which findable threads are in the arm, and what that does to
+the ratio is not known. The development numbers were not rerun. They are to be rerun on the server before the
+freeze, and this table replaced.
 
 ## Limits, stated before the result
 
 - **Chosen after looking.** The post unit showed nothing on development data; the comment unit was chosen after
   that. This test is the first time the comment unit meets unseen data.
-- **The cut biases the outsider ratio upward.** Replies to an unfindable comment stop counting once the findable
-  name appears later in the thread; replies to a findable comment never stop. So even if spelling made no
-  difference at all, the unfindable arm would keep fewer replies and the outsider ratio would be **above 1**. On
-  made-up data with no effect, where the findable name appears later in half the threads, the outsider ratio
-  came out near 2 and so did the regulars' ratio; outsiders-over-regulars came out near 1. This is why a hit also
-  needs outsiders-over-regulars above 1, and why the outsider ratio alone, and its expected value above, must not
-  be read as the size of an effect.
-- **The comparison with regulars removes that bias only in part.** It is exact only if an outsider's reply and a
-  regular's reply are equally likely to come after the later findable comment. If outsiders tend to reply later
-  than regulars, the cut removes more of their replies, and outsiders-over-regulars is also above 1 with no real
-  effect. (On made-up data where every regular replies before the later comment and every outsider after it, a
-  no-effect world scores as a hit.) In the pooled development run the cut removed 36 of the 91 outsider replies to
-  unfindable comments; how many regulars' replies it removed was not recorded. From now on each run reports, for
-  each arm, the outsider and regular replies the cut removed and the threads whose outcome it could have changed.
-  They will be printed beside the result.
+- **The cut used to bias the outsider ratio upward; since Dec 4 2026 it is the same in both arms.** Before that
+  date replies to an unfindable comment stopped counting once the findable name appeared later in the thread, and
+  replies to a findable comment never stopped. So even if spelling made no difference at all, the unfindable arm
+  kept fewer replies and the outsider ratio was above 1. On made-up data with no effect, where the findable name
+  appears later in half the threads, the outsider ratio came out at 1.96 and the regulars' ratio near 2. With the
+  same cut in both arms the same made-up data gives 0.94 (interval 0.81 to 1.07) for outsiders and 0.99 for
+  regulars, and each arm counts exactly the replies that came before the later comment.
+- **One rule can still fall at different moments in the two arms.** The cut falls when *another* comment writes
+  the findable name. That can happen sooner, or more often, in one arm than in the other. If people who answer a
+  findable comment repeat the name sooner than people who answer a misspelt one, the findable arm loses more
+  replies, which works against a hit; the opposite pattern would work for one. Each run reports, for each arm:
+  the threads in which the cut fell within the 7 days and the median time to it, the outsider and regular replies
+  it removed, the threads whose outcome it could have changed, and the comments rule 1 left out. The scorer
+  prints them beside the result.
+- **The comparison with regulars is kept as a second guard.** A hit still needs outsiders-over-regulars above 1.
+  It covers whatever raises or lowers both kinds of reply alike, a cut that falls unevenly between the arms
+  included. It is exact only if an outsider's reply and a regular's reply are equally likely to come after the
+  cut. (On made-up data where every regular replies before the later comment and every outsider after it, the
+  one-sided cut scored a no-effect world as a hit. With the cut in both arms it does not.) In the pooled
+  development run the one-sided cut removed 36 of the 91 outsider replies to unfindable comments; how many
+  regulars' replies it removed was not recorded.
+- **Rule 1 makes the findable arm smaller and changes what is in it.** The counted findable comment is now the
+  first comment in its thread to carry the findable name. A tier A comment that follows an earlier plain mention
+  of the name is left out, as an unfindable comment after one always was. How many findable threads remain is not
+  known until the development run; under 300 matched findable threads the result is unscorable.
 - **For comments of Dec 25-31 the cut cannot see January.** The January pass keeps direct replies only, so a
-  findable comment written in January is not known and replies after it are still counted. This works against a
-  hit.
+  findable comment written in January is not known and replies after it are still counted. Since Dec 4 2026 this
+  holds for both arms alike (before, it worked against a hit).
 - **The effect is uneven by month:** strong in September, absent in August. Only two development months are clean.
 - **June and July cannot feed the comment unit:** they were filtered before the thread-post stream existed, so the
   code cannot confirm a thread's post does not name the target and drops nearly every thread (July: 6). Re-filtering

@@ -39,7 +39,7 @@ PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arm
 # [review lamp-7] the registered run. Hashes as in the predictions file (scripts: sha256 with CRLF read as LF).
 NBOOT = 10000
 SEED = 20260930
-M1_SEP_SHA256 = "4340bbbb3aa56d9bfb7d4d093477d84b6f45a6e675f7d6521231b58a850120e9"
+M1_SEP_SHA256 = "17cb065cca10bb115b649c40f79dde58c448c7dc7b748b5ded0d824e748720ed"
 TERMS_SHA256 = "4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41"
 CFG_SHA256 = "bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49"
 BOTS_SHA256 = "44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198"

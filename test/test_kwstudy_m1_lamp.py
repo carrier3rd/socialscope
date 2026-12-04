@@ -317,9 +317,14 @@ def lamp_levels(res):
 def null_world(subs=12, per_sub=40, out_at=2 * H, reg_at=2 * H, seed=7):
     """The second review's no-effect world (harness null_bias.py), spread over several subs: both arms get an
     outsider reply with the same chance (30%) and always a regular reply; in half the threads of BOTH arms someone
-    writes the bare, findable name an hour after the counted comment. Nothing here depends on the spelling."""
+    writes the bare, findable name an hour after the counted comment. Nothing here depends on the spelling.
+    per_sub=250 is the size at which the review measured 1.96 under the one-sided cut.
+    [review2 B3, Dec 4 2026] w.facts counts, per arm ("v" findable, "i" unfindable), the threads where someone later
+    writes the name ("later"), those with an outsider reply at all ("out") and those whose outsider reply comes
+    before any later findable comment ("out_kept"): what one rule applied to both arms must count."""
     rnd = random.Random(seed)
     w = World()
+    w.facts = {k: {"v": 0, "i": 0} for k in ("later", "out", "out_kept")}
     t0 = T0 + 9 * D                                  # Sep 10: window W2 (Sep 8-21), look-back Aug 11 - Sep 7
     for s in range(subs):
         sub = f"s{s}"
@@ -328,11 +333,16 @@ def null_world(subs=12, per_sub=40, out_at=2 * H, reg_at=2 * H, seed=7):
             for arm, (body, tag) in (("v", VIS), ("i", INV)):
                 p = w.post(sub, "weekend thread", [], t - H, trig=False)
                 c = "t1_" + w.comment(sub, body, [tag], t, p)
-                if rnd.random() < 0.5:
+                later = rnd.random() < 0.5
+                if later:
                     w.comment(sub, "what did hasan do now", ["hasan.bare"], t + H, p)
-                if rnd.random() < 0.3:
+                out = rnd.random() < 0.3
+                if out:
                     w.reply(c, sub, f"out{arm}{s}_{k}", t + out_at, link="t3_" + p)
                 w.reply(c, sub, f"reg{arm}{s}_{k}", t + reg_at, link="t3_" + p)
+                w.facts["later"][arm] += later
+                w.facts["out"][arm] += out
+                w.facts["out_kept"][arm] += out and not (later and out_at > H)
     return w
 
 
@@ -348,42 +358,63 @@ class NullRun:
         return res
 
 
-class Review2B3Cut(NullRun, LampBase):
-    """[review2 B3] the cut on the unfindable arm, and the one-sided p for outsiders over regulars."""
+CUT_KEYS = ("outsider_replies_exposed_by_earlier_comment_left_out", "regular_replies_exposed_by_earlier_comment_left_out",
+            "threads_with_outsider_reply_only_after_the_cut", "threads_with_regular_reply_only_after_the_cut")
+ARM_OF = {"v": "vis_A_comment_only", "i": "inv_A_accidental"}
 
-    def test_no_effect_world_inflates_the_outsider_ratio_but_not_outsiders_over_regulars(self):
-        res = self.run_null(null_world())
+
+class Review2B3Cut(NullRun, LampBase):
+    """[review2 B3] the cut, and the one-sided p for outsiders over regulars.
+    [Dec 4 2026] The cut is now the same in both arms (owner decision). The first two tests below used to pin the
+    one-sided cut: test_no_effect_world_inflates_the_outsider_ratio_but_not_outsiders_over_regulars asserted an
+    outsider ratio above 1.5 with no effect and zero cut replies in the findable arm; it is replaced by the first
+    test here. test_a_real_effect_still_shows_in_outsiders_over_regulars keeps its claim on a larger world (the
+    40-a-sub world is too small to show a doubling at p < 0.05 once the findable arm is cut as well)."""
+
+    def test_no_effect_world_gives_a_ratio_near_1_with_the_same_cut_in_both_arms(self):
+        w = null_world(per_sub=250)                  # the review's size: 1.96 under the one-sided cut
+        res = self.run_null(w)
+        arms = res["tables"]["comment|hasan|s1"]["arms"]
+        for a, name in ARM_OF.items():
+            arm = arms[name]
+            self.assertEqual(arm["reply_cut"], "on (cut_rule)", name)
+            self.assertEqual(arm["threads"], 3000, name)
+            # exactly the world's own count: an outsider reply counts when it came before any later findable
+            # comment, in the findable arm as in the unfindable one
+            self.assertEqual(arm["threads_with_outsider_reply_n"], w.facts["out_kept"][a], name)
+            self.assertEqual(arm["outsider_replies_exposed_by_earlier_comment_left_out"],
+                             w.facts["out"][a] - w.facts["out_kept"][a], name)
+            self.assertEqual(arm["threads_where_the_cut_falls_within_7_days"], w.facts["later"][a], name)
+            self.assertEqual(arm["regular_replies_exposed_by_earlier_comment_left_out"], w.facts["later"][a], name)
+            self.assertEqual(arm["median_hours_from_item_to_the_cut"], 1.0, name)
+            self.assertEqual(arm["threads_with_outsider_reply_only_after_the_cut"],       # one reply a thread
+                             arm["outsider_replies_exposed_by_earlier_comment_left_out"], name)
+            self.assertGreater(arm["outsider_replies_exposed_by_earlier_comment_left_out"], 300, name)
+        blk = res["tables"]["comment|hasan|s1"]["tier_a_only"]
+        self.assertEqual(blk["comment_only_thread"]["cut"], "both arms")
+        self.assertTrue(blk["post_named_thread"]["cut"].startswith("unfindable arm only"))
+        self.assertEqual(res["cut_rule"], self.m.CUT_RULE)
         for level in ("similar_sub", "same_sub"):
             lv = lamp_levels(res)[level]
-            self.assertEqual((lv["matched_vis_threads"], lv["matched_inv_threads"]), (480, 480), level)
+            self.assertEqual((lv["matched_vis_threads"], lv["matched_inv_threads"]), (3000, 3000), level)
             o, g, rel = lv["outsiders"], lv["regulars"], lv["outsider_rr_over_regular_rr"]
-            self.assertGreater(o["rr_mh"], 1.5, level)          # no effect, yet the outsider ratio is near 2 ...
-            self.assertLess(o["p_one_sided_above_1"], 0.05, level)   # ... and passes the old one-number test
-            self.assertGreater(g["rr_mh"], 1.5, level)          # the cut removes regulars' replies just the same
-            self.assertTrue(0.75 < rel["est"] < 1.3, (level, rel))
-            self.assertGreater(rel["p_one_sided_above_1"], 0.05, level)     # outsiders relative to regulars: no
+            self.assertTrue(0.85 < o["rr_mh"] < 1.15, (level, o))           # no effect: near 1 (it was 1.96)
+            self.assertTrue(o["ci_subcluster"]["lo"] < 1 < o["ci_subcluster"]["hi"], (level, o))
+            self.assertGreater(o["p_one_sided_above_1"], 0.05, level)       # and no longer passes the one-number test
+            self.assertTrue(0.9 < g["rr_mh"] < 1.1, (level, g))             # regulars: near 1 as well (it was 2.0)
+            self.assertTrue(0.85 < rel["est"] < 1.15, (level, rel))
+            self.assertGreater(rel["p_one_sided_above_1"], 0.05, level)
             self.assertEqual(rel["p_one_sided_above_1_shown"], round(rel["p_one_sided_above_1"], 5))
-        inv = res["tables"]["comment|hasan|s1"]["arms"]["inv_A_accidental"]
-        vis = res["tables"]["comment|hasan|s1"]["arms"]["vis_A_comment_only"]
-        self.assertGreater(inv["outsider_replies_exposed_by_earlier_comment_left_out"], 30)
-        self.assertGreater(inv["regular_replies_exposed_by_earlier_comment_left_out"], 150)   # the cut, counted
-        self.assertEqual(inv["threads_with_regular_reply_only_after_the_cut"],
-                         inv["regular_replies_exposed_by_earlier_comment_left_out"])          # one reply a thread
-        self.assertEqual(inv["threads_with_outsider_reply_only_after_the_cut"],
-                         inv["outsider_replies_exposed_by_earlier_comment_left_out"])
-        for k in ("outsider_replies_exposed_by_earlier_comment_left_out",
-                  "regular_replies_exposed_by_earlier_comment_left_out",
-                  "threads_with_outsider_reply_only_after_the_cut", "threads_with_regular_reply_only_after_the_cut"):
-            self.assertEqual(vis[k], 0, k)                      # the findable arm has no cut
 
-    def test_a_real_effect_still_shows_in_outsiders_over_regulars(self):
+    def test_a_real_effect_still_shows_in_both_ratios(self):
         # the same world, but outsiders reply to the findable comment twice as often (60% against 30%)
         rnd = random.Random(3)
-        w = null_world()
+        w = null_world(per_sub=250)
         for r in list(w.s["comments/replies"]):
             if r["author"].startswith("outi") and rnd.random() < 0.5:
                 w.s["comments/replies"].remove(r)
         lv = lamp_levels(self.run_null(w))["similar_sub"]
+        self.assertTrue(1.6 < lv["outsiders"]["rr_mh"] < 2.4, lv["outsiders"])      # the effect, at its true size
         self.assertLess(lv["outsiders"]["p_one_sided_above_1"], 0.05)
         self.assertGreater(lv["outsider_rr_over_regular_rr"]["est"], 1.5)
         self.assertLess(lv["outsider_rr_over_regular_rr"]["p_one_sided_above_1"], 0.05)
@@ -652,18 +683,19 @@ class Review2RunRecord(LampE2E):
 
 
 class Review2MonthEnd(LampBase):
-    """An unfindable-arm item near a month's end: its next-month replies count, and the cut still applies."""
+    """An item near a month's end: its next-month replies count, and the cut still applies. [review2 B3, Dec 4 2026]
+    In the findable arm exactly as in the unfindable one."""
 
     def index(self, month):
         return StubIndex(lambda ah, sub, t: ah.startswith("out") if self.m.month_of(t) == month else None)
 
-    def run2(self, next_folders=True):
+    def run2(self, next_folders=True, item=INV, arm="inv_A_accidental"):
         nov, dec, nov_next, dec_next = World(), World(), World(), World()
         dec.n, nov_next.n, dec_next.n = 10 ** 6, 2 * 10 ** 6, 3 * 10 ** 6
         k = {}
         for name, w, t in (("a", nov, ts(2026, 11, 28)), ("b", nov, ts(2026, 11, 28, 1)), ("c", dec, ts(2026, 12, 28))):
             p = w.post("s", f"thread {name}", [], t - H, trig=False)
-            k[name] = ("t1_" + w.comment("s", *INV[:1], [INV[1]], t, p), p)
+            k[name] = ("t1_" + w.comment("s", item[0], [item[1]], t, p), p)
         nov.reply(k["a"][0], "s", "reg1", ts(2026, 11, 29))                # thread a: a regular in November,
         nov_next.reply(k["a"][0], "s", "out1", ts(2026, 12, 2))            # an outsider in December
         dec.comment("s", "what did hasan do now", ["hasan.bare"], ts(2026, 12, 1), k["b"][1])   # thread b: the findable
@@ -673,17 +705,18 @@ class Review2MonthEnd(LampBase):
         res, _ = self.go([("2026-11", nov.src, self.index("2026-11")), ("2026-12", dec.src, self.index("2026-12"))],
                          next_replies=nxt, next_comments=("2026-11", "2026-12"), late_index=self.index,
                          items_range=(self.m.TEST_FROM, ts(2027, 1, 1)))
-        return res["tables"]["comment|hasan|s1"]["arms"].get("inv_A_accidental")
+        return res["tables"]["comment|hasan|s1"]["arms"].get(arm)
 
-    def test_unfindable_item_in_a_months_last_week(self):
-        arm = self.run2()
-        self.assertEqual(arm["threads_by_month"], {"2026-11": 2, "2026-12": 1})
-        self.assertEqual(arm["threads_with_outsider_reply_n"], 2)              # a (out1, December) and c (out3, January)
-        self.assertEqual(arm["replies"], 3)                                    # reg1, out1, out3; out2 is cut
-        self.assertEqual(arm["replies_outsider_unknown"], 0)
-        self.assertEqual(arm["outsider_replies_exposed_by_earlier_comment_left_out"], 1)   # out2, after Dec 1
-        self.assertEqual(arm["threads_with_outsider_reply_only_after_the_cut"], 1)
-        self.assertIsNone(self.run2(next_folders=False))                       # without the folders: no such item
+    def test_item_in_a_months_last_week_in_either_arm(self):
+        for item, name in ((INV, "inv_A_accidental"), (VIS, "vis_A_comment_only")):
+            arm = self.run2(item=item, arm=name)
+            self.assertEqual(arm["threads_by_month"], {"2026-11": 2, "2026-12": 1}, name)
+            self.assertEqual(arm["threads_with_outsider_reply_n"], 2, name)    # a (out1, December) and c (out3, January)
+            self.assertEqual(arm["replies"], 3, name)                          # reg1, out1, out3; out2 is cut
+            self.assertEqual(arm["replies_outsider_unknown"], 0, name)
+            self.assertEqual(arm["outsider_replies_exposed_by_earlier_comment_left_out"], 1, name)   # out2, after Dec 1
+            self.assertEqual(arm["threads_with_outsider_reply_only_after_the_cut"], 1, name)
+            self.assertIsNone(self.run2(next_folders=False, item=item, arm=name), name)   # no folders: no such item
 
 
 class Review2S8SealAndReplies(LampBase):
@@ -738,6 +771,14 @@ class Review2ScoreRealOutput(LampE2E):
         self.assertEqual(s["data_read"]["next_month_reply_rows"], facts["next_rows"])
         self.assertEqual(s["run_started_utc"], res["run"]["started_utc"])
         self.assertFalse(s["low_confidence"])
+        # [review2 B3, Dec 4 2026] what the cut removed, per arm, beside the verdict (nothing, in this world)
+        self.assertEqual(s["cut"]["contrast"], "both arms")
+        for name in ARM_OF.values():
+            c = s["cut"]["arms"][name]
+            self.assertEqual((c["reply_cut"], c["threads"]), ("on (cut_rule)", 450), name)
+            self.assertEqual([c[k] for k in CUT_KEYS], [0, 0, 0, 0], name)
+            self.assertEqual(c["threads_where_the_cut_falls_within_7_days"], 0, name)
+            self.assertEqual(c["items_left_out_thread_already_findable"], 0, name)
 
     def test_a_fallback_run_made_today_is_not_scored(self):
         for mode, name, later, then in (
@@ -767,30 +808,150 @@ class Review2ScoreRealOutput(LampE2E):
 
 
 class Review2NoEffectWorld(NullRun, LampBase):
-    """[review2 B3] the review's no-effect world, scored. Before the fix it scored as a hit."""
+    """[review2 B3] the review's no-effect world, scored. Under the first rule (one p) it scored as a hit.
+    [Dec 4 2026] With the cut in both arms neither test passes: both worlds are scored on the review's size."""
 
-    def test_no_effect_scores_undetermined_not_hit(self):
-        res = self.run_null(null_world(), nboot=10000)
+    def test_no_effect_is_not_a_hit_on_either_test(self):
+        res = self.run_null(null_world(per_sub=250), nboot=10000)
         s = S.score(res, check=False)
-        self.assertEqual((s["matched_vis_threads"], s["matched_inv_threads"]), (480, 480))
-        self.assertEqual(s["outcome"], "undetermined")
-        # the outsider ratio alone still "passes": that was the whole rule before, and it made this a hit
-        self.assertEqual(s["hit_rule"], {"outsider_ratio_above_1": True, "outsiders_over_regulars_above_1": False})
-        self.assertGreater(s["rr_mh"], 1.5)
-        self.assertGreater(s["regulars"]["rr_mh"], 1.5)
+        self.assertEqual((s["matched_vis_threads"], s["matched_inv_threads"]), (3000, 3000))
+        self.assertEqual(s["hit_rule"], {"outsider_ratio_above_1": False, "outsiders_over_regulars_above_1": False})
+        self.assertIn(s["outcome"], ("miss", "undetermined"))      # no effect: a miss is the right answer here
+        self.assertTrue(0.85 < s["rr_mh"] < 1.15, s["rr_mh"])      # it was above 1.5 under the one-sided cut
+        self.assertTrue(0.9 < s["regulars"]["rr_mh"] < 1.1, s["regulars"])
+        self.assertEqual(s["cut"]["contrast"], "both arms")
 
-    def test_known_limit_outsiders_who_reply_later_than_regulars(self):
-        # NOT fixed by the outsiders-over-regulars rule, stated in the predictions file's limits: the comparison is
-        # fair only if both kinds of reply are equally likely to come after a later findable comment. Here nothing
-        # depends on the spelling, but regulars reply after 30 minutes (before the later comment) and outsiders after
-        # 2 hours (after it): the cut removes outsiders' replies only, and the no-effect world scores as a hit.
-        res = self.run_null(null_world(reg_at=H // 2), nboot=10000)
+    def test_outsiders_who_reply_later_than_regulars_no_longer_score_a_hit(self):
+        # Until Dec 4 2026 this was test_known_limit_outsiders_who_reply_later_than_regulars and asserted a HIT: the
+        # outsiders-over-regulars rule is fair only if both kinds of reply are equally likely to come after a later
+        # findable comment. Here nothing depends on the spelling, but regulars reply after 30 minutes (before the
+        # later comment) and outsiders after 2 hours (after it). The one-sided cut removed outsiders' replies from
+        # the unfindable arm only (outsider ratio 1.96, regulars 1.0: a hit). The same cut in both arms removes
+        # them from both.
+        w = null_world(per_sub=250, reg_at=H // 2)
+        res = self.run_null(w, nboot=10000)
         s = S.score(res, check=False)
         self.assertAlmostEqual(s["regulars"]["rr_mh"], 1.0, places=6)
-        self.assertEqual(s["outcome"], "hit")
-        inv = res["tables"]["comment|hasan|s1"]["arms"]["inv_A_accidental"]
-        self.assertEqual(inv["regular_replies_exposed_by_earlier_comment_left_out"], 0)    # what the run reports
-        self.assertGreater(inv["threads_with_outsider_reply_only_after_the_cut"], 30)      # so a reader can see it
+        self.assertTrue(0.85 < s["rr_mh"] < 1.15, s["rr_mh"])
+        self.assertEqual(s["hit_rule"], {"outsider_ratio_above_1": False, "outsiders_over_regulars_above_1": False})
+        self.assertIn(s["outcome"], ("miss", "undetermined"))
+        for a, name in ARM_OF.items():                             # what the run reports, now for both arms
+            c = s["cut"]["arms"][name]
+            self.assertEqual(c["regular_replies_exposed_by_earlier_comment_left_out"], 0, name)
+            self.assertEqual(c["threads_with_outsider_reply_only_after_the_cut"],
+                             w.facts["out"][a] - w.facts["out_kept"][a], name)
+            self.assertGreater(c["threads_with_outsider_reply_only_after_the_cut"], 300, name)
+
+
+class Review2B3SameCut(LampBase):
+    """[review2 B3, Dec 4 2026] one rule for both arms, thread by thread. The same six threads are built once with a
+    findable counted comment and once with an unfindable one; every count must be the same."""
+
+    def world(self, item, full=False):
+        w, t = World(), T0 + 9 * D
+        k = {}
+        for name in "ABCDEF":
+            p = w.post("s", f"thread {name}", [], t - H, trig=False)
+            if name == "C":                          # C: the thread already carries the findable name
+                w.comment("s", "hasan again", ["hasan.bare"], t - 600, p)
+            k[name] = ("t1_" + w.comment("s", item[0], [item[1]], t, p), p)
+        link = lambda name: "t3_" + k[name][1]
+        # A: no other findable comment. In the findable arm the counted comment is the thread's only one.
+        w.reply(k["A"][0], "s", "outA", t + 2 * H, link=link("A")); w.reply(k["A"][0], "s", "regA", t + 3 * D, link=link("A"))
+        # B: a different, later comment writes the name: the reply before it counts, the reply after it does not
+        w.comment("s", "what did hasan do now", ["hasan.bare"], t + H, k["B"][1])
+        w.reply(k["B"][0], "s", "regB", t + H // 2, link=link("B")); w.reply(k["B"][0], "s", "outB", t + 2 * H, link=link("B"))
+        w.reply(k["C"][0], "s", "outC", t + H, link=link("C"))
+        # D: a reply to the counted comment writes the name itself (one comment: a trigger row and a reply row).
+        # That reply counts; the reply after it does not.
+        rid = w.nid()
+        row = dict(id=rid, subreddit="s", author="outD1", created_utc=t + H, link_id=link("D"), parent_id=k["D"][0],
+                   body="hasan is wrong")
+        w.s["comments/trig"].append(dict(row, kw=["hasan.bare"])); w.s["comments/replies"].append(dict(row, full=1))
+        w.reply(k["D"][0], "s", "outD2", t + 2 * H, link=link("D"))
+        # E: the counted comment's own row is read twice; it is still one comment
+        w.s["comments/trig"].append(dict(next(r for r in w.s["comments/trig"] if "t1_" + r["id"] == k["E"][0])))
+        w.reply(k["E"][0], "s", "regE", t + H, link=link("E"))
+        # F: another comment writes the name in the very second of the counted comment: not "earlier", so the
+        # counted comment stays; it is earlier than the reply, so the reply does not count
+        w.comment("s", "hasan lol", ["hasan.bare"], t, k["F"][1])
+        w.reply(k["F"][0], "s", "outF", t + H, link=link("F"))
+        res, _ = self.m.run(w.src, "2026-09", self.cfg, self.anchors,
+                            StubIndex(lambda ah, sub, t_: ah.startswith("out")), nboot=200, log=lambda *_: None)
+        return res if full else res["tables"]["comment|hasan|s1"]
+
+    WANT = {"threads": 5,                                           # A, B, D, E, F; C is left out
+            "replies": 5,                                           # outA, regA, regB, outD1, regE
+            "outsider_replies": 2, "threads_with_outsider_reply_n": 2,              # outA, outD1
+            "outsider_replies_exposed_by_earlier_comment_left_out": 3,              # outB, outD2, outF
+            "regular_replies_exposed_by_earlier_comment_left_out": 0,
+            "threads_with_outsider_reply_only_after_the_cut": 2,                    # B and F (D has outD1)
+            "threads_with_regular_reply_only_after_the_cut": 0,
+            "threads_where_the_cut_falls_within_7_days": 3,                         # B, D, F
+            "median_hours_from_item_to_the_cut": 1.0,                               # after 1 h, 1 h, 0 h
+            "reply_cut": "on (cut_rule)"}
+
+    def test_the_same_threads_give_the_same_counts_in_both_arms(self):
+        for item, name in ((VIS, "vis_A_comment_only"), (INV, "inv_A_accidental")):
+            tb = self.world(item)
+            self.assertEqual({k: tb["arms"][name][k] for k in self.WANT}, self.WANT, name)
+            self.assertEqual(tb["items_left_out_thread_already_findable"][name],
+                             {"items": 1, "threads_with_no_counted_item": 1}, name)     # thread C
+            self.assertEqual(tb["tier_a_only"]["comment_only_thread"]["cut"], "both arms")
+            # and the scorer copies them beside its verdict (this small world is under the minimum: unscorable)
+            s = S.score(self.world(item, full=True), check=False)
+            self.assertEqual(s["outcome"], "unscorable")
+            self.assertEqual(s["cut"]["arms"][name], dict({k: self.WANT[k] for k in S.CUT_FIELDS},
+                                                          items_left_out_thread_already_findable=1), name)
+        self.assertEqual(self.world(INV)["item_drops"]["invisible_item_in_comment_exposed_thread"], 1)
+        # findable world: C's counted comment, and the later bare comments of B and D, which are items of
+        # vis_*_comment_only arms themselves and come after the thread's first findable comment
+        self.assertEqual(self.world(VIS)["item_drops"]["visible_item_in_comment_exposed_thread"], 3)
+
+    def test_the_findable_counted_comment_does_not_cut_its_own_replies(self):
+        # the point of "another comment": with the unfindable arm's old test (any findable comment before the
+        # reply) every reply to a findable comment would be cut, because the counted comment is one
+        arm = self.world(VIS)["arms"]["vis_A_comment_only"]
+        self.assertEqual(arm["outsider_replies"], 2)                # outA two hours after it, with nothing else there
+        self.assertEqual(arm["replies"], 5)                         # regA three days after it, regE after a double row
+
+    def test_arms_without_the_cut_are_unchanged_and_say_so(self):
+        # a findable comment under a post that names the target, and a findable post: the thread is findable from
+        # its start, so no cut (CUT_RULE "arms_without_the_cut"); their ratios over a cut arm are labelled one-sided
+        w, t = World(), T0 + 9 * D
+        p = w.post("s", "Hasan Piker clip", ["hasan.A_name"], t - H)
+        c = "t1_" + w.comment("s", VIS[0], [VIS[1]], t, p)
+        w.comment("s", "what did hasan do now", ["hasan.bare"], t + H, p)
+        w.reply(c, "s", "out1", t + 2 * H, link="t3_" + p)          # after another findable comment: still counted
+        w.reply("t3_" + p, "s", "out2", t + 2 * H, link="t3_" + p)
+        res, _ = self.m.run(w.src, "2026-09", self.cfg, self.anchors,
+                            StubIndex(lambda ah, sub, t_: ah.startswith("out")), nboot=200, log=lambda *_: None)
+        for unit, arm in (("comment", "vis_A"), ("comment", "vis_on"), ("post", "vis_on"), ("post", "vis_A")):
+            a = res["tables"][f"{unit}|hasan|s1"]["arms"][arm]
+            self.assertEqual((a["outsider_replies"], a["outsider_replies_exposed_by_earlier_comment_left_out"]), (1, 0),
+                             (unit, arm))
+            self.assertTrue(a["reply_cut"].startswith("off"), (unit, arm))
+            self.assertEqual(a["threads_where_the_cut_falls_within_7_days"], 0, (unit, arm))
+        self.assertTrue(res["tables"]["post|hasan|s1"]["ne2_regulars"]["cut"].startswith("unfindable arm only"))
+        self.assertTrue(res["tables"]["post|hasan|s1"]["tier_a_only"]["cut"].startswith("unfindable arm only"))
+
+    def test_pooled_names_a_post_that_carries_another_name_of_the_group(self):
+        # the placebo pool only: a findable comment for one pooled name under a post that carries another pooled
+        # name. The thread was findable for the group from its start, so the comment is in no comment-only arm of
+        # the pool (as an unfindable comment there never was); for its own name alone it still is.
+        w, t = World(), T0 + 9 * D
+        p = w.post("s", "xqc clip", ["xqc.bare"], t - H)
+        c = "t1_" + w.comment("s", "ludwig said this", ["ludwig.bare"], t, p)
+        w.reply(c, "s", "out1", t + H, link="t3_" + p)
+        res, _ = self.m.run(w.src, "2026-09", self.cfg, self.anchors,
+                            StubIndex(lambda ah, sub, t_: ah.startswith("out")), nboot=200, log=lambda *_: None)
+        pool, own = res["tables"]["comment|placebo_pool|feud8"], res["tables"]["comment|ludwig|feud8"]
+        self.assertEqual(pool["item_drops"]["visible_comment_only_item_in_post_exposed_thread"], 1)
+        self.assertNotIn("vis_D_comment_only", pool["arms"])
+        self.assertEqual(pool["items_left_out_thread_already_findable"]["vis_D_comment_only"],
+                         {"items": 1, "threads_with_no_counted_item": 1})
+        self.assertEqual(own["arms"]["vis_D_comment_only"]["outsider_replies"], 1)
+        self.assertNotIn("visible_comment_only_item_in_post_exposed_thread", own["item_drops"])
 
 
 if __name__ == "__main__":

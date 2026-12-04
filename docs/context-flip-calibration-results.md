@@ -61,3 +61,38 @@ Both are the kinds the reports predicted:
 - 113 replies, not 300, and no rhetoric.py items: the 300-reply sample and rhetoric.py's coded chat are only on the
   laptop, and the Drive Reddit zips are too big for the Drive connector. The laptop runner in the skill
   (`skills/context-gathering/scripts/flip_calibration.py`) runs the same design on both with the Batch API.
+
+## Gemini arm (scored 2026-12-04)
+
+Coder `gemini-4-hydrogen`, same 113 replies, coded once without the parent (C0) and once with it (C1), 226 calls
+over Nov 12 - Dec 4 on a free-tier key (about 20 calls a day). Design changes are in the predictions file's Nov 13
+and Nov 20 addenda: G2 and G3 were dropped with the second run and the placebo items, and C1 ran without logprobs
+after the model stopped allowing them, so G4 is not scorable either. Item 301's C0 Gemini label (N) was seen
+during a script check on Nov 13, before scoring. Error rows (20 logprob refusals on Nov 20, two 503 give-ups)
+were set aside and the items re-run; none are in the data.
+
+**Score: 2 held, 1 missed, 4 not scorable.**
+
+| | Prediction | Result | Score |
+|---|---|---|---|
+| G1 | Context flip rate <= 12% | 7/113 = 6.2% (95% CI 3.0-12.2%) | **Held** |
+| G2 | Rerun noise <= 10% | No second run | Not scorable |
+| G3 | Larger label shift on replies than placebo | No placebo run | Not scorable |
+| G4 | Flipped items have larger P-CXMI | No C1 logprobs | Not scorable |
+| G5 | Gemini-Claude agreement >= 75% (C1 run 1) | 101/113 = 89.4% | **Held** |
+| G6 | Gemini moves toward P on items 301 and 779 | 779: N -> P (yes); 301: N -> N (no) | **Missed** |
+| G7 | Unsure-in-C0 items flip >= 2x as often | No item was unsure: the lowest C0 top-label probability was 0.99965 | Not scorable |
+
+### What it shows
+- **Gemini's context flips are about as rare as Claude's** (6.2% vs Claude's 4.4% and 8.8%), with no rerun noise
+  floor of its own to compare against.
+- **Gemini and Claude flip different items.** Of Gemini's 7 flips (728, 779, 812, 1083, 1143, 1155, 1323), only
+  779, the '>'-quote rebuttal, is also one of Claude's two robust flips. In 3 cases (728, 779, 1155) the parent
+  moved Gemini onto the label Claude gave in every run; in 2 (812, 1143) it moved Gemini off it (P -> N), and in
+  1323 Gemini moved to P while Claude stayed N in all four runs.
+- **Gemini's label probabilities were useless as an uncertainty signal here.** Every no-context label had top
+  probability above 0.9996, so they could not rank items by uncertainty, and G7 could not even be tested. With the
+  logprob withdrawal on Nov 20, this supports the skill's rule that rerun disagreement, not token probabilities, is
+  the main uncertainty signal.
+- **Second-coder agreement is high but not independent.** 89.4% agreement with Claude on the same inputs is in line
+  with the literature's warning that models share biases.

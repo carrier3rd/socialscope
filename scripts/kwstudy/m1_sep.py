@@ -57,7 +57,10 @@ What it does, per name (8 targets, 4 placebo names):
     UNCONFIRMED until step zero part 4), or unexposed.
   * Arms (design 8.2), on-topic = tier A or C (C includes a bare form under a tier A post or parent):
       vis_on               own text visible, thread post visible (post-exposed; the confirmed version)
-      vis_on_comment_only  own text visible, post not visible (UNCONFIRMED: rests on comment search)
+      vis_on_comment_only  own text visible, post not visible (UNCONFIRMED: rests on comment search). Since Dec 4
+                           2026 [review2 B3] under the same cut as the invisible arms (CUT_RULE): not counted when
+                           the thread already carried the token, and its replies stop counting once another
+                           comment carries it.
       vis_X / vis_D        wrong-person (lookalike flag) / bare form alone, same exposure split
       inv_on               HEADLINE invisible arm: glued handles, misspellings, dodge spellings (and the split
                            form "loner box") only [review 3]; post not visible; not visible for any other name in
@@ -102,11 +105,21 @@ Lamp freeze review 2 (Dec 3-4 2026; second independent review, fresh clone). Mar
   B1. The run's UTC start time is written to results["run"]; score_m1b.py refuses a fallback window started before
       its no-data date. The commit, Python and numpy versions are recorded beside it.
   B3. Replies to an unfindable-arm item stop counting once a findable token appears in a later comment of the
-      thread (thread_records), and an unfindable item under an earlier findable comment is dropped (arm_members);
-      the findable arm has no such cut. With no real effect the outsider ratio is therefore above 1 (the review's
-      synthetic world: 1.96; regulars 2.01). The cut stays as it is; the scored hit now also needs outsiders
-      RELATIVE TO regulars: outsider_rr_over_regular_rr gets its own one-sided p (ne2_block). The replies and
-      threads the cut removes are counted per arm as description.
+      thread (thread_records), and an unfindable item under an earlier findable comment is dropped (arm_members).
+      Until Dec 4 2026 the findable arm had no such cut, so with no real effect the outsider ratio was above 1
+      (the review's synthetic world: 1.96; regulars 2.01). First answer (Dec 3-4): the scored hit also needs
+      outsiders RELATIVE TO regulars: outsider_rr_over_regular_rr gets its own one-sided p (ne2_block). That
+      holds only if outsiders and regulars reply at the same times, so it is kept as a second guard and is no
+      longer the fix.
+      THE FIX (owner decision Dec 4 2026: "apply the same cut to both arms"; see CUT_RULE): in the comment unit
+      the findable arms in threads whose post does not carry the name (vis_*_comment_only, the M1b findable arm
+      vis_A_comment_only among them) now follow the same two rules as the unfindable arms. An item is left out
+      when its thread already carried the findable name before it, and replies to a counted item stop counting
+      once ANOTHER comment in the thread carries the findable name. The counted findable item never triggers its
+      own cut. What the cut removes (items, replies, threads) and how soon it falls are counted per arm as
+      description. Not changed: findable arms whose thread post carries the name (every post-unit findable arm,
+      and comments under a post that names the target) and inv_on_post_version have no cut; a ratio of an uncut
+      findable arm over an unfindable arm is still cut on one side only and is labelled so.
   B5. The --index module file is hashed (sha256, CRLF read as LF) before it is loaded, and the hash is written to
       results["frozen"]; score_m1b.py checks it.
   S1. A --next-replies folder with no reply row stops the run. results["data_coverage"] records, per next-month
@@ -172,6 +185,33 @@ NEVER = 1 << 62
 SIZE_PROXY_NOTE = ("PROXY, sensitivity only: the thread post's num_comments as stored in the monthly dump (collected "
                    "some time after posting, lag unknown), not the size at item time; it can include replies to the "
                    "counted item itself, so it is partly an outcome")
+
+# [review2 B3, Dec 4 2026] The cut, one rule for both arms (owner decision Dec 4 2026). Before this date only the
+# unfindable arms had it: the findable arm kept every reply, so a world with no effect gave an outsider ratio near
+# 2. Written into every results file as results["cut_rule"].
+CUT_RULE = {
+    "rule": "A thread becomes findable when a comment in it carries the findable name. (1) An item is left out "
+            "when, before it was written, its thread already carried the findable name of a name in its group: in "
+            "the thread's post, or in another comment. (2) Replies to a counted item stop counting once another "
+            "comment in the thread, not the counted item itself, carries that name: a reply is left out when such "
+            "a comment is dated before it.",
+    "arms_with_the_cut": "every unfindable arm (inv_*) but inv_on_post_version; and, in the comment unit, the "
+                         "findable arms in threads whose post does not carry the name (vis_on_comment_only, "
+                         "vis_X_comment_only, vis_D_comment_only, vis_A_comment_only)",
+    "arms_without_the_cut": "findable arms whose thread post carries the name (vis_on, vis_A, vis_N, vis_X, vis_D: "
+                            "every post-unit findable arm, and comments under a post that names the target): the "
+                            "thread is findable from its start; inv_on_post_version (counts every reply, valid "
+                            "only if comment search does not match); the excluded_sub_* arms (description)",
+    "contrast_cut_on_both_sides": "comment unit, tier_a_only.comment_only_thread (vis_A_comment_only over "
+                                  "inv_A_accidental): M1b and its regulars comparison",
+    "contrasts_cut_on_one_side": "every other ratio of a findable over an unfindable arm (all post-unit tables, "
+                                 "NE1, NE2 on posts, name_checked, the comment unit's vis_on over inv_on and "
+                                 "tier_a_only.post_named_thread). With no real effect such a ratio is above 1, for "
+                                 "outsiders and for regulars: description only, never the size of an effect",
+    "seen_from": "comments in the filter's trigger stream (comments/trig); a findable comment that stream does "
+                 "not hold is not known",
+}
+CUT_BOTH, CUT_ONE = "both arms", "unfindable arm only: above 1 with no real effect (see cut_rule)"
 
 # [review 8] anchors = the filter's tier-A patterns (runpod/kwstudy/kwfilter.py, private repo, tags NAME.A*),
 # minus private nicknames, used to ask whether a REPLY names the target unambiguously. No anchor contains its
@@ -824,7 +864,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
     items = {}
     a_names_all = {}                               # comment key -> A-tag names (parents of later items)
     s1_check = collections.Counter()
-    first_vis_comment = collections.defaultdict(dict)   # thread -> name -> earliest time of a visible comment
+    # thread -> name -> the two earliest comments that carry the name's findable token, [(time, key), ...].
+    # [review2 B3, Dec 4 2026] This held the earliest time only (first_vis_comment). Two are kept so that the cut can
+    # ask for the first findable comment OTHER than the counted item: a findable counted item is itself in this
+    # list, and must not cut its own replies.
+    vis_comments = collections.defaultdict(dict)
     reply_drops = collections.defaultdict(collections.Counter)
     bit = {nm: 1 << i for i, nm in enumerate(names)}
     reps = {}
@@ -979,9 +1023,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             th = d.get("link_id") or ""
             t = int(d.get("created_utc") or 0)
             seen_trigger(t)
+            ckey = "t1_" + d["id"]
             for nm in visible_names(cfg, text):
-                if t < first_vis_comment[th].get(nm, NEVER):
-                    first_vis_comment[th][nm] = t
+                two = vis_comments[th].setdefault(nm, [])
+                if all(k_ != ckey for _, k_ in two):     # a row read twice is one comment
+                    two.append((t, ckey)); two.sort(); del two[2:]
             add_item(d, "comment", tags, text, "t1_" + d["id"], th, d.get("parent_id"))
         log(f"{month} comments/trig: {n:,} rows; {len(items):,} items in all")
         for d in guarded(src, "comments/parents"):
@@ -1106,14 +1152,29 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         month_log[m]["items_dropped_follow_month_has_no_index"] = c
 
     # ------------------------------------------------ 3. arms
-    def exposure(nm, thread, t):
-        """'post' | 'comment' | 'none' for a reply at time t, for name nm."""
+    def first_findable(nm, thread, skip=None):
+        """[review2 B3, Dec 4 2026] Time of the earliest comment in the thread that carries nm's findable token and
+        is not the item `skip`; NEVER when there is none."""
+        for t_, k_ in vis_comments.get(thread, {}).get(nm, ()):
+            if k_ != skip:
+                return t_
+        return NEVER
+
+    def exposure(nm, thread, t, skip=None):
+        """'post' | 'comment' | 'none' for a reply at time t, for name nm. [review2 B3, Dec 4 2026] skip = the
+        counted item: a findable counted comment is not an "earlier comment" for its own replies. (For an unfindable
+        item skip changes nothing: the item does not carry the token.)"""
         p = posts.get(thread)
         if p is not None and nm in p["vis"]:
             return "post"
-        if first_vis_comment.get(thread, {}).get(nm, NEVER) < t:
+        if first_findable(nm, thread, skip) < t:
             return "comment"
         return "none"
+
+    def cut_arm(arm):
+        """[review2 B3, Dec 4 2026] Does this arm follow CUT_RULE? Until this date: the unfindable arms only."""
+        return (arm.startswith("inv") and not arm.endswith("_post_version")) or \
+               (arm.startswith("vis") and arm.endswith("_comment_only"))
 
     def visible_other(it, group):
         """[review 6] the item or its thread post is visible for a name outside the group."""
@@ -1124,8 +1185,10 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         return sub in (S1_EXCL if mode == "s1" else FEUD)
 
     def arm_members(group, unit, mode):
-        """group: list of names (one target, or the placebo pool). -> (arms: arm -> [keys], drops Counter)."""
+        """group: list of names (one target, or the placebo pool).
+        -> (arms: arm -> [keys], drops Counter, cut_items: arm -> [thread of each item the cut's item rule left out])."""
         arms, drops = collections.defaultdict(list), collections.Counter()
+        cut_items = collections.defaultdict(list)    # [review2 B3, Dec 4 2026] counted per arm, description only
         for key, it in items.items():
             if it["unit"] != unit or not it["elig"]:
                 continue
@@ -1151,11 +1214,32 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     arm = "vis_D"
                 if ex:
                     arm = "excluded_sub_" + arm
+                if not pv and not ex:
+                    # [review2 B3, Dec 4 2026] The item rule of the cut, now for the findable comment-only arms as
+                    # well (it was: every such item is kept, whatever the thread held before it). Wrong because the
+                    # unfindable arm dropped items in threads that were already findable and this arm did not, and
+                    # because replies in this arm are now cut by the same rule as there (thread_records): an item
+                    # in an already-findable thread would be counted with every reply removed.
+                    mine = [arm + "_comment_only"]
+                    if arm == "vis_on" and it["unit"] == "comment" and any(it["per"][nm][2] == "A" for nm in vis_on):
+                        mine.append("vis_A_comment_only")    # Dec 3 2026: strict comment, thread post does not name
+                    if any(nm in post["vis"] for nm in group):
+                        # the post carries another name of the group (the placebo pool only; never a one-name group)
+                        drops["visible_comment_only_item_in_post_exposed_thread"] += 1
+                        for a in mine:
+                            cut_items[a].append(it["thread"])
+                        continue
+                    if any(first_findable(nm, it["thread"], key) < it["t"] for nm in group):
+                        drops["visible_item_in_comment_exposed_thread"] += 1
+                        for a in mine:
+                            cut_items[a].append(it["thread"])
+                        continue
+                    for a in mine:
+                        arms[a].append(key)
+                    continue
                 arms[arm if pv else arm + "_comment_only"].append(key)
                 if arm == "vis_on" and pv and any(it["per"][nm][2] == "A" for nm in vis_on):
                     arms["vis_A"].append(key)
-                if arm == "vis_on" and not pv and it["unit"] == "comment" and any(it["per"][nm][2] == "A" for nm in vis_on):
-                    arms["vis_A_comment_only"].append(key)   # Dec 3 2026: strict comment, thread post does not name
                 if arm == "vis_on" and pv and (any(it["per"][nm][2] == "A" for nm in vis_on)
                                                or name_check.get(key) in vis_on):
                     arms["vis_N"].append(key)           # tier A, or tier B/C that the name check says is the person
@@ -1171,27 +1255,35 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             kinds = set().union(*(set(k) for _, k in inv_on))
             if kinds & HEADLINE_KINDS:
                 arms["inv_on_post_version"].append(key)
-            # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
-            # out of the strict arms, kept in the post-only version. [review2 B3] This is the item half of the cut
-            # described in thread_records: the findable arm has no matching rule.
-            if any(first_vis_comment.get(it["thread"], {}).get(nm, NEVER) < it["t"] for nm in group):
-                drops["invisible_item_in_comment_exposed_thread"] += 1; continue
+            # [review2 B3, Dec 4 2026] the strict arms this item belongs to are listed first and filled after the
+            # item rule, so that what the rule leaves out can be counted per arm. Which item is in which arm did not
+            # change.
+            mine = []
             if kinds & HEADLINE_KINDS:
-                arms["inv_on"].append(key)
+                mine.append("inv_on")
                 if "dodge" not in kinds:
-                    arms["inv_accidental"].append(key)      # NE2: accidental spellings only
+                    mine.append("inv_accidental")           # NE2: accidental spellings only
                 if any(it["per"][nm][2] == "A" for nm, _ in inv_on):
-                    arms["inv_A"].append(key)
+                    mine.append("inv_A")
                     if "dodge" not in kinds:
-                        arms["inv_A_accidental"].append(key)   # strict: tier A and an accidental spelling
+                        mine.append("inv_A_accidental")     # strict: tier A and an accidental spelling
                 if "dodge" not in kinds and (any(it["per"][nm][2] == "A" for nm, _ in inv_on)
                                              or name_check.get(key) in {nm for nm, _ in inv_on}):
-                    arms["inv_N_accidental"].append(key)       # tier A, or tier B/C the name check assigns
+                    mine.append("inv_N_accidental")         # tier A, or tier B/C the name check assigns
             else:
-                arms["inv_other"].append(key)
-            for k in kinds:
-                arms["inv_on:" + k].append(key)
-        return arms, drops
+                mine.append("inv_other")
+            mine += ["inv_on:" + k for k in kinds]
+            # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
+            # out of the strict arms, kept in the post-only version. [review2 B3] This is the item rule of the cut
+            # (CUT_RULE 1). Since Dec 4 2026 the findable comment-only arms have the same rule (above).
+            if any(first_findable(nm, it["thread"]) < it["t"] for nm in group):
+                drops["invisible_item_in_comment_exposed_thread"] += 1
+                for a in mine:
+                    cut_items[a].append(it["thread"])
+                continue
+            for a in mine:
+                arms[a].append(key)
+        return arms, drops, cut_items
 
     def thread_records(keys, group, arm):
         """Per thread: outcome and description.
@@ -1202,8 +1294,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         as the unit (design 16), gives both arms one exposure each, and the age stratum belongs to the counted item.
         Posts are unchanged (one item per thread). The other trigger items are reported as description only.
         Invisible arms count only replies unexposed by any route; replies exposed by an earlier comment are counted
-        apart (comment search unconfirmed). inv_on_post_version counts every reply (exposure by post only)."""
-        inv = arm.startswith("inv") and not arm.endswith("_post_version")
+        apart (comment search unconfirmed). inv_on_post_version counts every reply (exposure by post only).
+        [review2 B3, Dec 4 2026] The findable comment-only arms (cut_arm) now stop counting replies by the same
+        rule: once ANOTHER comment in the thread carries the findable name. See CUT_RULE and the comment below."""
+        cut = cut_arm(arm)
+        # the counted item is skipped only where it can carry the token itself (a findable arm). In an unfindable
+        # arm nothing is skipped, exactly as before Dec 4 2026.
+        own = arm.startswith("vis")
         gbits = sum(bit[nm] for nm in group)
         first = {}
         for key in keys:
@@ -1226,16 +1323,28 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                   stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
                                   stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
                                   items=n_items, rep=0, out=0, reg=0, unknown=0, comment_exposed_out=0,
-                                  comment_exposed_reg=0,
+                                  comment_exposed_reg=0, cut_after=None,
                                   out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
                                   base=[], drops=collections.Counter(reply_drops.get(key, {})))
+            skip = key if own else None
+            if cut:
+                # [review2 B3, Dec 4 2026] description: when the cut falls in this thread, if it falls inside the
+                # item's 7 days (seconds after the item; replies dated later than that are left out)
+                ct = min(first_findable(nm, thread, skip) for nm in group)
+                if ct - it["t"] < FOLLOW_H * 3600:
+                    r["cut_after"] = max(0, ct - it["t"])
             for ah, out, t, am, bm, hb, sub, b in reps.get(key, ()):
-                # [review2 B3, Dec 3-4 2026] THE CUT. In an unfindable arm a reply stops counting once the thread
-                # holds a findable token (in an earlier comment; a post-exposed thread never reaches these arms).
-                # The findable arm has no such cut, so with no real effect its threads keep more replies and the
-                # outsider ratio is above 1. Not changed here: score_m1b.py asks for outsiders relative to regulars,
-                # who lose replies to the same cut. What the cut removes is counted (description only).
-                if inv and any(exposure(nm, thread, t) != "none" for nm in group):
+                # [review2 B3] THE CUT (CUT_RULE 2). A reply stops counting once the thread holds a findable token
+                # in an earlier comment (a post-exposed thread never reaches a cut arm).
+                # Dec 3-4 2026: only the unfindable arms had it. The findable arm kept every reply, so with no real
+                # effect its threads kept more replies and the outsider ratio was above 1 (synthetic world: 1.96).
+                # Dec 4 2026 (owner: "apply the same cut to both arms"): the findable comment-only arms are cut by
+                # the same event. There the counted item carries the token itself, so it is skipped: the cut falls
+                # when a DIFFERENT comment carries the findable name, never because of the counted item. A reply
+                # that itself writes the name is still counted; the replies dated after it are not. score_m1b.py
+                # still asks for outsiders relative to regulars as a second guard. What the cut removes is counted
+                # (description only).
+                if cut and any(exposure(nm, thread, t, skip) != "none" for nm in group):
                     if out:
                         r["comment_exposed_out"] += 1
                     elif out is False:
@@ -1288,6 +1397,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
              "outsider_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_out"] for r in th.values()),
              # [review2 B3] the cut, counted: replies from regulars it removes, and the threads whose outcome it
              # could have changed (no counted reply of that kind, at least one removed). Description only.
+             # [Dec 4 2026] also whether this arm has the cut at all, in how many threads it falls inside the 7
+             # days, and how soon: the two arms of a contrast are cut by one rule, but not at the same moments.
+             "reply_cut": "on (cut_rule)" if cut_arm(tag.rsplit("|", 1)[-1]) else "off (cut_rule: arms_without_the_cut)",
+             "threads_where_the_cut_falls_within_7_days": sum(1 for r in th.values() if r["cut_after"] is not None),
+             "median_hours_from_item_to_the_cut": (round(float(np.median([r["cut_after"] for r in th.values()
+                                                                          if r["cut_after"] is not None])) / 3600, 2)
+                                                   if any(r["cut_after"] is not None for r in th.values()) else None),
              "regular_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_reg"] for r in th.values()),
              "threads_with_outsider_reply_only_after_the_cut": sum(1 for r in th.values()
                                                                    if r["out"] == 0 and r["comment_exposed_out"] > 0),
@@ -1464,7 +1580,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
     def ne2_block(ths, tag, group, vis="vis_on", inv_arms=NE2_ARMS, declared=True):
         """NE2 (design 9.5): outsiders against regulars, per arm and matching level; description only. With vis and
         inv_arms given, the same table for other arms (the tier-A-only version of Dec 3 2026)."""
-        res = {"declared": NE2_HEADLINE if (declared and tag == NE2_HEADLINE["table"]) else None, "arms": {}}
+        res = {"declared": NE2_HEADLINE if (declared and tag == NE2_HEADLINE["table"]) else None, "arms": {},
+               # [review2 B3, Dec 4 2026] which side of this contrast the cut is on (the unfindable arms always are)
+               "cut": CUT_BOTH if cut_arm(vis) else CUT_ONE}
         for arm in inv_arms:
             if arm not in ths or vis not in ths:
                 res["arms"][arm] = {"note": "an arm is empty"}; continue
@@ -1623,7 +1741,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for label, group, modes in groups:
             for mode in modes:
                 tag = "|".join((unit, label, mode))
-                arms, drops = arm_members(group, unit, mode)
+                arms, drops, cut_items = arm_members(group, unit, mode)
                 arm_drops[tag] = dict(drops)
                 row = {"arms": {}, "item_drops": dict(drops)}
                 ths, boots = {}, {}
@@ -1637,6 +1755,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                                      "as unexposed (valid only if comment search does not match)")
                 for arm in ("vis_on", "inv_on"):
                     row["arms"].setdefault(arm, {"threads": 0})   # [review 11] an empty arm is reported, not a crash
+                # [review2 B3, Dec 4 2026] what the cut's item rule left out, per arm (description only): items in a
+                # thread that was already findable before them, and the threads left with no counted item
+                row["items_left_out_thread_already_findable"] = {
+                    arm: {"items": len(v), "threads_with_no_counted_item": len(set(v) - set(ths.get(arm, ())))}
+                    for arm, v in sorted(cut_items.items())}
                 row["crude_ratio_vis_on_over_inv_on"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_on"],
                                                                   boots.get("vis_on"), boots.get("inv_on"))
                 if "inv_other" in ths:
@@ -1783,6 +1906,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         "months_read": month_log,
         "data_coverage": data_coverage,              # [review2 S1]
         "unit_rule": "one counted item per thread (the earliest in the arm); see thread_records",
+        "cut_rule": CUT_RULE,                        # [review2 B3, Dec 4 2026]
         "outsider_flag": {"source": "; ".join(labels), "coverage_biased": biased,
                           "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
                                     if biased else "first-seen index"},

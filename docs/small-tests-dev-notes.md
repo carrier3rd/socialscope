@@ -109,3 +109,13 @@ Real comments alone: 0 accounts flagged by any version; with seconds re-drawn, 0
 What it says: over about a month, v3 finds every exact-second planted operation tried, including the sparse one
 missed in a single week, with no false flags among ~97,000 real accounts. Jitter of a few seconds still beats it.
 Run time about 2 minutes on the PC.
+
+## Dec 5 2026: ST-13 v4, +-5 s window (failed; cause found)
+Script: scripts/small_tests/same_window_pairs.py, same three weeks and planted scenarios plus +-10 s and +-30 s
+jitter. With W = 5: 10 accounts / 90 events caught 90-100%, but every other scenario 0%, including exact-second
+ones v3 catches; real accounts flagged 0. The +-10 s run was stopped part way (same cause).
+Cause: chance is computed given the minutes each account was active. A co-posting event itself puts the two
+accounts in the same minute, so with a 5 s window chance already explains about 11 of 60 seconds of it; a pair
+needs many more shared events before it is surprising. Exact-second matching (1 of 60) did not have this problem.
+Next: condition chance on the hour (or a longer block) instead of the minute, and check the real-comment flags
+carefully, since fast reply chains in live threads could then look surprising.

@@ -828,6 +828,13 @@ M1b now matches across similar subs, not within one sub (below). Subs in one gro
 culture and how outsiders are treated, so sub differences are controlled less well than before. The same-sub
 version is kept as a check for that reason.
 
+**The other-name rule in both arms (third review, Dec 4 2026; the predictions file governs).** A comment that
+also carries the findable form of another listed name, or sits under a post that does, is left out of the
+comment-unit arms of M1b, findable and unfindable alike (before, only the unfindable arm). In a made-up world
+where such comments draw more outsiders, the one-arm rule scored a hit with no effect. The run counts, per arm,
+the comments the rule leaves out (development rerun: 633 findable, 82 unfindable). The post-unit findable arms
+(NE1/NE2, description only) still have no such rule.
+
 **Data.** Already in the dump filter: broad matching keeps every spelling with its pattern tag. No extra cost.
 
 ### 8.3 Query fingerprint (search replay)
@@ -845,7 +852,8 @@ against all other accounts that mention the same target and against matched-volu
   Step zero confirmed the operator for post search on Nov 30 2026 and, in part 4 (Dec 4 2026, section 22), on the
   Comments tab: `subreddit:` found the test comments and `-subreddit:` removed them. Until part 4 was done the
   "following the string" reading of K6, Q1 and Q2 was limited to arrivals whose trigger is a **post**; that limit
-  no longer follows from step zero. Part 4 was one made-up word in one test sub, searched once.
+  no longer follows from step zero. Part 4 was one made-up word in one test sub, searched twice (about 24
+  minutes and about 6 hours after posting).
 - **(c) Timing.** Whether the delay to a reply depends on how alive the thread is. Ordinary commenters almost
   never reach a dead thread; a searcher's delay does not care. The origin reply came 16 days late, so the measure
   is independence from thread activity, not speed.
@@ -1926,8 +1934,10 @@ Committed together, in the public repo, before any file or record dated Nov 17 o
    records its start time and the hash of the first-seen index module, which the scorer checks; the predictions
    file names the dump filter, the next-month reply pass and the index builder by hash, as text. Since Dec 4 2026:
    the cut of section 8.2, the same in both arms, is part of the pinned `m1_sep.py` and is written into every
-   results file as `cut_rule`. The pooled development numbers of item 7 for M1b were made with the cut on one arm
-   only; they are to be rerun under the pinned code before the freeze.)
+   results file as `cut_rule`. Since review 3 (Dec 4 2026): the other-name rule in both arms; the scorer refuses
+   a cut-short next-month reply folder; the lock opens only for a predictions file holding the script's sha256.
+   The development numbers of item 7 for M1b were rerun under the pinned code (Dec 4 2026, scored Dec 5) and are
+   in the predictions file's "Basis".)
 10. The sha256 of each sealed test file, and of each raw dump file kept.
 
 After the freeze: no edits. Changes are dated addenda and apply only to windows not yet read. Each test is scored
@@ -2132,8 +2142,10 @@ Holm across seven.)
     low confidence is added when the regulars' own one-sided p is below 0.05. (i) A same-sub interval that is
     unbounded at both ends is no reason for low confidence. (j) *The registered run* also means: the pinned
     first-seen index module; for a fallback window, a start on or after its no-data date (section 3, rule 2);
-    every next-month reply source the window needs holding rows; every day of the item window holding at least
-    one trigger row. (k) Lamp is the only primary and P1-NE has not joined: alpha is 0.05, no Holm.
+    every next-month reply source the window needs holding rows, with its first row on the next month's first
+    day and its last row after the end of its 7th day (UTC; since review 3, B-2; a gap between the two is checked
+    by hand, review 4); every day of the item window holding at least one trigger row; and (since review 3, S-3)
+    a committed predictions file that holds the sha256 of the running `m1_sep.py`. (k) Lamp is the only primary and P1-NE has not joined: alpha is 0.05, no Holm.
   - **M1b, owner decision Dec 4 2026 (the predictions file governs).** (l) The cut is now the same in both arms
     (section 8.2), so the reason given in (f) no longer holds as written: with no effect the outsider ratio is
     near 1, not above it. The two tests of (f) are both kept; the second is a second guard, for a cut that falls
@@ -2629,7 +2641,7 @@ step-zero table (do post search and comment search behave the same?). Until Dec 
 One new post in the test sub whose title and body do not hold the word, and under it six comments with a new
 made-up word, one spelling each: A the word, B the word as a capitalised possessive (`Word's`), C a one-letter typo
 (last letter doubled), D the word glued into a longer word, E `word_piker`, F `word-piker`; and G, a reply to
-comment A that holds the exact word. Posted at about 18:04 US Eastern. Searched once, reported at 18:28 (about 24
+comment A that holds the exact word. Posted at about 18:04 US Eastern. Round 1 reported at 18:28 (about 24
 minutes after posting), in an incognito window, logged out, on the **Comments** tab, sorted by Relevance and by New.
 - the word finds **A, B, E, F, G**; not C, not D.
 - the glued word finds **D only**.
@@ -2643,8 +2655,8 @@ matches the base word; underscore and hyphen split words; no fuzzy matching (C);
 is found like a top-level comment (G); `subreddit:` and `-subreddit:` work on comments. A Comments tab exists
 logged out.
 
-Not tested: plurals, camelCase joins, a name inside a link address, and how long a comment stays findable. One
-word, one sub, one round.
+Not tested: plurals, camelCase joins, a name inside a link address, and whether a comment stays findable beyond
+about 6 hours. One word, one sub, two rounds.
 
 The delay: a first attempt on Dec 3 2026 (another made-up word, the same seven comments) found nothing at 15
 minutes; those comments were deleted before they were searched again, so that attempt says only that comment

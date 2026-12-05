@@ -258,7 +258,9 @@ with the cut on the unfindable arm only, which pushed the outsider ratio up.
     and the scorer refuses a fallback 1 run started before 2027-03-15 and a fallback 2 run started before
     2027-02-15. The start time is the running machine's own clock. The scorer cannot know whether an earlier
     run was already scored, whether data arrived after its no-data date (it accepts a primary run started at
-    any time), or whether an index was complete. Those cases are decided by the dated record, not by code: a
+    any time), whether an index was complete, or whether a next-month reply folder has a gap inside its first 7
+    days (it reads only the folder's first and last row times; the reply pass writes one file per UTC day, so a
+    file for each of days 1 to 8 is checked by hand before the scored run). Those cases are decided by the dated record, not by code: a
     dated log line for every run made and the scorer's output for every run, refused ones included, are kept,
     and the results section lists them.
 - **If a run fails (added Dec 4 2026, after the third review).** The month-end part of this code (the next-month
@@ -358,7 +360,8 @@ that the results file comes from this run and answers "unscorable" with the reas
 - the months, item window and reply months of the command or of fallback 1 or 2;
 - for a fallback, a start time on or after its no-data date;
 - that every next-month reply folder the window needs held rows, that its first row is dated on the next
-  month's first day and its last row after the end of its 7th day (UTC), and that every day of the item window
+  month's first day and its last row after the end of its 7th day (UTC) (only those two times: a gap between
+  them is checked by hand, see "What the code enforces"), and that every day of the item window
   has at least one trigger row (a day with none means missing data).
 
 The results file also records the commit, the Python and numpy versions, the rows read from each next-month
@@ -382,7 +385,9 @@ The two rehearsal windows were not rerun. Pooled, the other-name rule left out 6
 unfindable, as before); the cut fell within 7 days in 1,635 of 4,640 findable threads (median 0.85 hours after the
 counted comment) and 189 of 678 unfindable threads (median 1.2 hours); it removed 252 and 36 outsider replies.
 Rule 1 left out 5,628 findable and 541 unfindable comments in threads that already carried the name. The
-unfindable arm is unchanged from the run below, as it should be (the fix touches the findable arm only). August
+unfindable arm's comments, replies and cut counts are unchanged from the run below, as they should be (the fix
+touches the findable arm only); matched counts can still move by a thread or two, because matching pairs the two
+arms (September: 278 before, 277 now). August
 stays just above the 150 minimum (152). Every count is above its minimum.
 
 **Rerun Dec 4 2026 with the same cut in both arms but the other-name rule on the unfindable arm only (the code
@@ -461,8 +466,9 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
   out at 1.53, 1.29 and 1.31 and scored as a hit each time; with the rule in both arms the same data gives 1.10,
   0.90 and 0.93, no hit. The other names are matched as plain words, and some are ordinary words or first names
   ("destiny", "ethan", "dave", "hutch"), so the rule also removes comments that use those words for something
-  else, from both arms alike. It makes the findable arm smaller; how much is not known until the development
-  rerun. Each run reports how many comments the rule left out of each arm.
+  else, from both arms alike. It makes the findable arm smaller: in the development rerun under this code it left
+  out 633 findable comments (82 unfindable), and matched findable threads fell from 4,338 to 4,201 pooled. Each run
+  reports how many comments the rule left out of each arm.
 - **The two spellings are written by different people.** Nobody is assigned a spelling. People who write a handle
   or misspell the name may differ from people who write it plainly: in who they are, where they post and what
   they say. Matching on similar subs, depth and thread age removes part of that, and the comparison with regulars
@@ -481,8 +487,8 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
 - **For comments of Dec 25-31 the cut cannot see January.** The January pass keeps direct replies only, so a
   findable comment written in January is not known and replies after it are still counted. Since Dec 4 2026 this
   holds for both arms alike (before, it worked against a hit).
-- **The development months disagree.** Under the Dec 4 2026 development run September gives 1.10 and August
-  0.80, both undetermined (under the earlier one-sided cut: 1.74 and 0.92). Only two development months are clean.
+- **The development months disagree.** Under the development rerun of this code September gives 1.08 and August
+  0.83, both undetermined (under the earlier one-sided cut: 1.74 and 0.92). Only two development months are clean.
 - **June and July cannot feed the comment unit:** they were filtered before the thread-post stream existed, so the
   code cannot confirm a thread's post does not name the target and drops nearly every thread (July: 6). Re-filtering
   would mean downloading the raw months again (about 80 GB each); it was not done.

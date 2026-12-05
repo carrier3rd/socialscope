@@ -62,3 +62,32 @@ Share of links started by the top 1% of source subreddits (by count of that kind
 The paper's 74% (top 1% of sources start 74% of hostile mobilizations) falls between the two; it counts
 mobilizations, not links, so an exact match is not expected. All linking is concentrated, but hostile linking much
 more so; the friendly links are the control any few-hubs test needs. Next: the same measure on 2026 cross-links.
+
+## Dec 5 2026: ST-13 pair and cluster level, planted operations
+Script: scripts/small_tests/same_second_pairs.py. Background: each September week pooled (about 270,000 and 244,000
+comments, ~50,000 accounts). Planted operations added to it: synthetic accounts posting in the same second as each
+other on weekday office-hours "events" (2-4 accounts per event), plus as many solo comments at random times, so about
+half their comments are co-posted, as in the Keller campaign. Three seeds each.
+Three versions were tried, in this order, on the same planted scenarios. Choosing v3 after seeing v1 and v2 fail is a
+development choice; only a fresh month can test it.
+- v1 pairs: a pair is flagged with >= 3 shared seconds, Poisson tail below 0.01 / pairs. Missed most planted
+  accounts: in one week a given pair of operation accounts rarely shares 3 seconds.
+- v2 accounts: an account's shared seconds with anyone vs chance. Caught nothing: in a pooled week ~27 comments land
+  each minute, so any account shares a second with someone about a third of the time.
+- v3 clusters: keep a pair when its shared seconds are unlikely by chance (Poisson tail < 0.001, no correction), then
+  keep only accounts with at least 3 such partners inside the group (3-core).
+
+| planted operation (one week) | v1 | v2 | v3 caught | real accounts flagged (v3) |
+|---|---|---|---|---|
+| 10 accounts, 30 events | 0-40% | 0% | **90-100%** | 0 |
+| 30 accounts, 80 events | 0-7% | 0% | **47-57%** | 0 |
+| 10 accounts, 10 events | 0% | 0% | 0% | 0 |
+| 30 accounts, 80 events, +-5 s jitter | 0% | 0% | 0% | 0 |
+
+Real comments alone, both weeks: v1, v2, v3 flag 0 accounts; with seconds re-drawn, also 0. Results were identical
+in both weeks because no real account entered any planted group.
+What it says: v3 finds a small, busy, exact-second operation inside a week of ~50,000 accounts with no false
+flags. It misses sparse operations (10 events a week) and is beaten by a few seconds of random delay. So it fits
+tool-driven operations of the Keller kind, not careful ones. Zero real flags means either none of these 18
+subreddits had such an operation in those weeks, or one is beyond this test. Next: a month-long window (more
+events per pair) and a jitter-tolerant version, which needs its own baseline.

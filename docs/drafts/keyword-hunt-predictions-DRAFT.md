@@ -253,9 +253,9 @@ with the cut on the unfindable arm only, which pushed the outsider ratio up.
     and the scorer refuses a fallback 1 run started before 2027-03-15 and a fallback 2 run started before
     2027-02-15. The start time is the running machine's own clock. The scorer cannot know whether an earlier
     run was already scored, whether data arrived after its no-data date (it accepts a primary run started at
-    any time), or whether an index was complete. Those cases are decided by the dated record, not by code: the
-    job log and status file of every run made, and the scorer's output for every run, refused ones included,
-    are published with the result.
+    any time), or whether an index was complete. Those cases are decided by the dated record, not by code: a
+    dated log line for every run made and the scorer's output for every run, refused ones included, are kept,
+    and the results section lists them.
 - **If a run fails (added Dec 4 2026, after the third review).** The month-end part of this code (the next-month
   reply folders, the next month's index, the reply pass) has run on made-up data only, because the real months
   do not exist yet. One rule covers a failure after the freeze. A bug that stops a registered run, or a

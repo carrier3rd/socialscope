@@ -53,14 +53,15 @@ What it does, per name (8 targets, 4 placebo names):
     non-alphanumeric character splits words (possessives, `_` and `-` split), no fuzzy, no substring. Forms step
     zero did not test (plural name+s, camelCase glue) are AMBIGUOUS and left out of every arm.
   * Exposure is judged per reply, at reply time, on the thread [review 4]: exposed by the post (the thread's post
-    names the token; post search, confirmed by step zero), exposed by an earlier comment only (comment search,
-    UNCONFIRMED until step zero part 4), or unexposed.
+    names the token; post search, confirmed by step zero), exposed by an earlier comment only (comment search;
+    confirmed by step zero part 4 on Dec 4 2026, until then marked UNCONFIRMED here), or unexposed.
   * Arms (design 8.2), on-topic = tier A or C (C includes a bare form under a tier A post or parent):
       vis_on               own text visible, thread post visible (post-exposed; the confirmed version)
-      vis_on_comment_only  own text visible, post not visible (UNCONFIRMED: rests on comment search). Since Dec 4
+      vis_on_comment_only  own text visible, post not visible (rests on comment search: step zero part 4). Since Dec 4
                            2026 [review2 B3] under the same cut as the invisible arms (CUT_RULE): not counted when
                            the thread already carried the token, and its replies stop counting once another
-                           comment carries it.
+                           comment carries it. Since the third review (B-1, Dec 4 2026) also not counted
+                           when the item or its post is visible for another listed name, as inv_on [review 6].
       vis_X / vis_D        wrong-person (lookalike flag) / bare form alone, same exposure split
       inv_on               HEADLINE invisible arm: glued handles, misspellings, dodge spellings (and the split
                            form "loner box") only [review 3]; post not visible; not visible for any other name in
@@ -127,6 +128,19 @@ Lamp freeze review 2 (Dec 3-4 2026; second independent review, fresh clone). Mar
       the look-back that have no trigger row; score_m1b.py refuses an empty reply source or an empty item day.
   S9. The label and the log no longer call every run a development look.
   S10. NBOOT, the default of --nboot, is 10,000 (it was 2,000; the registered run needs 10,000).
+
+Lamp freeze review 3 (Dec 4 2026; third independent review, fresh clones). Marked "[review3 X-n]":
+  B-1. The other-name rule ([review 6]: an item is left out when it, or its thread's post, carries the findable
+       token of a listed name outside its group) was applied to the unfindable arms only. It now applies to the
+       findable comment-only arms (vis_*_comment_only, vis_A_comment_only among them) in the same way
+       (arm_members). What it leaves out is counted per arm (items_left_out_names_another_listed_name). Not
+       changed: findable arms whose thread post carries the name (description only) have no such rule; dodge
+       spellings are left out of the accidental unfindable arms only, on purpose: a dodge is one of the ways a
+       comment is unfindable, and a findable comment is findable whatever else it holds.
+  B-3. Step zero part 4 (comment search) was done by hand on Dec 4 2026: the comment-only arms are no longer
+       labelled "unconfirmed".
+  S-3. The test lock also needs the committed predictions file to contain this script's own sha256
+       (test_lock_status).
 
 Sealed window: Oct 6-19 2026 (US Eastern) is never read. The script refuses a base path inside a sealed/ or
 _stage/ folder, stops if any input row falls in the window, and leaves out items whose 7-day follow window
@@ -255,7 +269,7 @@ NE2_HEADLINE = {"table": "post|hasan|s1", "arm": "inv_accidental",
                 "note": "declared Dec 2 2026 before any regular-commenter number was computed; the outsider half is "
                         "M1b's development contrast and has been read; description only, counts in no scorecard"}
 
-# NE1 (owner go Dec 2 2026, "ne1 on victoire"; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
+# NE1 (owner go Dec 2 2026; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
 # Jul 5 2026. DESCRIPTION, no verdict. Post unit, Hasan outside the eight feud subs, vis_on against NE2's accidental
 # arm, matched within the same sub (the similar-sub groups need May mention counts, which were never filtered).
 # Estimate: (outsider RR after / before) / (regular RR after / before), MH within sub, subs resampled jointly over
@@ -731,7 +745,7 @@ class TestRowError(RuntimeError):
 
 def test_lock_status(repo=None):
     """(open?, why). Open only when the predictions file is tracked by git and neither it nor scripts/kwstudy has an
-    uncommitted change (design 14: "committed clean")."""
+    uncommitted change (design 14: "committed clean"), it is not the draft, and it names this script by its hash."""
     import subprocess
     repo = repo or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if not os.path.isfile(os.path.join(repo, PREDICTIONS_FILE)):
@@ -751,6 +765,14 @@ def test_lock_status(repo=None):
     with open(os.path.join(repo, PREDICTIONS_FILE), encoding="utf-8", errors="replace") as fh:
         if any("DRAFT" in line for _, line in zip(range(15), fh)):
             return False, f"{PREDICTIONS_FILE} still carries a DRAFT box in its first 15 lines"
+        # [review3 S-3, Dec 4 2026] and it must be the predictions for THIS code: the file has to contain this
+        # script's own sha256 (CRLF read as LF, the hash its pinned table gives). Before this the lock opened for
+        # any committed file at that path without the word DRAFT, a placeholder included.
+        fh.seek(0)
+        own = script_sha256()
+        if own not in fh.read():
+            return False, (f"{PREDICTIONS_FILE} does not contain this script's sha256 ({own}): it is not the "
+                           "predictions file for this code")
     return True, "predictions committed clean"
 
 
@@ -1186,9 +1208,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
 
     def arm_members(group, unit, mode):
         """group: list of names (one target, or the placebo pool).
-        -> (arms: arm -> [keys], drops Counter, cut_items: arm -> [thread of each item the cut's item rule left out])."""
+        -> (arms: arm -> [keys], drops Counter, cut_items: arm -> [thread of each item the cut's item rule left out],
+            other_items: arm -> number of items left out because they or their post name another listed name)."""
         arms, drops = collections.defaultdict(list), collections.Counter()
         cut_items = collections.defaultdict(list)    # [review2 B3, Dec 4 2026] counted per arm, description only
+        other_items = collections.Counter()          # [review3 B-1, Dec 4 2026] counted per arm, description only
         for key, it in items.items():
             if it["unit"] != unit or not it["elig"]:
                 continue
@@ -1229,6 +1253,19 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                         for a in mine:
                             cut_items[a].append(it["thread"])
                         continue
+                    # [review3 B-1, Dec 4 2026] The other-name rule, now for the findable comment-only arms as well.
+                    # It was: only an unfindable item was left out when it, or its thread's post, carried the
+                    # findable token of a listed name outside the group ([review 6], below); a findable item was
+                    # kept. Wrong because comments that also name another listed person stayed in one arm of the
+                    # contrast and not in the other: in a world with no effect of the spelling, where such comments
+                    # draw more outsiders, the outsider ratio came out near 1.3-1.5 and scored as a hit (third
+                    # review). Same test, same place in the order (after the post test, before the item rule of
+                    # the cut) as in the unfindable arms.
+                    if visible_other(it, group):
+                        drops["visible_comment_only_item_visible_for_another_name"] += 1
+                        for a in mine:
+                            other_items[a] += 1
+                        continue
                     if any(first_findable(nm, it["thread"], key) < it["t"] for nm in group):
                         drops["visible_item_in_comment_exposed_thread"] += 1
                         for a in mine:
@@ -1250,14 +1287,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 arms["excluded_sub_inv_on"].append(key); continue
             if any(nm in post["vis"] for nm in group):
                 drops["invisible_item_in_post_exposed_thread"] += 1; continue
-            if visible_other(it, group):
-                drops["invisible_item_visible_for_another_name"] += 1; continue
             kinds = set().union(*(set(k) for _, k in inv_on))
-            if kinds & HEADLINE_KINDS:
-                arms["inv_on_post_version"].append(key)
             # [review2 B3, Dec 4 2026] the strict arms this item belongs to are listed first and filled after the
             # item rule, so that what the rule leaves out can be counted per arm. Which item is in which arm did not
-            # change.
+            # change. [review3 B-1, Dec 4 2026] The list is now made before the other-name test (it was made after
+            # it), only so that what that test leaves out can be counted per arm too; the test itself, its place in
+            # the order and inv_on_post_version are as they were.
             mine = []
             if kinds & HEADLINE_KINDS:
                 mine.append("inv_on")
@@ -1273,7 +1308,15 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             else:
                 mine.append("inv_other")
             mine += ["inv_on:" + k for k in kinds]
-            # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
+            if visible_other(it, group):
+                drops["invisible_item_visible_for_another_name"] += 1
+                for a in mine:
+                    other_items[a] += 1
+                continue
+            if kinds & HEADLINE_KINDS:
+                arms["inv_on_post_version"].append(key)
+            # an earlier comment in the thread already showed the token: exposed by comment search (confirmed by
+            # step zero part 4 on Dec 4 2026; this comment said "unconfirmed" until then);
             # out of the strict arms, kept in the post-only version. [review2 B3] This is the item rule of the cut
             # (CUT_RULE 1). Since Dec 4 2026 the findable comment-only arms have the same rule (above).
             if any(first_findable(nm, it["thread"]) < it["t"] for nm in group):
@@ -1283,7 +1326,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 continue
             for a in mine:
                 arms[a].append(key)
-        return arms, drops, cut_items
+        return arms, drops, cut_items, other_items
 
     def thread_records(keys, group, arm):
         """Per thread: outcome and description.
@@ -1294,7 +1337,8 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         as the unit (design 16), gives both arms one exposure each, and the age stratum belongs to the counted item.
         Posts are unchanged (one item per thread). The other trigger items are reported as description only.
         Invisible arms count only replies unexposed by any route; replies exposed by an earlier comment are counted
-        apart (comment search unconfirmed). inv_on_post_version counts every reply (exposure by post only).
+        apart (comment search: confirmed Dec 4 2026, step zero part 4). inv_on_post_version counts every reply
+        (exposure by post only).
         [review2 B3, Dec 4 2026] The findable comment-only arms (cut_arm) now stop counting replies by the same
         rule: once ANOTHER comment in the thread carries the findable name. See CUT_RULE and the comment below."""
         cut = cut_arm(arm)
@@ -1741,7 +1785,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for label, group, modes in groups:
             for mode in modes:
                 tag = "|".join((unit, label, mode))
-                arms, drops, cut_items = arm_members(group, unit, mode)
+                arms, drops, cut_items, other_items = arm_members(group, unit, mode)
                 arm_drops[tag] = dict(drops)
                 row = {"arms": {}, "item_drops": dict(drops)}
                 ths, boots = {}, {}
@@ -1749,7 +1793,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     ths[arm] = thread_records(arms[arm], group, arm)
                     row["arms"][arm], boots[arm] = summarize(ths[arm], tag + "|" + arm, nboot)
                     if arm.endswith("_comment_only"):
-                        row["arms"][arm]["label"] = "comment search unconfirmed (step zero part 4)"
+                        # [review3 B-3, Dec 4 2026] it was "comment search unconfirmed (step zero part 4)"; part 4
+                        # was done by hand on Dec 4 2026 and comment search matched as post search does
+                        row["arms"][arm]["label"] = "rests on comment search (step zero part 4, confirmed Dec 4 2026)"
                     if arm.endswith("_post_version"):
                         row["arms"][arm]["label"] = ("exposure by post only; counts comment-exposed items and replies "
                                                      "as unexposed (valid only if comment search does not match)")
@@ -1760,6 +1806,10 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 row["items_left_out_thread_already_findable"] = {
                     arm: {"items": len(v), "threads_with_no_counted_item": len(set(v) - set(ths.get(arm, ())))}
                     for arm, v in sorted(cut_items.items())}
+                # [review3 B-1, Dec 4 2026] what the other-name rule left out, per arm (description only): items
+                # that carry, or whose thread post carries, the findable token of a listed name outside the group.
+                # An arm it left nothing out of is not listed.
+                row["items_left_out_names_another_listed_name"] = dict(sorted(other_items.items()))
                 row["crude_ratio_vis_on_over_inv_on"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_on"],
                                                                   boots.get("vis_on"), boots.get("inv_on"))
                 if "inv_other" in ths:

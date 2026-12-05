@@ -30,7 +30,8 @@ Outcomes (owner decisions Dec 3 2026; "[review lamp-N]" = the independent review
                 [review2 B3]; or the run is not the registered run [review lamp-7]: wrong settings or hashes
                 (the index module's too [review2 B5]), a window that is not listed, a fallback window started
                 before its no-data date [review2 B1], an empty next-month reply source or a day of the item
-                window with no trigger row [review2 S1]
+                window with no trigger row [review2 S1], or a next-month reply source that does not start on
+                the next month's first day or stops before the end of its 7th day [review3 B-2, Dec 4 2026]
 An upper or lower end written "unbounded" is read as +infinity [review lamp-4].
 Zero events [review lamp-5]: with no matched invisible thread drawing an outsider there is no finite ratio. The
 result then states the bound (the invisible rate is under about 3/n; the ratio is at least the visible rate over
@@ -47,6 +48,11 @@ No-data dates [review2 B1] (00:00 UTC on the date; the predictions file states t
 Fallback 1 is scored only if its run started on or after 2027-03-15, fallback 2 only on or after 2027-02-15, by the
 start time m1_sep.py writes into the results. The first registered run that is scored is the verdict; that rule is
 kept by the people running it, not by this code.
+[review3 S-2, Dec 4 2026] "Scored" means the registered-run check passed. When it does not pass, the reason starts
+"not the registered run" or "not scored", no number has been read, and the verdict carries
+refused_before_scoring = true: such a run is not the verdict and does not use the window up (the predictions file
+says when it may be run again). Any other "unscorable" (under the minimum, a missing block or p) is a scored
+verdict and is final. This code cannot know whether an earlier run was scored; the dated record decides that.
 
 Prints the verdict and writes it as JSON next to nothing else: the caller decides where (--out).
 usage: python -I score_m1b.py RESULTS_JSON [--out FILE]
@@ -62,6 +68,8 @@ PATH = ("tables", "comment|hasan|s1", "tier_a_only", "comment_only_thread", "arm
 # [review2 B3, Dec 4 2026] the two arms of the contrast and the counts of what the cut removed in each (m1_sep.py
 # summarize); copied into the verdict as description
 CUT_ARMS = ("vis_A_comment_only", "inv_A_accidental")
+# [review3 B-1, Dec 4 2026] and, per arm, the items the other-name rule left out (they or their thread's post
+# carry the findable token of another listed name); since that date the rule is the same in both arms
 CUT_FIELDS = ("reply_cut", "threads", "replies", "outsider_replies_exposed_by_earlier_comment_left_out",
               "regular_replies_exposed_by_earlier_comment_left_out", "threads_with_outsider_reply_only_after_the_cut",
               "threads_with_regular_reply_only_after_the_cut", "threads_where_the_cut_falls_within_7_days",
@@ -70,7 +78,7 @@ CUT_FIELDS = ("reply_cut", "threads", "replies", "outsider_replies_exposed_by_ea
 # [review lamp-7] the registered run. Hashes as in the predictions file (scripts: sha256 with CRLF read as LF).
 NBOOT = 10000
 SEED = 20260930
-M1_SEP_SHA256 = "32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db"
+M1_SEP_SHA256 = "d47ff209286338b813d5e3ec4aabd5e022a74ac6a45ec0d52d5da36ca833a3a3"
 # [review2 B5, Dec 3-4 2026] the first-seen index module given as --index. It answers every "new to the sub"
 # question and was pinned by nothing. sha256 of the file with CRLF read as LF, as m1_sep.py records it.
 INDEX_SHA256 = "862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070"
@@ -85,6 +93,12 @@ ITEMS_FROM = "2026-11-17T05:00:00+00:00"            # 2026-11-17 00:00 US Easter
 NOV_DUMP_BY = "2027-01-15T00:00:00+00:00"           # no November dump by then: unscorable (nothing to score here)
 DEC_DUMP_BY = "2027-02-15T00:00:00+00:00"           # no December dump by then: fallback 2 may run
 JAN_DATA_BY = "2027-03-15T00:00:00+00:00"           # no January dump or January index by then: fallback 1 may run
+# [review3 B-2, Dec 4 2026] A next-month reply source must cover the next month's first 7 days whole: an item of
+# a month's last second counts replies through the last second of the next month's 7th day. The reply pass keeps
+# every direct reply dated in the next month, so in a complete folder the first row falls on the 1st and the last
+# row on the 8th or later.
+NEXT_FIRST_ROW_WITHIN_DAYS = 1                      # the first row is dated on the next month's first day (UTC)
+NEXT_LAST_ROW_AFTER_DAYS = 7                        # the last row is dated after the end of its 7th day (UTC)
 # name, months read, item range (UTC), months whose next-month replies to comment items were supplied,
 # [review2 S1] days of the item window in each month, [review2 B1] earliest start of the run (None = any time)
 WINDOWS = (
@@ -132,6 +146,12 @@ def when(x):
     return t if t.tzinfo is not None else None
 
 
+def next_month_start(ym):
+    """'2026-12' -> 2027-01-01 00:00 UTC."""
+    y, mo = int(ym[:4]), int(ym[5:7])
+    return datetime.datetime(y + mo // 12, mo % 12 + 1, 1, tzinfo=datetime.timezone.utc)
+
+
 def check_run(res):
     """[review lamp-7] -> (window name, None) when res is the registered run; else (window name or None, the reason
     it is not scored)."""
@@ -172,6 +192,22 @@ def check_run(res):
         if type(rows) is not int or rows <= 0:
             return name, (f"not scored: the next-month reply source for {m} is absent or empty in the results "
                           f"(rows: {rows!r})")
+        # [review3 B-2, Dec 4 2026] and it covers the 7 days: "rows > 0" alone let a next-month dump that was cut
+        # short (the review's case: January rows up to Jan 2 only) score as the full window, with the last-week
+        # items counted on part of their replies. The first and last row times are the ones m1_sep.py records.
+        nm = next_month_start(m)
+        lo = when(get(res, "data_coverage", "next_replies", m, "created_utc_min"))
+        hi = when(get(res, "data_coverage", "next_replies", m, "created_utc_max"))
+        if lo is None or hi is None:
+            return name, (f"not scored: the next-month reply source for {m} has no readable first and last row "
+                          "time in the results (created_utc_min, created_utc_max)")
+        if not (nm <= lo < nm + datetime.timedelta(days=NEXT_FIRST_ROW_WITHIN_DAYS)):
+            return name, (f"not scored: the next-month reply source for {m} starts at {lo.isoformat()}, not on "
+                          f"{nm.date().isoformat()} (UTC), the first day of the next month")
+        if hi < nm + datetime.timedelta(days=NEXT_LAST_ROW_AFTER_DAYS):
+            return name, (f"not scored: the next-month reply source for {m} stops at {hi.isoformat()}, before the "
+                          f"end of the next month's 7th day (UTC); the 7 days of the month's last items are not "
+                          f"all there (a dump cut short?)")
     for m, days in want_days.items():
         cov = get(res, "data_coverage", "months", m)
         have, empty = get(cov, "item_window_days"), get(cov, "item_window_days_with_no_trigger_row")
@@ -199,23 +235,32 @@ def score(res, r0=R0, alpha=ALPHA, check=True):
 
     if check:
         out["window"], why = check_run(res)
+        # [review3 S-2, Dec 4 2026] says in the output which kind of "unscorable" this is: True = the run was
+        # refused before any number was read (not the verdict); False = the check passed, what follows is the verdict
+        out["refused_before_scoring"] = bool(why)
         if why:
             return unscorable(why)
         out["run_started_utc"] = get(res, "run", "started_utc")
         out["data_read"] = {                         # [review2 S1] shown beside the verdict
             "next_month_reply_rows": {m: get(v, "rows")
                                       for m, v in (get(res, "data_coverage", "next_replies") or {}).items()},
+            "next_month_reply_first_and_last_row": {                                        # [review3 B-2]
+                m: [get(v, "created_utc_min"), get(v, "created_utc_max")]
+                for m, v in (get(res, "data_coverage", "next_replies") or {}).items()},
             "lookback_days_with_no_trigger_row": {m: get(v, "lookback_days_with_no_trigger_row")
                                                   for m, v in (get(res, "data_coverage", "months") or {}).items()}}
     # [review2 B3, Dec 4 2026] what the cut removed in each arm, shown beside the verdict (description; no rule
     # reads it). The predictions file promised these numbers "beside the result" and nothing printed them.
     arms = get(res, "tables", PATH[1], "arms")
     left = get(res, "tables", PATH[1], "items_left_out_thread_already_findable")
+    other = get(res, "tables", PATH[1], "items_left_out_names_another_listed_name")     # [review3 B-1]
     out["cut"] = {"contrast": get(res, "tables", PATH[1], "tier_a_only", "comment_only_thread", "cut"),
                   "arms": {a: dict({k: get(arms, a, k) for k in CUT_FIELDS},
                                    # an arm the item rule left nothing out of is not listed in the table: 0
                                    items_left_out_thread_already_findable=(get(left, a, "items") or 0)
-                                   if isinstance(left, dict) else None)
+                                   if isinstance(left, dict) else None,
+                                   items_left_out_names_another_listed_name=(get(other, a) or 0)
+                                   if isinstance(other, dict) else None)
                            for a in CUT_ARMS}}
     lv = block(res)
     if lv is None or "similar_sub" not in lv:

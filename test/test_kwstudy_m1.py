@@ -218,7 +218,9 @@ class Finding4Exposure(M1Base):
         res, _ = self.run_world(w, StubIndex(lambda *a: True))
         arms = res["tables"]["comment|hasan|s1"]["arms"]
         self.assertEqual(arms["vis_on_comment_only"]["threads"], 1)
-        self.assertEqual(arms["vis_on_comment_only"]["label"], "comment search unconfirmed (step zero part 4)")
+        # [review3 B-3, Dec 4 2026] the label said "comment search unconfirmed (step zero part 4)" until part 4 was done
+        self.assertEqual(arms["vis_on_comment_only"]["label"],
+                         "rests on comment search (step zero part 4, confirmed Dec 4 2026)")
         self.assertEqual(arms["vis_on"]["threads"], 0)
 
     def test_reply_after_a_visible_comment_leaves_the_invisible_arm(self):
@@ -445,7 +447,8 @@ class MonthAndSeal(M1Base):
             self.assertFalse(self.m.test_lock_status(d)[0])                              # no file
             os.makedirs(os.path.join(d, "docs")); os.makedirs(os.path.join(d, "scripts", "kwstudy"))
             f = os.path.join(d, self.m.PREDICTIONS_FILE)
-            open(f, "w").write("x")
+            # [review3 S-3, Dec 4 2026] the file must name the running script by its sha256 (it was just "x")
+            open(f, "w").write("x " + self.m.script_sha256() + "\n")
             run = lambda *c: subprocess.run(["git", "-C", d, *c], capture_output=True, check=True)
             run("init", "-q"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "0")
             self.assertFalse(self.m.test_lock_status(d)[0])                              # not committed

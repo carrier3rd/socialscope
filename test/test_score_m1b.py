@@ -34,7 +34,11 @@ def res(sim_n=200, vis_n=1000, rr=1.5, lo=1.1, hi=2.0, p=0.01, same=None, vis_wi
         "outsider_flag": {"coverage_biased": False},
         "run": {"started_utc": started},
         "data_coverage": {"months": {"2026-10": day(0), "2026-11": day(14), "2026-12": day(31)},
-                          "next_replies": {"2026-11": {"rows": 4000}, "2026-12": {"rows": 3500}}},
+                          # [review3 B-2] first and last row time of each next-month folder, as m1_sep.py records them
+                          "next_replies": {"2026-11": {"rows": 4000, "created_utc_min": "2026-12-01T00:00:07+00:00",
+                                                       "created_utc_max": "2026-12-31T23:58:00+00:00"},
+                                           "2026-12": {"rows": 3500, "created_utc_min": "2027-01-01T00:00:02+00:00",
+                                                       "created_utc_max": "2027-01-31T23:59:59+00:00"}}},
         "frozen": {"script_sha256": S.M1_SEP_SHA256, "index_module_sha256": S.INDEX_SHA256,
                    "terms_file_sha256": S.TERMS_SHA256, "cfg_sha256": S.CFG_SHA256,
                    "utility_bots": {"file_sha256": S.BOTS_SHA256}}}
@@ -262,6 +266,62 @@ class Score(unittest.TestCase):
         s = S.score(r)
         self.assertEqual(s["outcome"], "hit")
         self.assertEqual(s["data_read"]["lookback_days_with_no_trigger_row"]["2026-10"], ["2026-10-25"])
+
+    def test_a_refused_run_is_told_apart_from_a_scored_unscorable(self):   # [review3 S-2, Dec 4 2026]
+        refused = [res(), res(), fallback(1, started="2027-03-01T00:00:00+00:00"), res(), res(), {}]
+        refused[0]["frozen"]["script_sha256"] = "0" * 64
+        refused[1]["months"] = ["2026-11", "2026-12"]
+        refused[3]["data_coverage"]["next_replies"]["2026-12"]["created_utc_max"] = "2027-01-02T00:00:00+00:00"
+        refused[4]["data_coverage"]["months"]["2026-12"]["item_window_days_with_no_trigger_row"] = ["2026-12-10"]
+        for r in refused:
+            s = S.score(r)
+            self.assertEqual((s["outcome"], s["refused_before_scoring"]), ("unscorable", True), s["why"])
+            self.assertRegex(s["why"], r"^(not the registered run|not scored): ")
+            self.assertNotIn("matched_inv_threads", s)
+        s = S.score(res(sim_n=149))                                # scored, and under the minimum: a final verdict
+        self.assertEqual((s["outcome"], s["refused_before_scoring"]), ("unscorable", False))
+        self.assertNotRegex(s["why"], r"^(not the registered run|not scored)")
+        self.assertFalse(S.score(res())["refused_before_scoring"])
+        self.assertNotIn("refused_before_scoring", S.score(res(), check=False))
+
+    def test_a_next_month_reply_source_cut_short_is_unscorable(self):  # [review3 B-2, Dec 4 2026]
+        def why(month, **times):
+            r = res()
+            r["data_coverage"]["next_replies"][month].update(times)
+            s = S.score(r)
+            if s["outcome"] != "unscorable":
+                return None
+            self.assertEqual(s["window"], "Nov 17 - Dec 31, with January replies")
+            self.assertNotIn("rr_mh", s)                           # stopped before reading the number
+            return s["why"]
+        # the review's case: the January dump stops on Jan 2 (it scored as the full window before this check)
+        self.assertIn("reply source for 2026-12 stops at 2027-01-02", why("2026-12", created_utc_max="2027-01-02T23:59:59+00:00"))
+        # the last counted second is the last second of the 7th day: a folder must reach past it
+        self.assertIn("stops at", why("2026-12", created_utc_max="2027-01-07T23:59:59+00:00"))
+        self.assertIsNone(why("2026-12", created_utc_max="2027-01-08T00:00:00+00:00"))
+        self.assertIn("stops at", why("2026-11", created_utc_max="2026-12-06T12:00:00+00:00"))
+        self.assertIsNone(why("2026-11", created_utc_max="2026-12-08T00:00:00+00:00"))
+        # it must start on the next month's first day: a folder that starts late, or holds another month's rows
+        self.assertIn("starts at", why("2026-12", created_utc_min="2027-01-02T00:00:00+00:00"))
+        self.assertIn("starts at", why("2026-12", created_utc_min="2026-12-31T23:59:59+00:00"))
+        self.assertIn("starts at", why("2026-11", created_utc_min="2027-01-01T00:00:00+00:00"))
+        self.assertIsNone(why("2026-12", created_utc_min="2027-01-01T23:59:59+00:00"))
+        self.assertIsNone(why("2026-12", created_utc_min="2026-12-31T19:00:00-05:00"))    # the same instant as Jan 1 00:00 UTC
+        for bad in (None, "", "2027-01-01T00:00:00", 1798761600, True):                  # no readable time: not scored
+            self.assertIn("first and last row", why("2026-12", created_utc_min=bad), bad)
+            self.assertIn("first and last row", why("2026-11", created_utc_max=bad), bad)
+        r = res(); del r["data_coverage"]["next_replies"]["2026-11"]["created_utc_max"]
+        self.assertIn("first and last row", S.score(r)["why"])
+        s = S.score(res())                                         # a full folder is accepted, and its times are shown
+        self.assertEqual(s["outcome"], "hit")
+        self.assertEqual(s["data_read"]["next_month_reply_first_and_last_row"]["2026-12"],
+                         ["2027-01-01T00:00:02+00:00", "2027-01-31T23:59:59+00:00"])
+        r = fallback(1)                                            # fallback 1 reads December's folder only
+        self.assertEqual(S.score(r)["outcome"], "hit")
+        r["data_coverage"]["next_replies"]["2026-11"]["created_utc_max"] = "2026-12-03T00:00:00+00:00"
+        self.assertIn("stops at", S.score(r)["why"])
+        self.assertEqual(S.next_month_start("2026-11").isoformat(), "2026-12-01T00:00:00+00:00")
+        self.assertEqual(S.next_month_start("2026-12").isoformat(), "2027-01-01T00:00:00+00:00")
 
     def test_pinned_hashes_match_the_files(self):                  # [review lamp-8]
         self.assertEqual(S.M1_SEP_SHA256, lf_sha("scripts", "kwstudy", "m1_sep.py"))

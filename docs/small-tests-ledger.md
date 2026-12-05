@@ -1,0 +1,87 @@
+# Small-tests ledger (started Dec 5 2026)
+
+One list of every pattern test tried in the small-tests program, kills included, so the number of attempts is
+always visible. A test is "kept" only if it holds on a month it never touched. Nothing here is a prediction; each
+test gets its own `*-predictions.md` file, committed before its scoring month is read.
+
+## Rules
+- **Develop on old months, score on a fresh one.** Building, tuning and planted-campaign checks use months already
+  read. The scoring month is one no test in this ledger has read, outside the keyword study's test window (or used
+  only after that study is scored).
+- **Every try gets a row**, including abandoned and failed ones. Rows are never deleted; a killed test says why.
+- **Clues and leads.** Population ("shape") tests are clues. One clue is a coincidence; two independent clues on
+  the same place and time are a lead. Leads narrow to accounts, which get account-level tests.
+- **Guardrail.** An account-level check must use evidence, or a time period, not used to pick the accounts.
+  Otherwise it re-finds the selection.
+- **Circular labels.** Each row names its label sources and says where a label was made from the same trait the
+  test measures (e.g. Bot Bouncer group rules use account-age windows and comment length; brigade studies that
+  found brigades by arrival timing).
+- **Privacy.** Results are published in aggregate only. No per-account human, paid or harassment labels are
+  published. The only per-account label that can ever go public is "listed as a bot by Bot Bouncer", under the
+  existing bot-publishing rule.
+
+## Tags: what each test can catch
+Every row carries one or more of these:
+- **bot**: automated accounts.
+- **human**: real people coordinating on their own (brigades, raids, pile-ons, fandom campaigns).
+- **paid**: real people coordinating as a job (troll farms, paid campaigns). Published work separates these
+  from organic groups mainly by office-hours/weekday rhythm, batch-created accounts and tight co-action
+  (see the reference list below).
+
+A test tagged for one kind can still fire on another; the tag says what it is built and validated for.
+
+## Ledger
+
+| ID | Test | Catches | Level | Status | Label sources / circularity | Notes |
+|---|---|---|---|---|---|---|
+| ST-01 | Timing rhythm: posting evenly across the seconds of a minute; office-hours, weekday rhythm in one time zone | bot, paid | clue + account | **next to build** | Bot Bouncer bans (rhythm is not one of its rules: fair); Reddit 2018 troll-farm list for "paid" | Best-supported shape test (Zhang & Paxson 2011). Office-hours part from Zannettou 2019, Keller 2020 / Schoch 2022. |
+| ST-02 | Co-reply: the same accounts repeatedly replying to the same comments within a window | bot, human, paid | clue + account | queued | Kumar 2018 mobilizations (not circular for co-reply); troll-farm list | Cima et al. 2024 co-actions. Recurs in 3+ studies as "the group talks inward". |
+| ST-03 | Trigger → arrival: a link or callout elsewhere, then a wave of outsiders in the target thread | human | clue | queued | Kumar 2018 **circular** (arrival is its label); test against independently labelled groups only | Builds on the brigade alarm (v1 scored Nov 5; v2 predictions Nov 5). Strongest recurring trait across studies. |
+| ST-04 | Few hubs: a small set of accounts or communities starts most mobilizations | human, paid | clue | queued | Kumar 2018 (sources, not timing: fair); Datta & Adar 2019 (votes) | 1% of sources start 74% of hostile mobilizations (Kumar). |
+| ST-05 | Pile-on concentration: many unrelated accounts hitting one person's comments in a short window | human | clue | queued | Kumar, Hancock, Thomas, Durumeric 2023 (toxicity label) | Aggregate only. |
+| ST-06 | Shared talking points across accounts at the same time | bot, human, paid | clue | queued | earlier talking-points v2 work | See talking-points-v2-predictions.md. |
+| ST-07 | Account-age mix: a spike of new accounts among participants | bot, paid | clue | build with caution | Bot Bouncer group rules **circular** (age windows) | Contradicts across studies for humans (troll farm made in one burst; Gamergate accounts older than average). Not a human test. |
+| ST-08 | Burst shape: how fast activity rises and decays | bot, human, paid | clue | build with caution | Varol 2017 (Twitter labels) | News days and r/popular make the same shape. |
+| ST-09 | Hostile-language rise in the target thread | human | clue | queued | partly circular in Kumar and Hine (hostility in the label) | Aggregate only. |
+| ST-10 | Sockpuppets: one person, several accounts (style, shared hours, never active at the same moment) | human | account | later | none yet | Account-level only; private. |
+| ST-11 | Comment length | bot | clue | weak / caution | Bot Bouncer group rules **circular** (body length) | Direction inconsistent across studies. |
+| ST-12 | Heavy tails / Benford | bot | context | data check only | none | Weak evidence; use as a data-quality check. |
+| BK-01 | Bucketing: put accounts that reach the account stage into bot / paid / human / unclear | bot, human, paid | account | **design draft below** | see below | The program's last step. |
+
+## BK-01 bucketing (design draft, not frozen)
+Goal: for accounts that reach the account stage through two or more independent clues, say which kind of
+coordination they look like: **bot**, **paid**, **human**, or **unclear**. "Unclear" is a real answer, not a failure,
+and covers hybrids (people using bots, hijacked or bought accounts).
+
+Signals that separate the kinds, all from published work:
+- *bot vs person:* second-of-minute uniformity, no daily sleep gap, template text, inhuman reply speed.
+- *paid vs organic:* office-hours, weekday rhythm with a weekend drop; batch-created accounts; tight co-action
+  (same item within about 60 s) with the same group across unrelated topics; posting more than commenting.
+- *organic:* activity follows the trigger or event, evenings and weekends; a long ordinary history in a home
+  community; an ordinary member elsewhere.
+
+Reference groups for checking it (each a label made independently of these signals, except where noted):
+- **bot**: Bot Bouncer bans, leaving out bans made by group rules for the age and length signals.
+- **paid**: Reddit's 2018 list of 944 troll-farm accounts (335 posted; 2015-18), rebuilt from the archive. Small
+  and old: a weak reference. Twitter campaign data (Keller 2020) for traits only.
+- **human**: participants in Kumar 2018 mobilizations rebuilt from their post IDs. Arrival timing must not be a
+  bucketing signal when checking against this group, because it is how they were found.
+
+How it is scored: precision and recall per bucket on reference accounts held back from development; the bar each
+bucket must clear is set in its predictions file before scoring. A bucket that misses its bar is not used.
+
+Limits stated up front: the paid reference is one state farm from years ago, so a "paid" bucket may only learn what
+that farm looked like. There is no public reference list of organic human brigaders; the human group is rebuilt by
+us from a study's events.
+
+## Reference data held (private copies; not redistributed)
+Downloaded Dec 5 2026 with the owner's yes:
+- Kumar, Hamilton, Leskovec, Jurafsky 2018, SNAP Reddit hyperlink network and conflict files (ODC PDDL).
+- Cerulli et al. 2026, "The Big Ban Theory" dataset, community-ban and migration parts (CC BY-NC-ND 4.0; hashed
+  users; research use, no re-identification).
+- Keller, Schoch, Stier, Yang 2020, OSF replication archive (anonymized).
+
+## Before this ledger
+Earlier tests of the same kind, counted here so the record of attempts is complete: brigade alarm v1 (scored Nov 5
+2026: 3 hits, 1 partial, 2 misses), brigade alarm v2 (predictions Nov 5 2026), talking-points v2 (predictions Nov 2
+2026), and the keyword-hunting study's frozen Lamp test (Dec 5 2026).

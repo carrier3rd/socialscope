@@ -39,12 +39,13 @@ the deviation versions of prediction 2 are scored "missed".
 Read by the owner on Dec 4 2026, about 8:00-8:45 PM ET, from a sheet showing the 42 accounts flagged under A and
 not banned, sorted by name, each with its own posts and comments up to Nov 3 2026, with no score, rank or version.
 The key to version B membership was not seen before the read was finished; it was matched afterwards. One account
-was left unmarked and is counted as not read. Usernames and notes stay private.
+was left blank on the sheet; the owner gave it as "no" a few minutes later, after the key had been matched (it is not
+in version B, and one more "no" cannot raise the share). Usernames and notes stay private.
 
 5. Registered: **unscorable (frozen file lost)**.
    - Deviation (rebuilt Nov 28, not the frozen scores): version A (42 flagged, not banned): **missed**. Judged
-     hijacked solicitation accounts 1/41 = 2.4% (95% Wilson CI 0.4%-12.6%); predicted at least one third. With the
-     unmarked account counted as "yes" it would be 2/42, still missed.
+     hijacked solicitation accounts 1/42 = 2.4% (95% Wilson CI 0.4%-12.3%); predicted at least one third. Without the
+     late mark it is 1/41 (0.4%-12.6%); with that account as "yes" it would be 2/42; missed either way.
    - Deviation (rebuilt Nov 28, not the frozen scores): version B (the top 22, all read): **missed**. 1/22 = 4.5%
      (95% Wilson CI 0.8%-21.8%).
 

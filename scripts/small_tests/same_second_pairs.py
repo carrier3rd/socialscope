@@ -15,7 +15,7 @@ about half of its comments are co-posted (as in the Keller 2020 confirmed campai
 Reports in aggregate only: real accounts flagged (no names), planted accounts flagged (recall), and the same real-
 account count after re-drawing every real comment's second within its minute (chance level).
 
-Usage: python -I same_second_pairs.py OUT.json WEEK_DIR
+Usage: python -I same_second_pairs.py OUT.json WEEK_DIR [WEEK_DIR ...]  (several weeks = month window)
 """
 import json
 import math
@@ -187,9 +187,14 @@ def flag_cores(rows):
     return set(adj), sorted(comps, reverse=True)
 
 
-def plant(rows, rnd, n_ops, size, events, mode, jitter, tag):
+def plant(rows, rnd, n_ops, size, events, mode, jitter, tag, times=None):
+    """times: if given (several non-adjacent weeks), event and solo times are drawn from real comment times so that
+    planted activity only falls where there is background; otherwise uniform between first and last comment."""
     t0 = min(t for _, t in rows)
     t1 = max(t for _, t in rows)
+
+    def draw():
+        return rnd.choice(times) if times else rnd.randrange(t0, t1)
     planted = []
     names = set()
     for o in range(n_ops):
@@ -197,7 +202,7 @@ def plant(rows, rnd, n_ops, size, events, mode, jitter, tag):
         names.update(accts)
         made = 0
         while made < events:
-            t = rnd.randrange(t0, t1)
+            t = draw()
             local = t + OFFSET_H * 3600
             if (local // 86400 + 3) % 7 >= 5 or not 9 <= (local % 86400) // 3600 < 18:  # 1970-01-01 was a Thursday
                 continue
@@ -207,17 +212,22 @@ def plant(rows, rnd, n_ops, size, events, mode, jitter, tag):
         per = len(planted) // max(1, size * n_ops)
         for u in accts:
             for _ in range(per):
-                planted.append((u, rnd.randrange(t0, t1)))
+                planted.append((u, draw()))
     return rows + planted, names
 
 
 def main():
-    out, week = sys.argv[1], sys.argv[2]
+    # Several WEEK_DIRs (Dec 5 2026, "month window"): weeks are pooled, events per week are multiplied by the
+    # number of weeks, and planted times are drawn from real comment times.
+    out, weeks = sys.argv[1], sys.argv[2:]
     rows = []
-    for zp in sorted(Path(week).glob("*_comments_*.zip")):
-        rows += load(zp)
+    for week in weeks:
+        for zp in sorted(Path(week).glob("*_comments_*.zip")):
+            rows += load(zp)
+    nweeks = len(weeks)
+    times = [t for _, t in rows] if nweeks > 1 else None
     real_accounts = {u for u, _ in rows}
-    res = {"week": Path(week).name, "comments": len(rows), "accounts": len(real_accounts),
+    res = {"week": "+".join(Path(w).name for w in weeks), "weeks": nweeks, "comments": len(rows), "accounts": len(real_accounts),
            "min_obs": MIN_OBS, "alpha": ALPHA}
 
     f3, c3 = flag_cores(rows)
@@ -241,7 +251,7 @@ def main():
     for name, n_ops, size, events, mode, jitter in SCENARIOS:
         for seed in (1, 2, 3):
             r = random.Random(100 + seed)
-            allrows, names = plant(rows, r, n_ops, size, events, mode, jitter, name)
+            allrows, names = plant(rows, r, n_ops, size, events * nweeks, mode, jitter, name, times)
             _, accts_p, comps_p, _ = flag(allrows)
             got = len(accts_p & names)
             real_flagged = len(accts_p - names)

@@ -149,3 +149,37 @@ What it says:
 - Real comments within 10 s of each other were mostly in different subreddit files (14% same file), median gap 5 s.
 Next (v4c): set the edge cut so the hour null flags 0 (per-pair correction, or a cut taken from the null run), then
 check that planted recall survives. Run time ~25 min (W = 10) and ~50 min (W = 30) on the PC.
+
+## Dec 5 2026: ST-13 v4c, at least 3 co-postings per pair + cut chosen on shuffled data (W = 10)
+Script: scripts/small_tests/same_window_calib.py (rule committed in 8998c36 before the run). Same three dev weeks
+and planted scenarios as v4b. A pair counts only with >= 3 comment pairs within 10 s; the per-pair cut is the
+loosest value in a fixed grid (1e-3 down to 1e-20) at which six shuffled copies of the real data (seconds re-drawn
+within the minute, seeds 1-3, and within the hour, seeds 1-3) all flag 0 accounts.
+
+Chosen cut: 1e-3, the loosest value in the grid. Every shuffled copy flags 0 at every cut in the grid; the 3-co-posting
+minimum alone removed v4b's chance groups (123 accounts in its hour null). Since the grid stopped at 1e-3, a looser
+cut was never tried.
+
+| at cut 1e-3 | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| shuffled copies (6), accounts flagged | 0 | 0 | 0 |
+| real comments, accounts flagged | 0 | | |
+| 10 accounts, 90 events | 100% | 100% | 100% |
+| 30 accounts, 240 events | 97% | 97% | 100% |
+| 10 accounts, 30 events (sparse) | 0% | 0% | 100% |
+| 30 accounts, +-5 s jitter | 80% | 100% | 100% |
+| 30 accounts, +-10 s jitter | 73% | 93% | 87% |
+| 30 accounts, +-30 s jitter | 0% | 0% | 0% |
+No planted run flags any real account.
+
+What it says:
+- On these dev weeks v4c is clean: 0 real accounts and 0 in any shuffled copy, while still finding busy planted
+  operations, exact or with up to +-10 s of delay. That is what v3 (exact second only) could not do.
+- The sparse operation is now hit or miss (1 of 3 seeds): with ~3 co-postings per pair over three weeks, many of its
+  pairs fall under the 3 minimum. v3 found it 90-100% when the times were exact.
+- +-30 s delay beats it (not tried at W = 30; v4b showed that window floods with real accounts).
+- Stricter cuts only cost recall (from 1e-5 the medium operations start to drop), so 1e-3 is also the useful cut.
+- Caveat: six shuffled copies with 0 flags bound the false-alarm rate only loosely, and the minimum and the cut were
+  chosen on these weeks. The fair check is a frozen rule run once on a fresh month (small-tests ledger, open item).
+Run time about 35 min on the PC; pair tables (integer ids only, no usernames) in
+C:\Users\carri\socialscope_data\small_tests\st13_v4c_w10.

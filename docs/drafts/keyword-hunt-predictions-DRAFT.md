@@ -1,16 +1,16 @@
 # Lamp (M1b): prediction to be frozen — DRAFT, not yet the frozen file
 
-> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review, and on Dec 4 2026 so
-> that the cut is the same in both arms (owner decision; see "Changed Dec 4 2026" below).** The freeze is the
-> commit of this text as `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this
-> box (the test lock refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has
-> been read.
+> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review, on Dec 4 2026 so that
+> the cut is the same in both arms (owner decision; see "Changed Dec 4 2026" below), and on Dec 4 2026 after the
+> third independent review (see "Changed in review 3").** The freeze is the commit of this text as
+> `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this box (the test lock
+> refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has been read.
 >
 > **The freeze waits for:**
-> 1. *Step zero part 4 (comment search).* The owner is doing it by hand. Until it is recorded, the claim that a
->    name search finds a comment rests on post search only.
-> 2. A third independent review. (The development run of this code was done on Dec 4 2026: see "Basis". It
->    leaves 4,338 matched findable threads pooled; every practice window is undetermined.)
+> 1. *Step zero part 4:* the next-morning re-search of round 1 (the word alone, and the word with `subreddit:`)
+>    is recorded. Round 1 itself was done on Dec 4 2026: see "What "findable" rests on".
+> 2. *A development rerun under this code.* The numbers in "Basis" were made on Dec 4 2026, before the third
+>    review's change to the findable arm (the other-name rule); they are to be replaced by a rerun.
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
 > no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
@@ -23,8 +23,15 @@
 > then the outsider ratio was above 1 even with no effect at all. The requirement that outsiders also beat
 > regulars stays, as a second guard. The two script hashes below changed with it.
 >
-> **Not yet built or checked:** the two next-month reply folders and the January 2027 first-seen index. (Checked
-> Dec 3-4 2026: the October 2026 first-seen index on the server lists posts and comments as complete.)
+> **Changed in review 3 (Dec 4 2026):** a comment that also carries the findable form of another listed name is
+> now left out of the findable arm as it always was of the unfindable arm (until then a no-effect world could score
+> as a hit); the scorer refuses a next-month reply folder that is cut short; the test lock opens only for a file
+> that names `m1_sep.py` by its hash; step zero part 4 is recorded; the rules for which run is the verdict, and for
+> a run that fails, are spelled out. The two script hashes below changed with it.
+>
+> **Not yet built or checked:** the November and December 2026 filter output, the November 2026, December 2026 and
+> January 2027 first-seen indexes, and the two next-month reply folders. (Checked Dec 3-4 2026: the October 2026
+> first-seen index on the server lists posts and comments as complete.)
 
 ## The question
 
@@ -41,9 +48,19 @@ the result is a hit only if the outsider ratio is above 1 *and* above the same r
   redefined on comments", owner decisions Dec 3 2026).
 - **Arms:** findable (`vis_A_comment_only`) against accidental unfindable spellings, misspellings and glued forms
   with no deliberate dodge spellings (`inv_A_accidental`). Target: the name the S1 search string finds (Hasan).
-  S1 exclusions applied. An unfindable comment is left out if it, or its thread's post, carries the findable form
-  of another listed name. A comment whose only form of the name is an untested one (a plural, a camelCase join)
-  is in neither arm. One thread can be in both arms, with a different counted comment in each.
+  S1 exclusions applied. One thread can be in both arms, with a different counted comment in each.
+  - *Which arm a comment is in.* A comment that carries the findable form is findable, whatever else it holds.
+    A comment without it that carries a form step zero did not test (a plural, a camelCase join) is in neither
+    arm, even if it also carries an unfindable spelling. The rest, with an unfindable spelling, are unfindable.
+  - *Another listed name, the same rule in both arms (changed Dec 4 2026, third review).* A comment is left out
+    of either arm if it, or its thread's post, carries the findable form of another name on the study's list (the
+    seven other targets and the four comparison names in `m1_sep.py`). Until Dec 4 2026 only the unfindable arm
+    had this rule; see "Limits".
+  - *Dodge spellings, one arm only, on purpose.* A comment with a deliberate dodge spelling is left out of the
+    unfindable arm, because that arm is meant to hold people who missed the findable spelling by accident, not
+    people avoiding it. There is nothing to mirror in the findable arm: a comment that carries the findable form
+    is found by the search whatever else it holds, so it stays in the findable arm even if it also holds a dodge
+    spelling. How many findable counted comments do so is not reported.
 - **The cut, the same in both arms (changed Dec 4 2026, owner decision).** Once a comment in a thread carries
   the findable name, the thread can be found by a name search. Two rules follow. They apply to the findable arm
   exactly as to the unfindable arm:
@@ -86,6 +103,32 @@ the result is a hit only if the outsider ratio is above 1 *and* above the same r
   has not joined, so there is no Holm correction: each test is one-sided at 0.05. The hit needs both tests to
   pass; requiring both cannot raise the chance of a false hit.
 
+## What "findable" rests on (step zero)
+
+"Findable" means: Reddit's own search, on its Comments tab, returns the comment for a search of the name. That
+rests on two hand tests by the owner with made-up words in the owner's test subreddit, logged out. Post search:
+Nov 30 2026 (design section 22, parts 1 to 3). Comment search (**step zero part 4**):
+
+- **Dec 4 2026, round 1.** One made-up word, one test sub. A new post that does not hold the word, six comments
+  under it with one spelling each, and one reply to the first comment. Searched logged out on the Comments tab,
+  about 24 minutes after posting.
+  - **Found** by a search for the word: the exact word, the possessive (`Word's`), the underscore form
+    (`word_piker`), the hyphen form (`word-piker`), and the reply (a reply is found like a top-level comment).
+  - **Not found:** a one-letter typo, and the word glued into a longer word (found only by that whole longer
+    word).
+  - `subreddit:` found them and `-subreddit:` removed them: both work on comments.
+  - Sorting by Relevance and by New gave the same set.
+
+  This is the same pattern as post search, and it is the pattern `m1_sep.py` uses.
+- **Not tested:** plurals and camelCase joins (comments whose form of the name is one of these are in neither
+  arm); a name inside a link address; how long a comment stays findable.
+- **The delay.** A first attempt on Dec 3 2026 found nothing 15 minutes after posting; those comments were
+  deleted before they were searched again, so it shows only that search had not picked them up by then. On Dec 4
+  everything was found at about 24 minutes. So a comment becomes findable some minutes after it is written. The
+  cut treats a thread as findable from the second the comment is written (see "Limits").
+- **Still to record before the freeze:** the next-morning re-search of round 1 (the word alone, and the word with
+  `subreddit:`).
+
 ## Outcomes (fixed now)
 
 | Outcome | Rule |
@@ -121,7 +164,9 @@ if the regulars' own ratio is above 1 with one-sided p < 0.05 (regulars favour t
 are above 1. Expected values: outsider ratio about **1.05** (plausible range 0.7 to 1.5); outsiders-over-regulars
 about **1.1** (plausible range 0.75 to 1.6).
 
-Honest odds: hit about 10%, undetermined about 65%, miss about 25%. With the outsider ratio expected near 1, the
+Honest odds, **given that a run is scored and its outcome is not "unscorable"**: hit about 10%, undetermined
+about 65%, miss about 25%. No number is put on "unscorable" (a dump that never appears, or too few threads). With
+the outsider ratio expected near 1, the
 first test passes only if there is a real effect of about 1.3 or more; a miss (upper end below 1.25) is more
 likely with the centre near 1 than near 1.3; fewer findable threads make the interval wider, which keeps most of
 the weight on undetermined.
@@ -129,7 +174,9 @@ the weight on undetermined.
 These values are the owner's choice of Dec 4 2026 ("use your numbers"), made after the development run under the
 same cut in both arms (see "Basis"): pooled outsider ratio 1.08 (0.80-1.53), outsiders-over-regulars 1.10
 (0.81-1.55), regulars 0.99; September 1.10, August 0.80; all undetermined. That run leaves 4,338 matched findable
-threads pooled (1,510 in September), so the cut does not threaten the 300 minimum. Earlier lines, kept for the
+threads pooled (1,510 in September), so the cut does not threaten the 300 minimum. That run predates the
+third review's change (the other-name rule in the findable arm, Dec 4 2026), which makes the findable arm
+smaller; see "Basis". Earlier lines, kept for the
 record: before review 2, outsider ratio about 1.3 (0.9 to 1.8), outsiders-over-regulars about 1.2 (0.8 to 1.7),
 odds 40 / 45 / 15; after review 2's stricter hit rule, odds 30 / 55 / 15. Both rested on development numbers made
 with the cut on the unfindable arm only, which pushed the outsider ratio up.
@@ -143,12 +190,16 @@ with the cut on the unfindable arm only, which pushed the outsider ratio up.
   2026-11, 2026-12. The sealed reserve window (2026-10-06 to 2026-10-19 ET) is never read, and a row from it stops
   the run.
 - **Replies across a month's end.** A comment in a month's last 7 days has part of its 7 days in the next month.
-  Those replies come from one extra pass over the next month's comment dump that keeps every direct reply to the
-  month's last-week trigger posts and comments: a December pass for Nov 24-30 and a January 2027 pass for
-  Dec 25-31. Each such reply is checked against the first-seen index of the month it is dated in, so the January
-  2027 index is needed too. A comment whose 7 days run past the supplied replies, or into a month with no index,
-  is dropped; it is never counted on part of its replies. A next-month folder that holds no reply row stops the
-  run.
+  Those replies come from one extra pass over the next month's comment dump that keeps every direct reply,
+  dated in that next month, to every trigger post and comment of the month: a December pass for November's items
+  and a January 2027 pass for December's. The scored run uses them for the comments of Nov 24-30 and Dec 25-31;
+  it counts a reply only within 7 days of its comment. Each such reply is checked against the first-seen index of
+  the month it is dated in, so the January 2027 index is needed too. A comment whose 7 days run past the supplied
+  replies, or into a month with no index, is dropped; it is never counted on part of its replies. A next-month
+  folder that holds no reply row stops the run. A next-month folder whose first row is not dated on the next
+  month's first day (UTC), or whose last row is not dated after the end of its 7th day, is cut short: the scorer
+  refuses the run (changed Dec 4 2026, third review; until then a January dump that stopped on Jan 2 scored as
+  the full window).
 - **The window that starts Nov 17: a 27-day look-back (owner decision, Dec 3 2026, evening).** Each thread is
   placed in a similar-sub group by the 14-day design window of its first counted reply (of the comment itself when
   it has none), using the subreddit's activity and mention counts in the 28 days before that window. Windows and
@@ -162,29 +213,65 @@ with the cut on the unfindable arm only, which pushed the outsider ratio up.
   the seal ends. So no reply's look-back touches the seal, and the 27-day rule above does not apply to the
   outsider flag. (Checked in the index module and its builder, Dec 3-4 2026: both cut at the seal's exact second,
   and October activity from Oct 20 04:00 UTC on is in the index.)
-- **No-data dates, and which run is the verdict (owner decision, Dec 3 2026).** The Reddit API changes from
-  2027-01-12 put Arctic Shift at risk, so a dump may never appear. A date here means 00:00 UTC on that day.
+- **No-data dates, and which run is the verdict (owner decision, Dec 3 2026; spelled out Dec 4 2026 after the
+  third review).** The Reddit API changes from 2027-01-12 put Arctic Shift at risk, so a dump may never appear. A
+  date here means 00:00 UTC on that day.
   - The November 2026 dump must be there by **2027-01-15**, the December 2026 dump by **2027-02-15**, the January
     2027 dump and the January first-seen index by **2027-03-15**.
-  - **The primary window** (the command below) runs as soon as all its data exist.
-  - **Fallback 1** (items through **2026-12-24**, whose 7 days end inside December) may run only if the January
-    data is not there by 2027-03-15.
-  - **Fallback 2** (items **2026-11-17 to 2026-11-23**, whose 7 days end inside November) may run only if the
-    December dump is not there by 2027-02-15. One week is likely to fall under the minimum of 150 and 300 (the
-    two-week rehearsal check had 245 matched unfindable threads); it is then unscorable.
-  - No November dump by 2027-01-15: **unscorable** (the December windows need November for their look-back).
+  - *"There"* means complete on the server at that moment: for a month, its filter output with a trigger row on
+    every day of the item window; for a next-month reply folder, rows from the next month's first day to past
+    its 7th day; for an index, a manifest that lists posts and comments as complete. Data with a hole in it on
+    its no-data date is not there.
+  - **The primary window** (the command below) is run as soon as all its data are there.
+  - **Fallback 1** (items through **2026-12-24**, whose 7 days end inside December) is run if the January data
+    is not there on 2027-03-15. It is run on that date, or as soon after as the run can be made.
+  - **Fallback 2** (items **2026-11-17 to 2026-11-23**, whose 7 days end inside November) is run if the December
+    dump is not there on 2027-02-15, on that date or as soon after as the run can be made. One week is likely to
+    fall under the minimum of 150 and 300 (the two-week rehearsal check had 245 matched unfindable threads); it
+    is then unscorable.
+  - No November dump on 2027-01-15: **unscorable** (the December windows need November for their look-back).
+  - **The date decides, not the order of arrival.** Data that arrives after its no-data date is not used: the
+    fallback for that date is the run, also when the late data arrives before the fallback has been made or
+    scored.
   - **The first registered run that is scored is the verdict. No second run is scored**, whatever data appears
-    later.
-  - What the code enforces: `m1_sep.py` writes the run's UTC start time into the results, and the scorer answers
-    "unscorable" for a fallback 1 run started before 2027-03-15 or a fallback 2 run started before 2027-02-15.
-    The start time is the running machine's own clock. The other rules are kept by the people running it and
-    are stated beside the result.
+    later. *Scored* means: the scorer's registered-run check passed and it went on to read the numbers. Its
+    answer then stands, whatever it is, "unscorable" for too few threads included.
+  - **A run the scorer refuses is not the verdict and does not use the window up.** The scorer refuses a run
+    before it reads any number. The reason it gives then begins "not the registered run" or "not scored", and
+    its output says `refused_before_scoring: true`. The results file of a refused run is kept and its sha256 is
+    given in the results section; nobody reads a number from it. What happens next depends on the reason:
+    - *"not the registered run"* (a setting, a hash or the window differs from this file, or the start time is
+      missing): the command of this file is run again as written.
+    - *a fallback started before its no-data date:* it is run again on or after that date.
+    - *data missing or with a hole in it* (a day of the item window with no trigger row, which in a real month
+      means missing data; a next-month reply folder that is absent, empty or cut short): that data is not
+      there. If it is made complete before its no-data date, the same window is run again. If it is not, the
+      rule for missing data applies: the fallback for that date, or unscorable when the month is November. A
+      December dump with an empty day on 2027-02-15 therefore leads to fallback 2, wherever in December the
+      day is.
+  - What the code enforces, and what it cannot. `m1_sep.py` writes the run's UTC start time into the results,
+    and the scorer refuses a fallback 1 run started before 2027-03-15 and a fallback 2 run started before
+    2027-02-15. The start time is the running machine's own clock. The scorer cannot know whether an earlier
+    run was already scored, whether data arrived after its no-data date (it accepts a primary run started at
+    any time), or whether an index was complete. Those cases are decided by the dated record, not by code: the
+    job log and status file of every run made, and the scorer's output for every run, refused ones included,
+    are published with the result.
+- **If a run fails (added Dec 4 2026, after the third review).** The month-end part of this code (the next-month
+  reply folders, the next month's index, the reply pass) has run on made-up data only, because the real months
+  do not exist yet. One rule covers a failure after the freeze. A bug that stops a registered run, or a
+  data-preparation step, before any result is written may be fixed once. The fix goes in a dated addendum at the
+  end of this file that shows the whole diff, gives the new hashes of the changed scripts, and states that no
+  output of the test window was read. (`m1_sep.py` writes its results file in one step at its very end, so a run
+  that stops earlier leaves none.) There is no second fix: if the fixed code fails too, the window is unscorable.
+  Any change to the pinned code after a result of a window has been written makes that window unscorable.
 
 ## The test lock: what it covers
 
 `m1_sep.py` refuses every record dated 2026-11-17 00:00 US Eastern or later, in any filter-output stream it reads,
-until this file is committed as `docs/keyword-hunt-predictions.md` with no DRAFT box and with no uncommitted
-change to it or to `scripts/kwstudy`. That is all the lock covers: `m1_sep.py`'s own reads of the filter output.
+until this file is committed as `docs/keyword-hunt-predictions.md` with no DRAFT box, with no uncommitted
+change to it or to `scripts/kwstudy`, and holding the sha256 of the `m1_sep.py` that is running (the first row of
+the table below; added Dec 4 2026, third review: until then any committed file at that path opened the lock).
+That is all the lock covers: `m1_sep.py`'s own reads of the filter output.
 It does not cover the filter pass or the building of the first-seen index, which read the raw months; those
 steps compute no outcome and compare no arms, so they are not a reading of results. The next-month reply pass
 checks the lock itself: it refuses a test-period month until this file is frozen.
@@ -211,7 +298,12 @@ the results file carries (every row but its own) and answers "unscorable" on any
 
 **Stated as text; no script checks these.** The data-preparation scripts live in the private repository. Their
 outputs do not record which script made them (the reply pass's manifest does), so the results section will state
-the hash of each file actually used, and any difference from this table with the reason.
+the hash of each file actually used, and any difference from this table with the reason. The results file does
+not record which data folders were read beyond their names, so the results section will also give, for every
+folder the run read, the sha256 of its `SHA256SUMS` file (of its manifest where a folder has no such file): the
+filter folders of 2026-10, 2026-11 and 2026-12, the two next-month reply folders, and each first-seen index month
+used (2026-10, 2026-11, 2026-12, 2027-01). The index module is told its data folder and its salt by the machine's
+settings, which the results file does not record; the folder is stated beside the result.
 
 | What | File (private repository) | sha256 |
 |---|---|---|
@@ -260,17 +352,25 @@ that the results file comes from this run and answers "unscorable" with the reas
   comparison with the table above);
 - the months, item window and reply months of the command or of fallback 1 or 2;
 - for a fallback, a start time on or after its no-data date;
-- that every next-month reply folder the window needs held rows, and that every day of the item window has at
-  least one trigger row (a day with none means missing data).
+- that every next-month reply folder the window needs held rows, that its first row is dated on the next
+  month's first day and its last row after the end of its 7th day (UTC), and that every day of the item window
+  has at least one trigger row (a day with none means missing data).
 
 The results file also records the commit, the Python and numpy versions, the rows read from each next-month
 folder with their first and last time, and the look-back days with no trigger row. The scorer prints, for each
-arm, what the cut removed and how soon it fell (see "Limits"); no outcome rule reads those numbers.
+arm, what the cut removed and how soon it fell, and how many comments the other-name rule left out (see
+"Limits"); no outcome rule reads those numbers.
 
 ## Basis (development data, already seen)
 
-**Rerun Dec 4 2026 with the code of this file (the same cut in both arms), scored as practice.** All at the
-similar-sub level; p is one-sided.
+> **These numbers predate the third review's fix (Dec 4 2026) and are to be replaced.** They were made with the
+> same cut in both arms, but with the other-name rule on the unfindable arm only: findable comments that also
+> carry another listed name were still counted. The code of this file leaves them out, so the findable arm will
+> be smaller and every ratio below can move. A development rerun under the code of this file is due before the
+> freeze; its numbers go here, and the lines of "The prediction" that quote this table are checked against them.
+
+**Rerun Dec 4 2026 with the same cut in both arms (the code before the third review's fix), scored as
+practice.** All at the similar-sub level; p is one-sided.
 
 | Data | Outsider ratio (95%), p | Regulars' ratio (95%) | Outsiders over regulars (95%), p | Matched unfindable / findable threads | As a verdict under the rule above |
 |---|---|---|---|---|---|
@@ -332,12 +432,38 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
   regulars' replies it removed was not recorded.
 - **Rule 1 makes the findable arm smaller and changes what is in it.** The counted findable comment is now the
   first comment in its thread to carry the findable name. A tier A comment that follows an earlier plain mention
-  of the name is left out, as an unfindable comment after one always was. How many findable threads remain is not
-  known until the development run; under 300 matched findable threads the result is unscorable.
+  of the name is left out, as an unfindable comment after one always was. The Dec 4 2026 development run left
+  4,338 matched findable threads pooled (1,510 in September) under this rule, before the other-name rule below
+  was applied to the findable arm; under 300 matched findable threads the result is unscorable.
+- **The other-name rule was on one arm only until Dec 4 2026 (third review).** A comment that also carries the
+  findable form of another listed name, or sits under a post that does, was left out of the unfindable arm and
+  kept in the findable arm. If such comments draw more outsiders (they may: they can be found by a search for
+  the other name), the outsider ratio is above 1 with no effect of the spelling. On made-up data with no effect,
+  where a quarter of the comments also name another listed person and draw more replies, the outsider ratio came
+  out at 1.53, 1.29 and 1.31 and scored as a hit each time; with the rule in both arms the same data gives 1.10,
+  0.90 and 0.93, no hit. The other names are matched as plain words, and some are ordinary words or first names
+  ("destiny", "ethan", "dave", "hutch"), so the rule also removes comments that use those words for something
+  else, from both arms alike. It makes the findable arm smaller; how much is not known until the development
+  rerun. Each run reports how many comments the rule left out of each arm.
+- **The two spellings are written by different people.** Nobody is assigned a spelling. People who write a handle
+  or misspell the name may differ from people who write it plainly: in who they are, where they post and what
+  they say. Matching on similar subs, depth and thread age removes part of that, and the comparison with regulars
+  removes what moves both kinds of reply alike. What is left cannot be told apart from an effect of search.
+- **A name inside a link address is not seen.** Link addresses are removed before the name is looked for. A
+  comment whose only findable form of the name sits inside a link address is therefore not findable here: with an
+  unfindable spelling in its text it is in the unfindable arm, and it does not make its thread findable for the
+  cut. Whether Reddit's search matches words inside link addresses was not tested (see "What "findable" rests
+  on").
+- **Comment search was tested once.** One made-up word, one test sub, one round at about 24 minutes. A comment
+  is not findable in its first minutes (nothing was found at 15 minutes on Dec 3 2026), while the cut treats a
+  thread as findable from the second a comment carries the name. Replies in those minutes are cut although
+  search could not yet have led to them; this is the same in both arms. How long a comment stays findable is not
+  known.
 - **For comments of Dec 25-31 the cut cannot see January.** The January pass keeps direct replies only, so a
   findable comment written in January is not known and replies after it are still counted. Since Dec 4 2026 this
   holds for both arms alike (before, it worked against a hit).
-- **The effect is uneven by month:** strong in September, absent in August. Only two development months are clean.
+- **The development months disagree.** Under the Dec 4 2026 development run September gives 1.10 and August
+  0.80, both undetermined (under the earlier one-sided cut: 1.74 and 0.92). Only two development months are clean.
 - **June and July cannot feed the comment unit:** they were filtered before the thread-post stream existed, so the
   code cannot confirm a thread's post does not name the target and drops nearly every thread (July: 6). Re-filtering
   would mean downloading the raw months again (about 80 GB each); it was not done.

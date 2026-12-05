@@ -91,3 +91,21 @@ flags. It misses sparse operations (10 events a week) and is beaten by a few sec
 tool-driven operations of the Keller kind, not careful ones. Zero real flags means either none of these 18
 subreddits had such an operation in those weeks, or one is beyond this test. Next: a month-long window (more
 events per pair) and a jitter-tolerant version, which needs its own baseline.
+
+## Dec 5 2026: ST-13 month window (three weeks pooled)
+Same script, now taking several weeks: Aug 18, Sep 8 and Sep 22 2026 pooled (780,745 comments, 97,308 accounts; Aug
+25 left out, most of its files were cut short). Events per week as before, times three; planted times drawn from
+real comment times so nothing lands in the gaps between weeks. The weeks are not adjacent, so this stands in for a
+month rather than being one.
+
+| planted operation (events over three weeks) | v1 pairs | v3 clusters | real accounts flagged (v3) |
+|---|---|---|---|
+| 10 accounts, 90 events | 100% | **100%** | 0 |
+| 30 accounts, 240 events | 33-67% | **100%** | 0 |
+| 10 accounts, 30 events (sparse) | 0-60% | **90-100%** | 0 |
+| 30 accounts, 240 events, +-5 s jitter | 0% | 0% | 0 |
+
+Real comments alone: 0 accounts flagged by any version; with seconds re-drawn, 0.
+What it says: over about a month, v3 finds every exact-second planted operation tried, including the sparse one
+missed in a single week, with no false flags among ~97,000 real accounts. Jitter of a few seconds still beats it.
+Run time about 2 minutes on the PC.

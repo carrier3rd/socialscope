@@ -201,8 +201,8 @@ the results file carries (every row but its own) and answers "unscorable" on any
 
 | What | Checked by | sha256 |
 |---|---|---|
-| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256`, scorer | `32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db` |
-| `scripts/kwstudy/score_m1b.py` | printed by the scorer as `scorer_sha256`, to compare with this line | `04bab4ce3f87f9c59ac2f01cb5cca328f1d35669e0bb1a49ea95195012c01d38` |
+| `scripts/kwstudy/m1_sep.py` | `--expect-script-sha256`, scorer | `d47ff209286338b813d5e3ec4aabd5e022a74ac6a45ec0d52d5da36ca833a3a3` |
+| `scripts/kwstudy/score_m1b.py` | printed by the scorer as `scorer_sha256`, to compare with this line | `53c18c83a68dccf3c64c3dde799730a2f5b3a57528d2e1905e3ce003aded7430` |
 | first-seen index module (`--index`) | hashed by `m1_sep.py` before it is loaded; scorer | `862b892e8e90d626d9b9a791adddc0d24af3e5e94d69c4dd6cd3f077eaf61070` |
 | private terms file | `--expect-terms-sha256`, scorer | `4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41` |
 | term configuration (JSON dump, see above) | `--expect-cfg-sha256`, scorer | `bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49` |
@@ -237,7 +237,7 @@ python -I scripts\kwstudy\m1_sep.py
   --topic-groups <private>\topic_groups_v2.json
   --next-replies 2026-11+comments=<data>\dumps\kwstudy\2026-11_decreplies
   --next-replies 2026-12+comments=<data>\dumps\kwstudy\2026-12_janreplies
-  --expect-script-sha256 32174b4c58cc9f5b58d2aba8ae7132fb4161cd08a1a73cb69f6b968d3dd4b8db
+  --expect-script-sha256 d47ff209286338b813d5e3ec4aabd5e022a74ac6a45ec0d52d5da36ca833a3a3
   --expect-terms-sha256 4c1fa2b8325dac1426a7f2602f80973bce9da4e1d5a5adc54d732b2448110a41
   --expect-cfg-sha256 bd20e3bd0757e600397eac64a5b57bd757e4361c780792351278b7da8bda2c49
   --expect-bots-sha256 44e7e7bfca555d35595e19694fa4ac2726d9d6a3bb302a5d1eec5e9823997198

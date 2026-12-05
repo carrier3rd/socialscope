@@ -312,7 +312,8 @@ Rules for the test:
   in sections 8.2 and 8.3.
 - **Status (Dec 4 2026).** Part 4 was done by hand on Dec 4 2026 and is recorded in section 22: comment search
   matched words as post search does, and `subreddit:` / `-subreddit:` worked on the Comments tab. One made-up word,
-  one test sub, one round about 24 minutes after posting; what it did not test is listed there.
+  one test sub, searched about 24 minutes and about 6 hours after posting (same result both times); what it did
+  not test is listed there.
 - **Dec 3 2026, informal look at item 7 (not part 4).** At Claude's request the owner searched a target name,
   "hassan piker", in Reddit's Comments tab (desktop web, Relevance) and on Bluesky. That broke the rule above
   (non-person test words only); the request was Claude's mistake, recorded here, and the name is not searched
@@ -2621,7 +2622,7 @@ signature is gone. The owner signed off on **seven primaries**: the six of the r
 **K6, home avoidance against matched-volume mentioners** (the "avoids the excluded subs" signature), restored to
 primary. Q1 (query fit against placebo exclusion sets) stays secondary. Multiple-comparison handling covers seven.
 
-### Step zero record, part 4 (comment search), Dec 4 2026 (owner, own public test sub, by hand; round 1 recorded, the next-morning re-search to be added)
+### Step zero record, part 4 (comment search), Dec 4 2026 (owner, own public test sub, by hand; round 1 Dec 4, round 2 Dec 5 2026)
 Parts 1 and 2 used the Posts tab and the All tab only. Part 4 repeats them on the Comments tab: item 7 of the
 step-zero table (do post search and comment search behave the same?). Until Dec 4 2026 this heading read "OPEN".
 
@@ -2651,7 +2652,10 @@ search had not picked them up at 15 minutes. On Dec 4 everything was found at ab
 becomes findable some minutes after it is written, at a delay this test does not pin down. M1's cut treats a thread
 as findable from the second the comment is written.
 
-Still to add here: the next-morning re-search of round 1 (the word alone, and the word with `subreddit:`).
+Round 2 (the later re-search), Dec 5 2026 00:19 ET, about 6 h 15 min after posting, logged out, Comments tab,
+sorted by New (planned for the next morning; the owner ran it that night): the word alone and the word with
+`subreddit:` each found the same five as round 1 (A, B, E, F, G), not C or D. The comments stayed findable for
+at least about 6 hours; longer was not tested.
 
 Consequence: the "following the string" reading of K6, Q1 and Q2 is no longer limited to post triggers by step
 zero, and M1's "exposed" flag is still computed in two versions: token in the post title or body, and token only in
@@ -2891,8 +2895,8 @@ points. Told of them, the owner said "make all fixes". Written into this file De
   dump filter, the next-month reply pass and the index builder are named by hash in the predictions file.
 - **Empty data (S1).** An empty next-month reply folder stops the run; the scorer refuses an empty reply source
   or a day of the item window with no trigger row.
-- **Step zero part 4 (B2)** was done by the owner by hand on Dec 4 2026 (section 22). Left: the next-morning
-  re-search of round 1.
+- **Step zero part 4 (B2)** was done by the owner by hand on Dec 4 2026 (section 22), with the later
+  re-search on Dec 5 2026 (same result at about 6 hours).
 
 | Item | Change | Sections touched |
 |---|---|---|
@@ -2936,8 +2940,8 @@ predictions draft the same day. The predictions draft governs; in short:
   findable whatever else it holds.
 - **Cut-short reply folders (B-2).** The scorer refuses a next-month reply folder whose first row is not dated on
   the next month's first day or whose last row is not dated after the end of its 7th day (UTC).
-- **Step zero part 4 (B-3).** Done Dec 4 2026, recorded in section 22; the next-morning re-search is still to be
-  added.
+- **Step zero part 4 (B-3).** Done Dec 4 2026, recorded in section 22; the later re-search was added Dec 5 2026
+  (same result at about 6 hours).
 - **Test lock (S-3).** The lock opens only for a committed predictions file that holds the sha256 of the running
   `m1_sep.py`.
 - **Which run is the verdict, and a run that fails (S-1, S-2).** Spelled out in the predictions draft: a run the
@@ -2954,8 +2958,8 @@ predictions draft the same day. The predictions draft governs; in short:
 
 ## 23. Owner to-dos from the literature-review changes
 
-1. **Step zero part 4: comment search.** Done Dec 4 2026 and recorded in section 22 (round 1; the next-morning
-   re-search is still to be added). It was: under 1 hour, by hand, logged out, dated; until then K6, Q1 and Q2 were
+1. **Step zero part 4: comment search.** Done Dec 4 2026 and recorded in section 22 (round 1; round 2, the later
+   re-search, Dec 5 2026). It was: under 1 hour, by hand, logged out, dated; until then K6, Q1 and Q2 were
    read on post triggers only.
 2. **Extra labelling hours.** The off-context validation sample may grow from 200 to 400 replies: up to about 3
    more hours for each labeller. The audit by direction (section 10.2) may need more positives on each side, about

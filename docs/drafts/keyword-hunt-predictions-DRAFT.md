@@ -7,8 +7,8 @@
 > refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has been read.
 >
 > **The freeze waits for:**
-> 1. *Step zero part 4:* the next-morning re-search of round 1 (the word alone, and the word with `subreddit:`)
->    is recorded. Round 1 itself was done on Dec 4 2026: see "What "findable" rests on".
+> 1. *Step zero part 4:* done. Round 1 on Dec 4 2026 and the later re-search (round 2, Dec 5 2026, about 6 hours
+>    after posting; the owner ran it that night rather than the next morning) are in "What "findable" rests on".
 > 2. *A development rerun under this code.* Done: run Dec 4 2026 20:19-22:59 under this file's code (m1_sep.py
 >    d47ff209...), scored as practice on Dec 5 2026; its numbers are now in "Basis".
 >
@@ -121,13 +121,16 @@ Nov 30 2026 (design section 22, parts 1 to 3). Comment search (**step zero part 
 
   This is the same pattern as post search, and it is the pattern `m1_sep.py` uses.
 - **Not tested:** plurals and camelCase joins (comments whose form of the name is one of these are in neither
-  arm); a name inside a link address; how long a comment stays findable.
+  arm); a name inside a link address; whether a comment stays findable beyond about 6 hours.
 - **The delay.** A first attempt on Dec 3 2026 found nothing 15 minutes after posting; those comments were
   deleted before they were searched again, so it shows only that search had not picked them up by then. On Dec 4
   everything was found at about 24 minutes. So a comment becomes findable some minutes after it is written. The
   cut treats a thread as findable from the second the comment is written (see "Limits").
-- **Still to record before the freeze:** the next-morning re-search of round 1 (the word alone, and the word with
-  `subreddit:`).
+- **Dec 5 2026, round 2 (the later re-search).** Run at 00:19 ET, about 6 h 15 min after posting, logged out,
+  Comments tab, sorted by New (planned for the next morning; the owner ran it that night). A search for the word
+  alone, and for the word with `subreddit:`, each found the same five as round 1 (exact word, possessive,
+  underscore form, hyphen form, reply) and not the typo or the glued form. So the comments stayed findable for at
+  least about 6 hours.
 
 ## Outcomes (fixed now)
 
@@ -469,11 +472,12 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
   unfindable spelling in its text it is in the unfindable arm, and it does not make its thread findable for the
   cut. Whether Reddit's search matches words inside link addresses was not tested (see "What "findable" rests
   on").
-- **Comment search was tested once.** One made-up word, one test sub, one round at about 24 minutes. A comment
+- **Comment search was tested in two rounds.** One made-up word, one test sub, searched at about 24 minutes and
+  again at about 6 hours. A comment
   is not findable in its first minutes (nothing was found at 15 minutes on Dec 3 2026), while the cut treats a
   thread as findable from the second a comment carries the name. Replies in those minutes are cut although
-  search could not yet have led to them; this is the same in both arms. How long a comment stays findable is not
-  known.
+  search could not yet have led to them; this is the same in both arms. The comments were still findable at about
+  6 hours; longer was not tested.
 - **For comments of Dec 25-31 the cut cannot see January.** The January pass keeps direct replies only, so a
   findable comment written in January is not known and replies after it are still counted. Since Dec 4 2026 this
   holds for both arms alike (before, it worked against a hit).

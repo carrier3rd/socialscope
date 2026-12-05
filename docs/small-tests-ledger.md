@@ -46,7 +46,7 @@ A test tagged for one kind can still fire on another; the tag says what it is bu
 | ST-10 | Sockpuppets: one person, several accounts (style, shared hours, never active at the same moment) | human | account | later | none yet | Account-level only; private. |
 | ST-11 | Comment length | bot | clue | weak / caution | Bot Bouncer group rules **circular** (body length) | Direction inconsistent across studies. |
 | ST-12 | Heavy tails / Benford | bot | context | data check only | none | Weak evidence; use as a data-quality check. |
-| ST-13 | Same-second co-posting: posts landing in the same second as another account in the group | paid, bot | clue + account | proposed Dec 5; Reddit baseline Dec 5: ratio ~1.0 (dev notes) | Keller 2020 court-confirmed accounts: 47.6% of posts vs 6.7% baseline (dev notes) | Found in the ST-01 reference check, not planned. Next: pair-level version and planted check. |
+| ST-13 | Same-second co-posting: posts landing in the same second as another account in the group | paid, bot | clue + account | proposed Dec 5; Reddit baseline Dec 5: ratio ~1.0 (dev notes) | Keller 2020 court-confirmed accounts: 47.6% of posts vs 6.7% baseline (dev notes) | Found in the ST-01 reference check, not planned. Pair/cluster version v3 (dev Dec 5): 90-100% of a 10-account planted op, 0 real flags; misses sparse ops and +-5 s jitter. |
 | BK-01 | Bucketing: put accounts that reach the account stage into bot / paid / human / unclear | bot, human, paid | account | **design draft below** | see below | The program's last step. |
 
 ## BK-01 bucketing (design draft, not frozen)

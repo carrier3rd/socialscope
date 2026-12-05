@@ -310,9 +310,12 @@ Rules for the test:
 - **Status (Nov 30).** Parts 1 to 3 are recorded in section 22. They cover **post search only**. Item 7 of the table
   (comment search) is open as part 4. Until it is done, readings that depend on comment search are limited as set out
   in sections 8.2 and 8.3.
-- **Dec 3 2026, informal look at item 7 (not part 4).** At Holmes's request the owner searched a target name,
+- **Status (Dec 4 2026).** Part 4 was done by hand on Dec 4 2026 and is recorded in section 22: comment search
+  matched words as post search does, and `subreddit:` / `-subreddit:` worked on the Comments tab. One made-up word,
+  one test sub, one round about 24 minutes after posting; what it did not test is listed there.
+- **Dec 3 2026, informal look at item 7 (not part 4).** At Claude's request the owner searched a target name,
   "hassan piker", in Reddit's Comments tab (desktop web, Relevance) and on Bluesky. That broke the rule above
-  (non-person test words only); the request was Holmes's mistake, recorded here, and the name is not searched
+  (non-person test words only); the request was Claude's mistake, recorded here, and the name is not searched
   again. What it showed: every comment on the first screen had the double-s spelling; none spelled "hasan" only.
   So comment search did not forgive a doubled letter on that screen. This is one screen, one sort, a target name:
   it does not replace part 4, which still runs on non-person words (one-letter typos, doubled letters, stems).
@@ -632,9 +635,10 @@ reach only the visible. No published study was found that uses this, after two s
 **Visibility is judged at reply time.** A reply is "exposed" if, the moment before it was written, the thread's
 title, body or an earlier comment contained the visible token, within the exposure window from step zero. A
 thread is not visible or invisible as a whole; it can become visible when someone first writes the token.
-Step zero confirmed token matching for **post** search only (section 22, parts 1 to 3). Until part 4 (comment search)
-is done, the exposed flag is computed in two versions: token in the post title or body (confirmed), and token only in
-an earlier comment (unconfirmed, reported separately).
+Step zero confirmed token matching for **post** search on Nov 30 2026 (section 22, parts 1 to 3) and for
+**comment** search on Dec 4 2026 (section 22, part 4). The exposed flag is still computed in two versions: token in
+the post title or body, and token only in an earlier comment (reported separately; until Dec 4 2026 this second
+version was marked unconfirmed).
 
 **M1a, the wrong-person comparison (was primary and the headline; DEMOTED to descriptive on Dec 1 2026, section
 22).** It is still run and reported first among the descriptive measures, because it is the one comparison with no
@@ -837,8 +841,10 @@ against all other accounts that mention the same target and against matched-volu
   specificity check against placebo exclusion sets (other groups of four subs of similar size and mention
   volume). **Read only if step zero shows the exclusion operator works**, and never alone: people banned from
   those subs show the same pattern.
-  Step zero confirmed the operator for post search only. Until part 4 (comment search) is done, the "following the
-  string" reading of K6, Q1 and Q2 is limited to arrivals whose trigger is a **post**.
+  Step zero confirmed the operator for post search on Nov 30 2026 and, in part 4 (Dec 4 2026, section 22), on the
+  Comments tab: `subreddit:` found the test comments and `-subreddit:` removed them. Until part 4 was done the
+  "following the string" reading of K6, Q1 and Q2 was limited to arrivals whose trigger is a **post**; that limit
+  no longer follows from step zero. Part 4 was one made-up word in one test sub, searched once.
 - **(c) Timing.** Whether the delay to a reply depends on how alive the thread is. Ordinary commenters almost
   never reach a dead thread; a searcher's delay does not care. The origin reply came 16 days late, so the measure
   is independence from thread activity, not speed.
@@ -1494,7 +1500,7 @@ are reported apart (`labelled_waves_moved_from_bare_name_only` in the report).
 **The name check on Lamp's posts (owner decision Dec 3 2026: "I trust the model, go ahead").** The same prompt,
 version 1, is run on every Hasan post of tier B or C in the development window (Jun 30 - Oct 5 2026; 2,076 posts:
 442 unsearchable, 1,634 searchable), blind as before (text and subreddit only, shuffled, no arm or tier shown).
-Holmes proposed a second blind read of about 30 of these by the owner, because they are a harder set than the wave
+Claude proposed a second blind read of about 30 of these by the owner, because they are a harder set than the wave
 threads; the owner chose to rely on the 38-of-40 read above. That choice is recorded here as a limit: the check
 has no owner validation on this set. Use in `m1_sep.py` (development only, nothing frozen): `--name-check FILE`
 with `--expect-name-check-sha256`; new arms `vis_N` (tier A, or tier B/C the check assigns to the person) and
@@ -1853,7 +1859,7 @@ carries no prediction in section 15.
 
 | Check | Why | If it fails |
 |---|---|---|
-| **Step zero** (section 5), including part 4 (comment search), still open | search behavior is assumed, not documented; parts 1 to 3 tested post search only | M1 arms shrink to the forms tested; exclusion signature unscorable |
+| **Step zero** (section 5): parts 1 to 3 done Nov 30 2026, part 4 (comment search) done Dec 4 2026 (section 22) | search behavior is assumed, not documented; each part is one made-up word in one test sub | M1 arms shrink to the forms tested; exclusion signature unscorable |
 | **ID-to-date calibration.** Fit account ID, post ID **and comment ID** against creation time, **on 2026 records for each study month separately**, and report the error. No time is ever estimated from a comment ID, and comments are never ordered by ID, unless the comment-ID fit passes for that month. Completeness checks use counts per hour against the same hours in neighbouring weeks, not gaps in ID sequences. | That IDs rise with time is unconfirmed, and one unverified report says new comment IDs stopped rising in order in May 2026 (post and account IDs said to be unaffected). Every study month is after that date. | Cohort clustering is reported in ID space only, or dropped; post times come only from real records. |
 | **Dump fields present.** Confirm on the first month that the deletion, removal, crowd-control and author-ID fields are filled as documented. | The field list was read from documentation, not from our files. | The measure that needs a missing field is unscorable. |
 | **What the score field is** (needed only if R1 is taken up again; R1 was parked on Dec 1 2026). Establish, from the archive's dump documentation and from the gap between `retrieved_on` and `created_utc` in the rows (or the re-read marker, if the rows carry one), whether the kept `score` is a first-seen value or the value at the 36-hour re-read. Done on the first development month, before the freeze. | R1 compares scores; a score read seconds after posting is always the starting value. | If the score is first-seen, or cannot be established, R1 is unscorable and reported as "score not settled". |
@@ -2334,7 +2340,7 @@ Holm across seven.)
 |---|---|
 | **Keyword ambiguity** | Tiers with measured precision in three strata; primary cells only; tier D and exclusions counted; game and music subs skipped on the pod and counted. Every false match so far was another person with the same name. |
 | **Fans search too** | Placebo names; matched-volume comparison; the hunter threshold needs repetition across subs; M1a, where a fan has no reason to be in the thread; and the claim ceiling. |
-| **Search behavior assumed** | Step zero, dated, repeated at the end (post search confirmed; comment search is part 4, still open); ambiguous spellings left out; Arctic Shift search never used to decide visibility. |
+| **Search behavior assumed** | Step zero, dated, repeated at the end (post search confirmed Nov 30 2026; comment search confirmed in part 4, Dec 4 2026); ambiguous spellings left out; Arctic Shift search never used to decide visibility. |
 | **The exclusion operator may not work** | Step zero item 6. Until confirmed, "avoids the excluded subs" is not read as following the string. |
 | **Banned from the excluded subs** (an ordinary critic looks "home-avoidant") | The exclusion signature is never a rule alone; K6 is matched on mentions outside the feud subs, total comments and stance direction, and must beat every placebo exclusion set; the blind read checks what the replies look like. |
 | **The suggestion list can be pushed by people, and curiosity keeps a string popular** | A suggestion is treated as proof that a query was frequent, nothing more. S2 is exploratory. |
@@ -2478,7 +2484,7 @@ blind read per test.
    (section 1.2).
 2. **Step zero, first week of December.** **Decision 3:** go ahead by hand; whether the public search URL may be
    opened in a browser given the Nov 13 no-API decision; whether a test post in the owner's own sub is allowed. Parts 1 to 3 were done on
-   Nov 30. **Part 4 (comment search) is open and time-limited** (section 23).
+   Nov 30. Part 4 (comment search) was done on Dec 4 2026 (section 22).
 3. **September dump** (approved). On the server afterwards: field checks, ID calibration, sitewide tier precision,
    bins, lateness cuts, off-context validation, first counts of hunters, natural-bait replies and wrong-person
    replies, placebo run, and the size of the M2 output and of the raw files.
@@ -2602,7 +2608,7 @@ Reading (Reddit post search, Nov 30 2026):
   within 10-13 minutes with no members or links (counts may include the owner's views and crawlers; baseline for M3).
 Consequence for M1: for a `hasan` search, VISIBLE = `Hasan`, `hasan's`, `hasan_piker`, `hasan-piker` and the bare name in
 any case; INVISIBLE = misspellings (`hassan`, `hasaan`), handles that glue the name (`hasanabi`, `hasanthehun`), and
-dodge nicknames. The visible/invisible arms are fixed on this basis before any data is read. Step zero parts 1 to 3 are complete; part 4 (comment search) is open (see below).
+dodge nicknames. The visible/invisible arms are fixed on this basis before any data is read. Step zero parts 1 to 3 are complete; part 4 (comment search) was done on Dec 4 2026 (see below).
 - Post insights for one test post at about 12:36 ET: 24 views, all in the first hour, "Top views by country: United
   States 100.0%". No breakdown by source (feed, search, external). The owner is in the US and opened the posts
   repeatedly on two devices, so most or all views are probably the owner's own; the view counts are NOT evidence of
@@ -2615,13 +2621,41 @@ signature is gone. The owner signed off on **seven primaries**: the six of the r
 **K6, home avoidance against matched-volume mentioners** (the "avoids the excluded subs" signature), restored to
 primary. Q1 (query fit against placebo exclusion sets) stays secondary. Multiple-comparison handling covers seven.
 
-### Step zero record, part 4 (comment search): OPEN
-Parts 1 and 2 used the Posts tab and the All tab only. Item 7 of the step-zero table (do post search and comment
-search behave the same?) has no record. To do, by the owner, by hand, logged out, dated: repeat part 1 (does
-`-subreddit:` exclude the sub?) and part 2 (token matching, with the made-up word placed in comments) on the
-Comments tab. Until it is done, the "following the string" reading of K6, Q1 and Q2 is limited to arrivals whose
-trigger is a **post**, and M1's "exposed" flag is computed in two versions: token in the post title or body
-(confirmed), and token only in an earlier comment (unconfirmed, reported separately).
+### Step zero record, part 4 (comment search), Dec 4 2026 (owner, own public test sub, by hand; round 1 recorded, the next-morning re-search to be added)
+Parts 1 and 2 used the Posts tab and the All tab only. Part 4 repeats them on the Comments tab: item 7 of the
+step-zero table (do post search and comment search behave the same?). Until Dec 4 2026 this heading read "OPEN".
+
+One new post in the test sub whose title and body do not hold the word, and under it six comments with a new
+made-up word, one spelling each: A the word, B the word as a capitalised possessive (`Word's`), C a one-letter typo
+(last letter doubled), D the word glued into a longer word, E `word_piker`, F `word-piker`; and G, a reply to
+comment A that holds the exact word. Posted at about 18:04 US Eastern. Searched once, reported at 18:28 (about 24
+minutes after posting), in an incognito window, logged out, on the **Comments** tab, sorted by Relevance and by New.
+- the word finds **A, B, E, F, G**; not C, not D.
+- the glued word finds **D only**.
+- `word piker` finds **E and F only**.
+- the word with `subreddit:` (the test sub) finds **A, B, E, F, G**; the word with `-subreddit:` (the test sub)
+  finds **none** of them.
+- Relevance and New gave the same set each time; only the order differed.
+
+Reading (Reddit comment search, Dec 4 2026): the same as post search in part 2. Case-insensitive; a possessive
+matches the base word; underscore and hyphen split words; no fuzzy matching (C); no substring matching (D); a reply
+is found like a top-level comment (G); `subreddit:` and `-subreddit:` work on comments. A Comments tab exists
+logged out.
+
+Not tested: plurals, camelCase joins, a name inside a link address, and how long a comment stays findable. One
+word, one sub, one round.
+
+The delay: a first attempt on Dec 3 2026 (another made-up word, the same seven comments) found nothing at 15
+minutes; those comments were deleted before they were searched again, so that attempt says only that comment
+search had not picked them up at 15 minutes. On Dec 4 everything was found at about 24 minutes. So a comment
+becomes findable some minutes after it is written, at a delay this test does not pin down. M1's cut treats a thread
+as findable from the second the comment is written.
+
+Still to add here: the next-morning re-search of round 1 (the word alone, and the word with `subreddit:`).
+
+Consequence: the "following the string" reading of K6, Q1 and Q2 is no longer limited to post triggers by step
+zero, and M1's "exposed" flag is still computed in two versions: token in the post title or body, and token only in
+an earlier comment (reported separately; marked unconfirmed until Dec 4 2026).
 
 ### Owner decision, Nov 30 2026 (late): literature-review changes
 Nov 30 2026: owner approved all 17 proposed changes from keyword-bot-study-design-changes-proposed.md (literature
@@ -2857,7 +2891,8 @@ points. Told of them, the owner said "make all fixes". Written into this file De
   dump filter, the next-month reply pass and the index builder are named by hash in the predictions file.
 - **Empty data (S1).** An empty next-month reply folder stops the run; the scorer refuses an empty reply source
   or a day of the item window with no trigger row.
-- **Step zero part 4 (B2)** is being done by the owner by hand; the freeze waits for it.
+- **Step zero part 4 (B2)** was done by the owner by hand on Dec 4 2026 (section 22). Left: the next-morning
+  re-search of round 1.
 
 | Item | Change | Sections touched |
 |---|---|---|
@@ -2890,10 +2925,38 @@ both arms. Written into this file the same day. The decisions:
 | R12-2 | Tables still cut on one side are named and labelled as description | 8.2, 9.5 (NE2) |
 | R12-3 | Development numbers for M1b marked as made with the one-sided cut; rerun required before the freeze | 8.2, 14 (item 9) |
 
+### Owner decision, Dec 4 2026 (evening): third independent review of the Lamp test
+Dec 4 2026, evening: a third independent review (fresh clones) of the M1b test found three blockers and eight
+smaller points. Told of them, the owner said "yes" to one bundle of fixes. Written into this file and the
+predictions draft the same day. The predictions draft governs; in short:
+- **Other listed names (B-1).** An unfindable comment was left out when it, or its thread's post, carried the
+  findable form of another listed name; a findable comment was not. A made-up no-effect world in which such
+  comments draw more outsiders scored a hit. The rule now applies to both arms of M1b. Dodge spellings are still
+  left out of the unfindable arm only, on purpose: a dodge is a way of being unfindable, and a findable comment is
+  findable whatever else it holds.
+- **Cut-short reply folders (B-2).** The scorer refuses a next-month reply folder whose first row is not dated on
+  the next month's first day or whose last row is not dated after the end of its 7th day (UTC).
+- **Step zero part 4 (B-3).** Done Dec 4 2026, recorded in section 22; the next-morning re-search is still to be
+  added.
+- **Test lock (S-3).** The lock opens only for a committed predictions file that holds the sha256 of the running
+  `m1_sep.py`.
+- **Which run is the verdict, and a run that fails (S-1, S-2).** Spelled out in the predictions draft: a run the
+  scorer refuses is not the verdict; the no-data date decides which window is run; a bug that stops a run before
+  any result is written may be fixed once, in a dated addendum.
+- **Not changed.** The outcomes, the two-test hit rule, the cut, the window, the minimums and the expected values.
+  A development rerun under the new code is needed before the freeze.
+
+| Item | Change | Sections touched |
+|---|---|---|
+| R13-1 | The other-name rule applies to both arms of M1b; what it leaves out is counted per arm | 8.2, 16 |
+| R13-2 | The scorer refuses a cut-short next-month reply folder; the test lock needs the script's hash in the predictions file | 14 (item 9), 16 |
+| R13-3 | Step zero part 4 recorded (round 1) | 5, 8.2, 8.3, 22, 23 |
+
 ## 23. Owner to-dos from the literature-review changes
 
-1. **Step zero part 4: comment search.** Under 1 hour, by hand, logged out, dated. **Soon**: the logged-out search
-   surfaces may change or close. Record it in section 22. Until then K6, Q1 and Q2 are read on post triggers only.
+1. **Step zero part 4: comment search.** Done Dec 4 2026 and recorded in section 22 (round 1; the next-morning
+   re-search is still to be added). It was: under 1 hour, by hand, logged out, dated; until then K6, Q1 and Q2 were
+   read on post triggers only.
 2. **Extra labelling hours.** The off-context validation sample may grow from 200 to 400 replies: up to about 3
    more hours for each labeller. The audit by direction (section 10.2) may need more positives on each side, about
    40 in total.

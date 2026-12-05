@@ -2967,6 +2967,7 @@ predictions draft the same day. The predictions draft governs; in short:
 | R13-1 | The other-name rule applies to both arms of M1b; what it leaves out is counted per arm | 8.2, 16 |
 | R13-2 | The scorer refuses a cut-short next-month reply folder; the test lock needs the script's hash in the predictions file | 14 (item 9), 16 |
 | R13-3 | Step zero part 4 recorded (round 1) | 5, 8.2, 8.3, 22, 23 |
+| R14 | Review 4 (Dec 5 2026, fixes only, no blockers). Owner decision: a failed run may be fixed as often as needed while no result has been seen; fixes only make the code run; a scorer bug allows a re-score of the same results file; deadline 2027-06-01, then unscorable. Lamp frozen Dec 5 2026 as `docs/keyword-hunt-predictions.md` | 14, 16; predictions file |
 
 ## 23. Owner to-dos from the literature-review changes
 

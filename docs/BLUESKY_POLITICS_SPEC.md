@@ -42,7 +42,7 @@ This is a separate project from the CMPT 336 class project. It lives inside soci
 
 ## 4. Environment
 
-- Collection runs on the owner's laptops (Victoire, Windows; or the older Linux HP) via Claude Code, because Colab sessions time out. Colab Pro is fine for analysis. Raw and processed data sync to Google Drive.
+- Collection runs on the owner's own machines (Windows or Linux) via Claude Code, because Colab sessions time out. Colab Pro is fine for analysis. Raw and processed data sync to Google Drive.
 - Python 3.11+. Libraries: `atproto` (MarshalX), `httpx`, `websockets` or `httpx-ws`, `pandas`, `pyarrow`, `duckdb`, `scikit-learn`, `pyyaml`, `pytest`. No paid services, no API keys except an optional Bluesky app password for search.
 - Paths must work on Windows and Linux (`pathlib`, no hardcoded `/`).
 

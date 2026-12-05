@@ -119,3 +119,33 @@ accounts in the same minute, so with a 5 s window chance already explains about 
 needs many more shared events before it is surprising. Exact-second matching (1 of 60) did not have this problem.
 Next: condition chance on the hour (or a longer block) instead of the minute, and check the real-comment flags
 carefully, since fast reply chains in live threads could then look surprising.
+
+## Dec 5 2026: ST-13 v4b, chance per hour (recall fixed; false-alarm floor too high)
+Script: scripts/small_tests/same_window_hour.py. Same count as v4 (comment pairs within +-W s), but chance assumes
+each comment's second is uniform within its clock hour, not its minute. Same three dev weeks (Aug 18, Sep 8,
+Sep 22; nothing from November), same planted scenarios, 3 seeds each. Besides real comments as they are, two chance
+checks: seconds re-drawn within the minute (keeps minute bunching) and within the hour (the model's own null).
+
+| | W = 10 s | W = 30 s |
+|---|---|---|
+| real accounts flagged | 31 (groups 8, 8, 6, 5, 4) | 5,423 (one group of 5,413) |
+| seconds re-drawn in minute | 36 | 7,300 |
+| seconds re-drawn in hour (null) | **123** | 4,142 |
+| 10 accounts, 90 events | 100% | 100% |
+| 30 accounts, 240 events | 100% | 97-100% |
+| 10 accounts, 30 events (sparse) | 90-100% | 70-100% |
+| 30 accounts, +-5 s jitter | 97-100% | 93-100% |
+| 30 accounts, +-10 s jitter | 83-100% | 97-100% |
+| 30 accounts, +-30 s jitter | 0% | 87-97% |
+
+What it says:
+- The v4 failure is fixed: with chance per hour every planted operation is found, sparse and jittered ones
+  included (W = 10 for jitter up to +-10 s, W = 30 for +-30 s). Planted groups stay separate from real groups.
+- But the test is not calibrated. Under its own null (seconds uniform in the hour) W = 10 still flags 123 accounts,
+  more than real data (31) and about the same as the minute re-draw (36). So the 31 real flags are what chance and
+  ordinary bunching produce, not evidence of coordination. The edge cut (P < 0.001 per pair) is not corrected for
+  ~3.7 million pairs, and a 3-core forms among the busiest accounts by chance.
+- W = 30 is unusable as is: thousands of real accounts in one big group under every version.
+- Real comments within 10 s of each other were mostly in different subreddit files (14% same file), median gap 5 s.
+Next (v4c): set the edge cut so the hour null flags 0 (per-pair correction, or a cut taken from the null run), then
+check that planted recall survives. Run time ~25 min (W = 10) and ~50 min (W = 30) on the PC.

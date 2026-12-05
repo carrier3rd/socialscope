@@ -33,3 +33,22 @@ Every deviation line is second-best evidence (a refit made on day 26 of the wind
 banned = unscorable" with no order. Ruled Dec 1 2026, about 6:00 PM ET, before the outcome listings were pulled:
 "unscorable" comes first (the scorer's existing order). It does not apply here: one cohort account was banned, so
 the deviation versions of prediction 2 are scored "missed".
+
+## Addendum, Dec 4 2026: prediction 5 hand check (deviation)
+
+Read by the owner on Dec 4 2026, about 8:00-8:45 PM ET, from a sheet showing the 42 accounts flagged under A and
+not banned, sorted by name, each with its own posts and comments up to Nov 3 2026, with no score, rank or version.
+The key to version B membership was not seen before the read was finished; it was matched afterwards. One account
+was left unmarked and is counted as not read. Usernames and notes stay private.
+
+5. Registered: **unscorable (frozen file lost)**.
+   - Deviation (rebuilt Nov 28, not the frozen scores): version A (42 flagged, not banned): **missed**. Judged
+     hijacked solicitation accounts 1/41 = 2.4% (95% Wilson CI 0.4%-12.6%); predicted at least one third. With the
+     unmarked account counted as "yes" it would be 2/42, still missed.
+   - Deviation (rebuilt Nov 28, not the frozen scores): version B (the top 22, all read): **missed**. 1/22 = 4.5%
+     (95% Wilson CI 0.8%-21.8%).
+
+What it means: the flagged accounts Bot Bouncer had not banned mostly read as ordinary people to a human reader,
+not as hijacked accounts Bot Bouncer had yet to reach. The prediction's explanation ("Bot Bouncer's coverage lags,
+not that the model is wrong") is not supported on this test. Like every deviation line, this counts in no
+scorecard total.

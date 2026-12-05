@@ -34,7 +34,7 @@ A test tagged for one kind can still fire on another; the tag says what it is bu
 
 | ID | Test | Catches | Level | Status | Label sources / circularity | Notes |
 |---|---|---|---|---|---|---|
-| ST-01 | Timing rhythm: posting evenly across the seconds of a minute; office-hours, weekday rhythm in one time zone | bot, paid | clue + account | **next to build** | Bot Bouncer bans (rhythm is not one of its rules: fair); Reddit 2018 troll-farm list for "paid" | Best-supported shape test (Zhang & Paxson 2011). Office-hours part from Zannettou 2019, Keller 2020 / Schoch 2022. |
+| ST-01 | Timing rhythm: posting evenly across the seconds of a minute; office-hours, weekday rhythm in one time zone | bot, paid | clue + account | **next to build**; paid-side reference check passed Dec 5 (dev notes) | Bot Bouncer bans (rhythm is not one of its rules: fair); Reddit 2018 troll-farm list for "paid" | Best-supported shape test (Zhang & Paxson 2011). Office-hours part from Zannettou 2019, Keller 2020 / Schoch 2022. |
 | ST-02 | Co-reply: the same accounts repeatedly replying to the same comments within a window | bot, human, paid | clue + account | queued | Kumar 2018 mobilizations (not circular for co-reply); troll-farm list | Cima et al. 2024 co-actions. Recurs in 3+ studies as "the group talks inward". |
 | ST-03 | Trigger → arrival: a link or callout elsewhere, then a wave of outsiders in the target thread | human | clue | queued | Kumar 2018 **circular** (arrival is its label); test against independently labelled groups only | Builds on the brigade alarm (v1 scored Nov 5; v2 predictions Nov 5). Strongest recurring trait across studies. |
 | ST-04 | Few hubs: a small set of accounts or communities starts most mobilizations | human, paid | clue | queued | Kumar 2018 (sources, not timing: fair); Datta & Adar 2019 (votes) | 1% of sources start 74% of hostile mobilizations (Kumar). |
@@ -46,6 +46,7 @@ A test tagged for one kind can still fire on another; the tag says what it is bu
 | ST-10 | Sockpuppets: one person, several accounts (style, shared hours, never active at the same moment) | human | account | later | none yet | Account-level only; private. |
 | ST-11 | Comment length | bot | clue | weak / caution | Bot Bouncer group rules **circular** (body length) | Direction inconsistent across studies. |
 | ST-12 | Heavy tails / Benford | bot | context | data check only | none | Weak evidence; use as a data-quality check. |
+| ST-13 | Same-second co-posting: posts landing in the same second as another account in the group | paid, bot | clue + account | proposed Dec 5 | Keller 2020 court-confirmed accounts: 47.6% of posts vs 6.7% baseline (dev notes) | Found in the ST-01 reference check, not planned. Needs a Reddit baseline. |
 | BK-01 | Bucketing: put accounts that reach the account stage into bot / paid / human / unclear | bot, human, paid | account | **design draft below** | see below | The program's last step. |
 
 ## BK-01 bucketing (design draft, not frozen)

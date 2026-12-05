@@ -9,8 +9,8 @@
 > **The freeze waits for:**
 > 1. *Step zero part 4:* the next-morning re-search of round 1 (the word alone, and the word with `subreddit:`)
 >    is recorded. Round 1 itself was done on Dec 4 2026: see "What "findable" rests on".
-> 2. *A development rerun under this code.* The numbers in "Basis" were made on Dec 4 2026, before the third
->    review's change to the findable arm (the other-name rule); they are to be replaced by a rerun.
+> 2. *A development rerun under this code.* Done: run Dec 4 2026 20:19-22:59 under this file's code (m1_sep.py
+>    d47ff209...), scored as practice on Dec 5 2026; its numbers are now in "Basis".
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
 > no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
@@ -175,8 +175,10 @@ These values are the owner's choice of Dec 4 2026 ("use your numbers"), made aft
 same cut in both arms (see "Basis"): pooled outsider ratio 1.08 (0.80-1.53), outsiders-over-regulars 1.10
 (0.81-1.55), regulars 0.99; September 1.10, August 0.80; all undetermined. That run leaves 4,338 matched findable
 threads pooled (1,510 in September), so the cut does not threaten the 300 minimum. That run predates the
-third review's change (the other-name rule in the findable arm, Dec 4 2026), which makes the findable arm
-smaller; see "Basis". Earlier lines, kept for the
+third review's change (the other-name rule in the findable arm, Dec 4 2026). The rerun under this file's code
+(Dec 4 2026, scored Dec 5) gave pooled outsider ratio 1.09 (0.81-1.53), outsiders-over-regulars 1.11
+(0.82-1.57), regulars 0.98; September 1.08, August 0.83; all undetermined; 4,201 matched findable threads pooled
+(1,476 in September). The values above were not changed: the centre and interval barely moved. Earlier lines, kept for the
 record: before review 2, outsider ratio about 1.3 (0.9 to 1.8), outsiders-over-regulars about 1.2 (0.8 to 1.7),
 odds 40 / 45 / 15; after review 2's stricter hit rule, odds 30 / 55 / 15. Both rested on development numbers made
 with the cut on the unfindable arm only, which pushed the outsider ratio up.
@@ -363,14 +365,26 @@ arm, what the cut removed and how soon it fell, and how many comments the other-
 
 ## Basis (development data, already seen)
 
-> **These numbers predate the third review's fix (Dec 4 2026) and are to be replaced.** They were made with the
-> same cut in both arms, but with the other-name rule on the unfindable arm only: findable comments that also
-> carry another listed name were still counted. The code of this file leaves them out, so the findable arm will
-> be smaller and every ratio below can move. A development rerun under the code of this file is due before the
-> freeze; its numbers go here, and the lines of "The prediction" that quote this table are checked against them.
+**Rerun under the code of this file (Dec 4 2026 20:19-22:59, m1_sep.py d47ff209...), scored as practice on
+Dec 5 2026.** Same cut in both arms and the other-name rule in both arms. All at the similar-sub level; p is
+one-sided.
 
-**Rerun Dec 4 2026 with the same cut in both arms (the code before the third review's fix), scored as
-practice.** All at the similar-sub level; p is one-sided.
+| Data | Outsider ratio (95%), p | Regulars' ratio (95%) | Outsiders over regulars (95%), p | Matched unfindable / findable threads | As a verdict under the rule above |
+|---|---|---|---|---|---|
+| Jun-Oct pooled, topic table v2 | 1.09 (0.81-1.53), p 0.28 | 0.98 (0.87-1.12) | 1.11 (0.82-1.57), p 0.26 | 665 / 4,201 | undetermined |
+| September alone | 1.08 (0.66-2.04), p 0.38 | 0.96 (0.80-1.17) | 1.13 (0.69-2.12), p 0.32 | 277 / 1,476 | undetermined |
+| August alone | 0.83 (0.47-1.73), p 0.72 | 1.08 (0.85-1.43) | 0.76 (0.45-1.50), p 0.80 | 152 / 789 | undetermined |
+
+The two rehearsal windows were not rerun. Pooled, the other-name rule left out 633 findable comments (82
+unfindable, as before); the cut fell within 7 days in 1,635 of 4,640 findable threads (median 0.85 hours after the
+counted comment) and 189 of 678 unfindable threads (median 1.2 hours); it removed 252 and 36 outsider replies.
+Rule 1 left out 5,628 findable and 541 unfindable comments in threads that already carried the name. The
+unfindable arm is unchanged from the run below, as it should be (the fix touches the findable arm only). August
+stays just above the 150 minimum (152). Every count is above its minimum.
+
+**Rerun Dec 4 2026 with the same cut in both arms but the other-name rule on the unfindable arm only (the code
+before the third review's fix), scored as practice; kept for the record, superseded.** All at the similar-sub
+level; p is one-sided.
 
 | Data | Outsider ratio (95%), p | Regulars' ratio (95%) | Outsiders over regulars (95%), p | Matched unfindable / findable threads | As a verdict under the rule above |
 |---|---|---|---|---|---|
@@ -434,7 +448,8 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
   first comment in its thread to carry the findable name. A tier A comment that follows an earlier plain mention
   of the name is left out, as an unfindable comment after one always was. The Dec 4 2026 development run left
   4,338 matched findable threads pooled (1,510 in September) under this rule, before the other-name rule below
-  was applied to the findable arm; under 300 matched findable threads the result is unscorable.
+  was applied to the findable arm; the rerun under both rules left 4,201 (1,476 in September). Under 300 matched
+  findable threads the result is unscorable.
 - **The other-name rule was on one arm only until Dec 4 2026 (third review).** A comment that also carries the
   findable form of another listed name, or sits under a post that does, was left out of the unfindable arm and
   kept in the findable arm. If such comments draw more outsiders (they may: they can be found by a search for

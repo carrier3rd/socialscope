@@ -35,3 +35,30 @@ What it says for the ledger:
 - Minute-of-hour flags 7% of confirmed accounts: scheduled posting, as Zhang & Paxson found for scheduled humans.
   Not a bot sign on its own.
 Limits: one operation, one country, 2012, Twitter.
+
+## Dec 5 2026: ST-13 same-second co-posting, Reddit baseline
+Data: weekly comment pulls for Sep 8-14 and Sep 22-28 2026 (development weeks already read; 18 subreddits each),
+each subreddit-week's commenters taken as one group. "[deleted]" and AutoModerator left out. Script:
+scripts/small_tests/same_second_baseline.py; baseline as in the Keller check (seconds re-drawn within the minute,
+3 draws).
+- Ratio observed / baseline in the 36 subreddit-weeks: median about 1.0; groups over 5,000 comments all within
+  0.94-1.05. Small groups vary more (0.7-1.55; one of about 1,000 comments at 2.4, from 8 comments vs 3 expected).
+- Both weeks pooled into one group of ~45,000-50,000 accounts: 0.99 and 1.00.
+- The raw share means nothing on its own (14% in the busiest subreddit, 0% in a quiet one); only the ratio is
+  comparable. Keller's confirmed campaign: ratio ~7.1.
+What it says: ordinary Reddit groups show no same-second excess, so a 7x excess would stand out. Not yet shown:
+that the measure finds a small operation hidden inside a large group (at subreddit level it would be diluted);
+that needs a pair- or account-level version and a planted-campaign check. Bot Bouncer-listed accounts not yet tested.
+
+## Dec 5 2026: ST-04 few hubs, Kumar 2018 link network (code check)
+Data: SNAP soc-redditHyperlinks (Jan 2014 - Apr 2017), each link labelled hostile (-1) or not by the authors' model.
+Share of links started by the top 1% of source subreddits (by count of that kind of link):
+
+| | hostile links | other links |
+|---|---|---|
+| links in post bodies (21,070 hostile of 286,561) | 64.2% | 36.9% |
+| links in post titles (61,140 hostile of 571,927) | 80.1% | 50.5% |
+
+The paper's 74% (top 1% of sources start 74% of hostile mobilizations) falls between the two; it counts
+mobilizations, not links, so an exact match is not expected. All linking is concentrated, but hostile linking much
+more so; the friendly links are the control any few-hubs test needs. Next: the same measure on 2026 cross-links.

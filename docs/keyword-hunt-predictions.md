@@ -1,16 +1,11 @@
-# Lamp (M1b): prediction to be frozen — DRAFT, not yet the frozen file
+# Lamp (M1b): prediction (frozen Dec 5 2026)
 
-> **Status: DRAFT, not frozen. Revised Dec 3-4 2026 after the second independent review, on Dec 4 2026 so that
-> the cut is the same in both arms (owner decision; see "Changed Dec 4 2026" below), and on Dec 4 2026 after the
-> third independent review (see "Changed in review 3").** The freeze is the commit of this text as
-> `docs/keyword-hunt-predictions.md`, unchanged except for the title's DRAFT note and this box (the test lock
-> refuses a file that still says DRAFT in its first 15 lines). Nothing from the test window has been read.
->
-> **The freeze waits for:**
-> 1. *Step zero part 4:* done. Round 1 on Dec 4 2026 and the later re-search (round 2, Dec 5 2026, about 6 hours
->    after posting; the owner ran it that night rather than the next morning) are in "What "findable" rests on".
-> 2. *A development rerun under this code.* Done: run Dec 4 2026 20:19-22:59 under this file's code (m1_sep.py
->    d47ff209...), scored as practice on Dec 5 2026; its numbers are now in "Basis".
+> **Status: frozen Dec 5 2026.** This file was committed on Dec 5 2026 as the frozen prediction for Lamp (M1b),
+> after four independent reviews (the fourth, of the third's fixes, found no blockers). Until then it was a
+> working draft at `docs/drafts/`; its history is in git. Nothing from the test window had been read. From now on
+> it is never edited: anything added goes at the end as a dated addendum, and the result goes in a separate
+> results file. Before the freeze, step zero part 4 was done (two rounds, Dec 4 and Dec 5 2026, see "What
+> "findable" rests on") and the development rerun under this file's code was scored (see "Basis").
 >
 > **Changed in review 2** (details in each section): a hit now needs outsiders *relative to regulars* as well; the
 > no-data dates and the rule for which run is the verdict are fixed; threads are not matched on size (the text
@@ -28,6 +23,11 @@
 > as a hit); the scorer refuses a next-month reply folder that is cut short; the test lock opens only for a file
 > that names `m1_sep.py` by its hash; step zero part 4 is recorded; the rules for which run is the verdict, and for
 > a run that fails, are spelled out. The two script hashes below changed with it.
+>
+> **Changed in review 4 (Dec 5 2026, fixes only; no blockers):** two out-of-date numbers corrected; a gap inside a
+> next-month reply folder is stated as checked by hand (the scorer reads only its first and last row); the rule
+> for a failed run now allows as many fixes as needed while no result has been seen, fixes that only make the code
+> run, a re-score after a scorer bug, and a deadline of 2027-06-01 (owner decision). No code or hash changed.
 >
 > **Not yet built or checked:** the November and December 2026 filter output, the November 2026, December 2026 and
 > January 2027 first-seen indexes, and the two next-month reply folders. (Checked Dec 3-4 2026: the October 2026
@@ -140,7 +140,7 @@ Nov 30 2026 (design section 22, parts 1 to 3). Comment search (**step zero part 
 | **Hit, smaller than 1.25** | a hit, and the upper end of the outsider ratio's interval is below 1.25: there is an effect, and it is smaller than the smallest ratio worth caring about (owner, Dec 3) |
 | **Miss** | not a hit, and the upper end of the outsider ratio's reported two-sided 95% interval is below **r0 = 1.25**, the smallest ratio worth caring about (owner, Dec 3) |
 | **Undetermined** | none of the above |
-| **Unscorable** | fewer than **150 matched unfindable threads or fewer than 300 matched findable threads** at the similar-sub level (both are required; design section 16); or a block or p-value is missing; or the results file is not from the registered run (below) |
+| **Unscorable** | fewer than **150 matched unfindable threads or fewer than 300 matched findable threads** at the similar-sub level (both are required; design section 16); or a block or p-value is missing; or the results file is not from the registered run (below). A run the scorer refuses is not the verdict (see "No-data dates, and which run is the verdict" and "If a run fails") |
 
 **Low confidence** is added to any outcome when the same-subreddit version has 30 or more matched unfindable
 threads, has a finite ratio, and its interval excludes the similar-sub estimate. A same-subreddit interval that is
@@ -263,14 +263,27 @@ with the cut on the unfindable arm only, which pushed the outsider ratio up.
     file for each of days 1 to 8 is checked by hand before the scored run). Those cases are decided by the dated record, not by code: a
     dated log line for every run made and the scorer's output for every run, refused ones included, are kept,
     and the results section lists them.
-- **If a run fails (added Dec 4 2026, after the third review).** The month-end part of this code (the next-month
-  reply folders, the next month's index, the reply pass) has run on made-up data only, because the real months
-  do not exist yet. One rule covers a failure after the freeze. A bug that stops a registered run, or a
-  data-preparation step, before any result is written may be fixed once. The fix goes in a dated addendum at the
-  end of this file that shows the whole diff, gives the new hashes of the changed scripts, and states that no
-  output of the test window was read. (`m1_sep.py` writes its results file in one step at its very end, so a run
-  that stops earlier leaves none.) There is no second fix: if the fixed code fails too, the window is unscorable.
-  Any change to the pinned code after a result of a window has been written makes that window unscorable.
+- **If a run fails (added Dec 4 2026 after the third review; revised Dec 5 2026 after the fourth, owner
+  decision).** The month-end part of this code (the next-month reply folders, the next month's index, the reply
+  pass) has run on made-up data only, because the real months do not exist yet. The risk a fix carries is a fix
+  made after seeing a result, not the number of fixes, so:
+  1. *Fix as often as needed while no result has been seen.* A bug that stops a registered run, the scorer or a
+     data-preparation step may be fixed, more than once if needed. Each fix goes in a dated addendum at the end of
+     this file that shows the whole diff, gives the new hashes of the changed scripts, and states that no output
+     of the test window was read. "Seen" means any person or tool has read an estimate of the window: the results
+     file's numbers, or scorer output beyond a refusal. (`m1_sep.py` writes its results file in one step at its
+     very end, so a run that stops earlier leaves none.)
+  2. *A fix may only make the code run.* It may not change an estimate, a threshold, the matching, the cut, what
+     is counted or any rule of this file. If such a thing turns out to be wrong, it is reported as a limit in the
+     results, not fixed.
+  3. *A scorer bug.* If the scorer refuses complete data because of its own bug, the refusal is not the verdict.
+     The check that wrongly refused is fixed under 1 and 2 and the same results file is scored again; the results
+     file is not opened by a person in between.
+  4. *Deadline.* If no registered run has been scored by **2027-06-01** (00:00 UTC), Lamp is reported as
+     unscorable, with every attempt and fix listed.
+
+  A code failure is not missing data: it does not open a fallback window. Apart from 3, any change to the pinned
+  code after a result of a window has been written makes that window unscorable.
 
 ## The test lock: what it covers
 

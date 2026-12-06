@@ -256,3 +256,43 @@ plain minute test flags it as clumped AND its clumping beats all 999 copies of i
 What it says: MIN2 removes the bursty-human flags (61 -> 7, against 2-3 by chance), so real accounts show little or
 no minute-of-hour scheduling. The price is about 20 points of recall on schedulers; runs every 15 minutes are still
 caught half the time because separate runs land on the same quarter hours. MIN2 replaces MIN in ST-01.
+
+## Dec 5 2026: ST-02 co-reply, cluster level, with planted operations and the group office check
+Script: scripts/small_tests/st02_coreply.py (rules in 5b738ff before the run). Unit: comments replying to a
+comment (521,036 of 780,745 comments; 97,308 accounts), same three dev weeks. Co-reply = two accounts reply to the
+same comment within 10 minutes; a pair needs >= 3 such comments; chance from each thread's own co-reply rate; cut
+chosen on three copies with reply authors shuffled inside each thread (rule as in ST-13 v4c).
+
+Chosen cut: 1e-3 (shuffled copies flag 0 at every cut in the grid).
+
+| at cut 1e-3 | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| shuffled copies, accounts flagged | 0 | 0 | 0 |
+| real comments, accounts flagged | 33 (one group) | | |
+| 10 accounts, 90 events | 100% | 100% | 100% |
+| 30 accounts, 240 events | 90% | 97% | 93% |
+| 10 accounts, 30 events (sparse) | 80% | 60% | 0% |
+| 30 accounts, replies spread over 30 min (blind spot) | 0% | 0% | 0% |
+| 30 accounts, office hours | 93% | 97% | 93% |
+
+The real group, aggregate only: 33 accounts, a median of 651 comments each in three weeks; all 1,553 of their
+co-replies are in r/neoliberal, over 27 threads of about 9,000-11,000 comments each (the daily discussion threads).
+It is a social circle of megathread regulars who answer each other every day, not an operation. The shuffled copies
+cannot produce it because shuffling authors breaks who-talks-to-whom; real chat threads have that structure.
+At a cut of 1e-4 it disappears and planted recall barely moves, but picking the cut after seeing real data would be
+tuning on it; the rule picked 1e-3.
+
+Group office check (pooled weekday 09:00-17:59 share at the best time zone, against 1,000 random real groups of the
+same size): planted office-hours groups 0.54-0.56, at or below 1-2% of random groups; planted organic groups
+0.37-0.50 (23-95% of random groups at or above); the real megathread group 0.44 (46%). So the group-level office
+check separates a paid-style group from organic ones, as ST-01 at account level could not.
+
+What it says:
+- Co-reply finds planted operations that reply within 10 minutes, busy or medium, organic or office-hours timing.
+  Sparse ones are hit or miss; slow ones (replies spread over half an hour) are missed.
+- Its false flags are chat-thread cliques. v2 needs a rule that tells a megathread circle from an operation, fixed
+  before any further run. Options: leave out chat-style megathreads (a size cap), or require a group's co-replies to
+  span at least two subreddits (operations in the published cases act across targets; Kumar's "recurs across
+  targets"). The second costs single-subreddit operations.
+- Office rhythm belongs at group level; keep it as BK-01's paid-vs-organic signal.
+Run time about 10 minutes on the PC. Output C:\Users\carri\socialscope_data\small_tests\st02_coreply_3wk.{json,log}.

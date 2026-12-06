@@ -44,6 +44,9 @@ def measure(rows):
             "ratio": round(obs / base, 2) if base else None}
 
 
+_SEEN_IDS = set()
+
+
 def load(zp):
     rows = []
     with zipfile.ZipFile(zp) as z:
@@ -55,6 +58,13 @@ def load(zp):
                         u, t = d.get("author"), int(d.get("created_utc"))
                     except (ValueError, TypeError):
                         continue
+                    # Dec 6 2026 (independent review): skip a comment id already loaded in this run, so that
+                    # back-to-back weekly files cannot count a boundary comment twice.
+                    cid = d.get("id")
+                    if cid is not None:
+                        if cid in _SEEN_IDS:
+                            continue
+                        _SEEN_IDS.add(cid)
                     if u and u not in SKIP:
                         rows.append((u, t))
     return rows

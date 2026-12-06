@@ -28,6 +28,7 @@ Output: aggregate counts only; no names.
 
 Usage: python -I st02_coreply.py OUT.json WEEK_DIR [WEEK_DIR ...]
 """
+import bisect
 import json
 import math
 import random
@@ -48,6 +49,7 @@ CUT_GRID = [10.0 ** -k for k in range(3, 21)]
 NULL_SEEDS = (1, 2, 3)
 SEEDS = (1, 2, 3)
 MIN_GROUP_COMMENTS = 30
+TARGET_LOOKBACK_S = 6 * 3600   # planted replies answer a comment written in the 6 hours before
 N_GROUP_DRAWS = 1000
 SCENARIOS = [  # name, size, events per week, spread_s, timing
     ("op_small", 10, 30, W_S, "organic"),
@@ -56,6 +58,9 @@ SCENARIOS = [  # name, size, events per week, spread_s, timing
     ("op_slow", 30, 80, 1800, "organic"),
     ("op_medium_office", 30, 80, W_S, "office"),
 ]
+
+
+_SEEN_IDS = set()
 
 
 def load_replies(zp):
@@ -71,6 +76,9 @@ def load_replies(zp):
                     except (ValueError, TypeError):
                         continue
                     if u and u not in SKIP and th and cid:
+                        if cid in _SEEN_IDS:    # Dec 6 2026 (review): no comment counted twice across week files
+                            continue
+                        _SEEN_IDS.add(cid)
                         rows.append((u, t, p or "", th, "t1_" + cid))
     return rows
 
@@ -173,25 +181,37 @@ def office_time(rnd, times):
 
 
 def plant(rows, rnd, name, size, events, spread, timing, times):
-    targets = [(r[4], r[3], r[1]) for r in rows]   # any real comment can be replied to
+    # Fixed Dec 6 2026 (independent review). Before: the time was max(when(), target time + 1) with the target
+    # drawn from the whole span, so about half of the drawn times (office hours included) were replaced by the
+    # target's own time and planted activity piled up late in the span. Now the time is drawn first and kept, and
+    # the target is a real comment written in the TARGET_LOOKBACK_S before it (a reply answers a recent comment).
+    targets = sorted((r[1], r[4], r[3]) for r in rows)   # (time, comment id, thread)
+    ttimes = [x[0] for x in targets]
     accts = [f"__planted_{name}_{i}" for i in range(size)]
     new = []
     k = 0
 
     def when():
         return office_time(rnd, times) if timing == "office" else rnd.choice(times)
+
+    def draw():
+        while True:
+            t = when()
+            lo, hi = bisect.bisect_left(ttimes, t - TARGET_LOOKBACK_S), bisect.bisect_left(ttimes, t)
+            if hi > lo:
+                _, cid, th = targets[rnd.randrange(lo, hi)]
+                return t, cid, th
     for _ in range(events):
-        cid, th, tc = rnd.choice(targets)
-        t = max(when(), tc + 1)
+        t, cid, th = draw()
         for u in rnd.sample(accts, rnd.randint(2, min(4, size))):
             k += 1
             new.append((u, t + rnd.randint(0, spread), cid, th, f"t1_planted{k}"))
     per = len(new) // size
     for u in accts:
         for _ in range(per):
-            cid, th, tc = rnd.choice(targets)
+            t, cid, th = draw()
             k += 1
-            new.append((u, max(when(), tc + 1), cid, th, f"t1_planted{k}"))
+            new.append((u, t, cid, th, f"t1_planted{k}"))
     return rows + new, set(accts)
 
 

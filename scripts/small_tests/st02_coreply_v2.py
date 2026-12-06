@@ -107,6 +107,28 @@ def main():
     res["at_chosen"] = next((r for r in grid if r["cut"] == res["chosen_cut"]), None)
     res["grid"] = grid
     print(json.dumps({"chosen_cut": res["chosen_cut"], "at_chosen": res["at_chosen"]}), flush=True)
+    # Group office check on v2's own kept groups (added Dec 6 2026 after the independent review: it used to exist
+    # only in v1, at v1's cut and on v1's unfiltered groups). Every kept group is listed; a group counts as planted
+    # when at least half of its accounts are planted; a group with fewer than MIN_GROUP_COMMENTS comments has
+    # office_share None and is not scorable.
+    if res["chosen_cut"] is not None:
+        rnd = random.Random(5)
+        office = {}
+        for k, (pairs, names, rr) in sets.items():
+            if k.startswith("null_"):
+                continue
+            times_of = defaultdict(list)
+            for r in rr:
+                times_of[r[0]].append(r[1])
+            hist = {u: v1.week_hist(ts) for u, ts in times_of.items()}
+            pool = [u for u, ts in times_of.items() if len(ts) >= 30 and not u.startswith("__planted_")]
+            _, kept, _ = flagged(pairs, res["chosen_cut"], rr, sub_of_th)
+            office[k] = [dict(size=len(c), planted_share=round(sum(u in names for u in c) / len(c), 3),
+                              planted=bool(names) and sum(u in names for u in c) * 2 >= len(c),
+                              **(v1.group_office(c, hist, pool, rnd) or {"office_share": None}))
+                         for c in kept]
+        res["group_office"] = office
+        print(json.dumps(office), flush=True)
     Path(out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     print("DONE", flush=True)
 

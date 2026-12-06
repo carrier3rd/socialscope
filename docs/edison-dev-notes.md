@@ -210,3 +210,32 @@ still more concentrated). Limits: Kumar's links were labelled hostile; Fault Lin
 on threads with no listed name. Parked, not killed: it can come back only with a hostility label on waves (see
 ST-09). Aggregate result: C:\Users\carri\socialscope_data\small_tests\st04_hubs_2026-09.json (server copy beside
 the script in the server's socialscope_data\small_tests).
+
+## Dec 5 2026: ST-01 timing rhythm, account level, Reddit dev weeks with planted accounts
+Script: scripts/small_tests/st01_rhythm.py (flags and scenarios fixed in 55f6e9a before the full run; one planting
+fix before it, after a one-subreddit smoke test: the Keller-like accounts' off-hours were moved to waking hours).
+Unit: comments. Aug 18, Sep 8, Sep 22 weeks pooled: 97,308 accounts, 4,307 with >= 30 comments (1,969 with >= 60,
+1,093 with >= 100). Planted: 20 accounts per scenario, comment counts drawn from the real eligible accounts, 3 seeds.
+Recall below is over all 20 planted accounts, so it includes those too small for a flag's minimum.
+
+| flag | real accounts flagged | chance check | sched_exact | sched_quarter | no_sleep | office_strict | office_keller |
+|---|---|---|---|---|---|---|---|
+| SEC second-of-minute | 12 | 10 (seconds re-drawn) | **100%** | 0% | 0% | 0% | 0% |
+| MIN minute-of-hour | 64 | 7 (minutes re-drawn); 45-50 (whole sessions shifted) | 0-5% | **85-100%** | 0% | 0% | 0% |
+| SLEEP no 4-hour gap | 409 of 1,093 | none | 20-35% | 20-25% | 15-25% | 0% | 0% |
+| OFFICE >= 85% weekday 9-18 | 90 of 1,969 | none | 0% | 0% | 0% | 45-65% | **0%** |
+
+What it says:
+- **SEC works and finds nothing real**: schedulers are caught 100%; real accounts are at chance (12 vs 10). These
+  subreddits' active commenters show no second-level scheduling in these weeks.
+- **MIN works on schedulers, but its chance check was too clean.** Re-drawing each minute breaks up ordinary
+  bursts of commenting; shifting whole sessions (split at 30-minute gaps) still gives 45-50 flags, so most of the
+  64 real flags are bursty humans. Peak minutes are spread evenly over the hour (no :00 pile-up). One real account
+  has over 30% of its comments in a single minute of the hour: a private lead at most. MIN needs the session null.
+- **SLEEP fails both ways**: 37% of heavy real commenters fill every hour of the day at some point in three weeks,
+  and the planted 24/7 accounts are mostly too small to qualify. Killed as built; a per-day version (typical
+  day's longest gap) could replace it.
+- **OFFICE misses realistic paid accounts, as expected**: 0% of the Keller-like accounts (60% office hours), while
+  4.6% of ordinary accounts pass the strict bar. Office rhythm only works for groups (a cluster's pooled profile
+  against its subreddits'), not one account at a time.
+Run time 23 s on the PC. Output C:\Users\carri\socialscope_data\small_tests\st01_rhythm_3wk.{json,log}.

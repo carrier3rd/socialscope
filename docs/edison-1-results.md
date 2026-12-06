@@ -85,3 +85,23 @@ What this means for the lines above:
 - **The same loss is in the development weeks** (same puller), so development and July are affected alike.
 - Not fixed here: the scored run stands as run. The puller needs fixing, and the lost seconds can be re-fetched
   (each page-edge second is known from the files), which must happen while Arctic Shift is still available.
+
+## Addendum, Dec 6 2026 (evening): the missing July items, counted
+The puller was fixed the same day (public main f804fdc; docs/puller-page-edge-2026-12-06.md). Instead of re-fetching
+page edges from the API, the July 2026 monthly dumps (comments and posts) were filtered to the 18 subreddits and
+compared with every one of the 144 weekly files Edison 1 read. The weekly files were only read; nothing above was
+rerun. Unit: comments and posts, Jul 1-28 (Eastern days, as pulled).
+
+| | in the weekly files | in the dump, missing from the files | of which: same second as a saved item | first second of a week | other |
+|---|---|---|---|---|---|
+| comments | 1,207,978 | 1,019 (0.084%) | 556 | 2 | 461 |
+| posts | 29,323 | 10 | 0 | 0 | 10 |
+
+No item in the weekly files is missing from the dump.
+- The page-edge loss itself (same second, plus the first second of a week) is 558 comments, 0.046%: the earlier
+  estimate of about 0.05% holds.
+- The 471 "other" items do not have the page-edge signature. They sit mostly in the two busiest subreddits
+  (r/Destiny and r/LivestreamFail, 386 of them). The likeliest reading is items that reached the archive after the
+  weekly pull ran; this is not verified.
+- The verdicts above are unchanged; the addendum before this one gives the reasoning. The gap-fill files are kept
+  privately with the pulls; any rerun on filled data would be a new, separately labelled analysis.

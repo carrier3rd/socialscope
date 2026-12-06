@@ -19,7 +19,7 @@ def fake_records(n=250):
 
 
 class FakeServer:
-    """Answers _search like Arctic Shift: up to 100 records in [after, before), oldest first."""
+    """Answers _search like Arctic Shift: up to 100 records in (after, before), oldest first (both bounds exclusive, as checked live Dec 6 2026)."""
 
     def __init__(self, records, on_call=None):
         self.records, self.calls, self.on_call = records, 0, on_call
@@ -28,7 +28,7 @@ class FakeServer:
         self.calls += 1
         if self.on_call:
             self.on_call(self.calls)
-        rows = [r for r in self.records if (after is None or r["created_utc"] >= after)
+        rows = [r for r in self.records if (after is None or r["created_utc"] > after)
                 and (before is None or r["created_utc"] < before)]
         return rows[:100]
 

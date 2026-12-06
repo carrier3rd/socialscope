@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-Content *)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(Get-CimInstance *)",
+      "PowerShell(Get-Process *)",
+      "PowerShell(Get-ScheduledTask *)",
+      "PowerShell(Get-ScheduledTaskInfo *)",
+      "PowerShell(Test-Path *)",
+      "PowerShell(Get-Date)",
+      "mcp__claude_ai_Google_Drive__search_files",
+      "mcp__claude_ai_Google_Drive__read_file_content",
+      "mcp__plugin_runpod_runpod__get-pod",
+      "mcp__plugin_runpod_runpod__list-pods",
+      "mcp__plugin_runpod_runpod__get-balance",
+      "mcp__plugin_runpod_runpod__get-capacity",
+      "mcp__plugin_runpod_runpod__list-cpu-types",
+      "mcp__plugin_runpod_runpod__describe-tool",
+      "mcp__claude_ai_Gmail__search_threads",
+      "mcp__claude_ai_Claude_Docs__guide"
+    ]
+  }
+}

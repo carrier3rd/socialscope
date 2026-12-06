@@ -38,6 +38,15 @@ subreddit).
 separate side files with a count per file. Original files are never changed, and no frozen input is replaced. A
 study that reruns anything on gap-filled data says so in a dated addendum to its own results file.
 
-- July 2026 (Edison 1 input): gap-fill started Dec 6 2026; counts to be added below when it ends.
+- July 2026 (Edison 1 input): done Dec 6 2026 by comparing with the July monthly dumps rather than the API
+  (see below).
 - Edison development weeks: next.
 - Other pulls: not gap-filled.
+
+## July 2026, counted (added Dec 6 2026, evening)
+The July 2026 monthly dumps, filtered to the 18 subreddits, were compared with all 144 weekly files of Jul 1-28. Of
+1,207,978 comments in the files, 1,019 (0.084%) are in the dump but not the files: 556 share a second with a saved
+comment and 2 fall on the first second of a week (558, 0.046%: the page-edge loss), and 461 do not have that
+signature (mostly in the two busiest subreddits; likely items that reached the archive after the pull, not
+verified). Posts: 10 of 29,323, none with the signature. Nothing in the files is missing from the dump.
+Details: docs/edison-1-results.md (branch edison), last addendum.

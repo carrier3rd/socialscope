@@ -1,0 +1,273 @@
+# Edison sitewide: design draft (Dec 6 2026)
+
+**Status: draft for the owner. Development only.** Nothing here is a prediction. Any number produced under this
+design is description or development until a `docs/edison-sitewide-predictions.md` is committed that names the
+code commit and the sha256 of `scripts/small_tests/sitewide/sw_constants.py`, before the scoring month is read.
+**Unit: comments.** Posts are dropped, and so are rows whose author is `[deleted]`-style or AutoModerator (acts
+`a == 0`). No real Reddit data was opened to write this; the code was built and timed on synthetic data only.
+
+Code: `scripts/small_tests/sitewide/` (sw_constants.py + lock, swcommon.py, sw_pairs.py, sw_rhythm.py, sw_run.py,
+sw_bench.py). Tests: `test/test_small_tests_sitewide.py`.
+
+## 1. What is scaled, and what is not
+Edison 1 (docs/edison-1-predictions.md, results 12 of 12 on July 2026, 18 subreddits, ~1.1 million comments)
+passed with four tests. Three of them move to one month of all Reddit comments (~300 million):
+
+| Test | Edison 1 script | Sitewide |
+|---|---|---|
+| ST-13 v3, same second, 3-core | same_second_pairs.flag_cores | sw_pairs (second_pair_keys, lam_minute) |
+| ST-13 v4c, within 10 s, >= 3, cut from shuffled copies | same_window_calib.pair_table / core / sweep | sw_pairs (window_pair_keys, lam_hour) |
+| ST-01 SEC and MIN2 | st01_rhythm.flags, st01_min_session.min2 | sw_rhythm |
+
+ST-02 (co-reply) cannot run: the Fault Line acts tables carry no parent comment id. It would need a new pod pass
+that keeps `parent_id` (a paid or long local run; not part of this draft).
+
+Input: the Fault Line pod pass's `acts/YYYY-MM-DD.npz.zst`, one per UTC day, columns `t` (u4 created_utc), `a` (u8
+salted author hash, 0 = deleted or AutoModerator), `s` (u8 subreddit key), `th` (u8 thread), `fl` (u2 flags; bit 0 =
+post), rows sorted by (s, th, t). Read with `wvcommon.read_cols`.
+
+The numpy code flags exactly what the plain-Python functions flag when given the same rows in one scope
+(section 10). That is what "the same test" means here; everything below is about what changes around it.
+
+## 2. What changes at sitewide scale, and why
+1. **Scope: co-posting is counted within one subreddit** (decision D1). Edison 1 pooled 18 subreddits into one
+   scope. Sitewide, Reddit averages ~115 comments a second, so one pooled scope would put more than 50 accounts in
+   almost every second and more than 50 comments in almost every 10-second window: the busy caps (section 6) would
+   skip nearly everything and the tests would be empty. Pooled without a cap is ~1.7e10 same-second pairs a month
+   (~6,600 a second) and far more for v4c, with chance edges from ~1e12 minute-sharing pairs; not feasible on the
+   PC and not calibrated. Per subreddit, a comment pairs only with comments of its own subreddit, and chance is
+   computed from the two accounts' activity in that subreddit (sum over (subreddit, minute) or (subreddit, hour)
+   cells). **Cost: cross-subreddit simultaneous posting is invisible.** In Edison 1's development weeks, 86% of the
+   within-10-second co-postings of the real pairs v4b flagged were in different subreddit files (dev notes, v4b),
+   so this is a real narrowing;
+   a planted `cross_sub_exact` scenario measures it (expected recall 0).
+2. **Ties are ordered by account, not by read order.** Inside one (subreddit, second) the rows are sorted by
+   account index, so v4c's busy-window cap and the pair list no longer depend on the order files were read.
+   Given the same order the numpy code equals Edison 1 exactly (the tests feed both the same (t, account) order).
+3. **Shuffled copies and planted placement use hashes and numpy, not one Python random stream.** Edison 1 drew
+   re-drawn seconds from `random.Random(seed)` in load order. Sitewide, each comment's new second is
+   `splitmix64(author hash, subreddit, time, duplicate rank, seed) mod block`, so a copy does not depend on read
+   order, day boundaries or bucket counts. MIN2's 999 offsets per account come from PCG64 seeded by (7, account
+   hash). Same distributions as Edison 1; not the same draws.
+4. **Events are scaled by days / 7** (Edison 1: events per week x number of week folders): a 30-day month gives
+   30 x 30/7 = 129 events for `small_exact`, 343 for `medium_exact`.
+5. **ST-01 counts every comment an account made on Reddit that month**, not only in 18 subreddits. Far more accounts
+   reach 30 comments, and more reach the 300 at which the test uses 60 bins (stronger).
+
+## 3. Rough sizes for one month (~300 million comments, ~10 million a day)
+Measured on synthetic 5- and 10-million-row days (section 11) and multiplied by 30; see the risks for how far
+that can be trusted. Single process on the PC (16 GB RAM).
+
+| Step | Per 10M-row day | Month | Peak memory | Disk |
+|---|---|---|---|---|
+| census (accounts, subreddits) | ~1-2 s | ~1 min | < 1 GB | none |
+| one pair pass (read, sort, v3 + v4c keys, unique, spill) | ~11 s (real), ~17 s (a shuffled copy: one more sort) | 6-9 min | ~3 GB | ~0.5 GB a day, ~14 GB a month |
+| reduce one pass (64 buckets) | | ~3-4 min | ~1 GB | spill deleted after |
+| seven pair passes (real + six copies; v3's copy rides on the first) | | ~1.2-1.5 h | ~3 GB | ~14 GB at a time |
+| profiles of candidate accounts | ~1.5 s | ~1 min | depends on candidates (~0.1-1 GB) | none |
+| lambda, P, 18 cores per data set | | ~1-5 min each (~5 s per million pairs) | ~1-2 GB | none |
+| 36 planted runs (home subreddits only) | ~1.5 s | ~45 s a run, ~30 min | < 2 GB | none |
+| ST-01 spill + SEC/plain MIN | | ~2 min | < 2 GB | ~1.6 GB |
+| ST-01 MIN2 (real + two copies), ~0.04 s per plain-clumped account | | ~20-40 min each if 1-2% of ~3 million eligible accounts are clumped | < 1 GB | none |
+| **Whole month** | | **~3.5-4 h, one process** | **~3 GB** | **~15-20 GB** |
+
+The two unknowns are the number of distinct pairs a real day produces (repeat co-posters in the same subreddit;
+synthetic accounts are random) and how many accounts pass the plain MIN test; either could double its row.
+
+## 4. Pair counting, sharded by time (no month-wide pair dictionary)
+- **Day by day.** `DayStream` takes one UTC day at a time. v3 cells are (subreddit, second) and never cross a day
+  file, so each day stands alone. For v4c the stream keeps the last W = 10 seconds of earlier rows (all
+  subreddits) and only the new day's comments generate pairs, so a window across midnight is counted once and
+  an empty day carries the tail through. Days must be strictly later than the rows before them (UTC day files
+  are; the code refuses otherwise). Tests: whole-array result = streamed result, with pairs across every
+  midnight and an empty day in the middle.
+- **Per-day unique, spilled by account range.** Each day's pair keys (lower account index << 32 | higher) are
+  made unique with counts and appended to bucket files split by the lower account's index range (64 buckets; edges
+  at `n x (1 - sqrt(1 - q))`, the distribution of the lower of two random indices, so buckets are about equal).
+- **Reduce per bucket.** Each bucket is read alone, its day parts summed, and only pairs with count >= the
+  minimum are kept (v4c: 3; v3: 2, see below). Memory is one bucket at a time; disk is the month's day-unique
+  pairs for one data set at a time (data sets run one after another and each spill is deleted after its reduce).
+- **v3 needs no unbounded pair set either.** Edison 1's v3 tested every pair that shared one second. A pair that
+  shared ONE second has lambda >= 1/60 (the shared second is in a shared minute with at least one comment each),
+  so P(X >= 1) >= 1 - exp(-1/60) = 0.0165 > 0.001: it can never be an edge. Keeping pairs with >= 2 shared seconds
+  is therefore lossless (asserted in the code, tested).
+
+## 5. The chance rate per pair without every account's profile in memory
+- After the reduce, only accounts in a candidate pair need a profile. One more pass over the days counts
+  (account, subreddit, hour) and (account, subreddit, minute) cells for those accounts only, as sorted 63-bit keys.
+- **One profile pass serves every data set.** The shuffled copies keep each comment in its minute (v3 and v4c
+  minute copies) or its hour (v4c hour copies), so their hour and minute profiles equal the real ones.
+- lambda is computed in chunks of pairs: each pair's lower account's cells are expanded, the higher account's
+  counts in the same, previous and next block are looked up by binary search, and the terms are summed per pair
+  in ascending block order with `bincount` (sequential), so the doubles are bit-identical to Edison 1's loop
+  (tested: equal P values, not only equal flags). v3's lambda is an integer sum / 60, exact in any order.
+- The Poisson tail is the same series as Edison 1's; any value within 1e-9 of a cut in use is recomputed with the
+  plain function. Where obs <= lambda the tail is > 1/2 (Ramanujan's bound for integer means; the tail grows with
+  lambda) and is stored as 1.0: no cut is above 1/2, so no flag changes.
+
+## 6. The very-busy cap (MAX_IN_WINDOW) at this scale (decision D2)
+Edison 1: a (pooled) second with more than 50 accounts adds no v3 pair; a comment with more than 50 earlier
+comments within 10 s adds no v4c pair (both still count toward chance). Over 18 pooled subreddits (~0.46 comments
+a second) that only touched rare bursts. Per subreddit sitewide:
+- v3's cap (50 distinct accounts in one subreddit-second) almost never binds.
+- v4c's cap binds whenever a subreddit runs above ~4.5 comments a second (50 in 11 seconds): live game, election
+  and stream threads, and the very largest subreddits at their daily peak. Those comments then add no pair at all,
+  so coordination inside them is invisible (conservative for false flags, a loss of recall). The skipped share is
+  reported per data set (`comments_skipped_busy_window`).
+- Options: (a) keep 50 per subreddit-window (Edison 1's rule and number; bounds work at 50 partners per comment);
+  (b) a relative cap, k x the subreddit-hour's expected window count with a hard ceiling, which keeps big
+  subreddits in but needs a new constant and re-tuning; (c) thread scope for busy subreddits.
+- **Recommendation: (a) for the first sitewide development run**, measuring the skipped share by subreddit size; move
+  to (b) only if the development week shows a large share of all comments skipped, and then as a new constants
+  version tuned on development data only.
+
+## 7. Shuffled copies and the cut rule
+- Same copies as Edison 1: v3 one copy (seconds re-drawn within the minute, seed 1; the same data as v4c's first
+  minute copy, so it is computed in the same pass); v4c six copies (minute 1-3, hour 1-3). The cut rule is
+  unchanged: the loosest value in 1e-3 .. 1e-20 at which every copy flags 0 accounts.
+- Each copy is a full pass (read, pairs, spill, reduce): seven passes in all. Fewer copies would save time but
+  bound the false-alarm rate more loosely (decision D4).
+- Sitewide the copies are much bigger tests of chance than in Edison 1 (millions of pairs instead of thousands).
+  If any copy flags accounts at every cut down to 1e-20, v4c "fails as built", as the rule already says. That is
+  the main risk for v4c sitewide (section 13).
+
+## 8. Planted operations
+- **ST-13.** Same scenarios (v3: four; v4c: six; plus `cross_sub_exact`, reported only). Each run draws 3 home
+  subreddits with probability proportional to their comments, among subreddits with >= 1,000 comments in the month
+  (decision D3). Each event happens in one home subreddit (uniform) at the time of a real comment there, kept only
+  on weekdays 09:00-17:59 UTC as in Edison 1; 2-4 accounts post at that second (exact) or within +-J s
+  (jitter). Solo comments as in Edison 1 (as many as the account's event comments), at real comment times in the
+  home subreddits.
+- **Exact and cheap.** A planted run does not redo the month. Planted comments enter only the home subreddits, so
+  every count outside them is the real one; inside them both the real-only and the real+planted counts are
+  recomputed day by day. A real pair's count becomes `total - real in home + real+planted in home` (adding comments
+  can only remove real pairs, through the busy caps, so no real pair below the minimum can rise above it), and
+  its chance is unchanged. Pairs with a planted account are new; their chance needs only home-subreddit cells (a
+  planted account has no others). Tested against a full recount.
+- **ST-01.** As Edison 1: 20 planted accounts per run with comment counts drawn from the real eligible accounts'
+  counts, times uniform over the month: `sched_exact`, `sched_quarter`, `sched_every15` (expected about half).
+
+## 9. What is re-tuned on a sitewide development week, and what is not
+**Not re-tuned (fixed from Edison 1, the thing being tested):** W = 10 s, chance blocks (minute for v3, hour for
+v4c), MIN_OBS = 3, 3-core, v3's edge cut 0.001, the cut grid and the cut rule, the kinds and seeds of shuffled
+copies, MIN_POSTS = 30, the 6/60-bin rule at 300, ALPHA = 0.001, SESSION_GAP_S = 30 min, 999 shifts, the planted
+scenarios' sizes, events and timing.
+**Decided or checked on the development week, never on the scoring month:**
+- the busy-cap rule (D2), from the skipped share;
+- the scope (D1) stays per subreddit unless the development week shows it cannot work;
+- the home-subreddit rule for planted operations (D3) and the number of shuffled copies (D4), from cost;
+- the scoring lines. Edison 1's ST-01 lines were absolute counts (P7: real SEC <= 2 x re-drawn + 5; P8: <= 20).
+  Sitewide there will be millions of eligible accounts and thousands of chance flags, so the lines must become
+  rates or ratios against the same-month shuffled copies, set from the development week (D5);
+- run time and disk on real data (section 3 is synthetic).
+The v4c cut itself is not tuned: the rule picks it on each month from that month's own shuffled copies.
+
+## 10. Equivalence with Edison 1 (tests)
+`test/test_small_tests_sitewide.py` (unittest; skips without numpy; the .npz.zst reader test also needs
+zstandard). With one scope and the same row order, on random synthetic rows with live-thread bursts, planted
+operations from Edison 1's own `plant()`, and shuffled copies:
+- v3: the same flagged accounts and the same component sizes as `same_second_pairs.flag_cores`;
+- v4c: the same pair set, the same counts, bit-identical P values (where P <= 1/2), and the same cores at all 18
+  cuts as `same_window_calib.pair_table` and `core`, at W = 0, 10 and 30;
+- ST-01: SEC equal to `st01_rhythm.flags`; MIN plain and MIN2 equal to `rhythm_reference.chi2_uniform_p` and
+  `st01_min_session.min2` given the same random offsets (the chi-square sums are bit-identical, including Python
+  3.12's compensated `sum()`).
+Edge cases: empty input, one account, pairs exactly W and W + 1 apart, ties in one second, exactly 50 and 51
+earlier comments in a window, 50 and 51 accounts in a second, pairs across midnight, an empty day, out-of-order
+days refused. Sitewide machinery: streamed = whole-array, spill/reduce = in-memory, the planted-run delta = a full
+recount, the driver end to end on a synthetic June (no author or subreddit key in the output, a rerun reuses
+finished stages), edited constants refused, sealed and locked months refused.
+
+## 11. Speed (synthetic, Dec 6 2026, the PC)
+`python -I scripts/small_tests/sitewide/sw_bench.py OUT.json ROWS` (venv Python 3.12 with numpy 2.5.5 and
+zstandard). Synthetic day: 100,000 subreddits, the biggest 2.4% of the day, a day-night cycle, 20 live threads at
+2-8 comments a second (5-10% of the day), heavy-tailed accounts. Seconds:
+
+| Step | 5M rows | 10M rows |
+|---|---|---|
+| read one .npz.zst acts day (27 / 54 MB) | 0.42 | 0.83 |
+| sort by (subreddit, time, account) | 2.47 | 5.66 |
+| v3 pair keys | 0.27 (1.8M pair events) | 0.54 (3.2M) |
+| v4c pair keys | 0.91 (15.4M pair events) | 2.17 (41.4M) |
+| per-day unique + bucket spill | 0.74 (176 MB) | 1.89 (474 MB) |
+| reduce one day's buckets | 1.76 | 2.82 |
+| hour profiles of candidate accounts | 0.34 | 0.63 |
+| lambda for 2 million pairs | 4.86 | 9.66 |
+| Poisson tails, 2 million pairs | 0.64 | 0.65 |
+| 3-cores at all 18 cuts, 2 million pairs | 5.41 | 5.59 |
+| ST-01 SEC / plain MIN, 50,000 accounts, 7.5M comments | 0.19 / 0.20 | 0.17 / 0.16 |
+| ST-01 MIN2 incl. plain (51-61 clumped accounts) | 2.02 | 2.34 |
+| peak working set | 1.9 GB | 3.0 GB |
+
+Comments skipped by the v4c busy cap: 300,508 of 5M (6%) and 334,498 of 10M (3.3%), all in the synthetic live
+threads. v4c pair events grow faster than rows (15.4M -> 41.4M when rows double) because busier subreddits pair
+quadratically; that is why the month figure uses the 10M-row day. The extrapolation in section 3 is a planning
+number, not a measurement: no real day has been run.
+
+### Implemented and not implemented
+Implemented: the constants module and its sha256 gate; v3 and v4c pair counting (whole array and day-streamed),
+the bucket spill and reduce, profiles and lambda, the vectorised Poisson tail, 3-core and components; SEC, plain
+MIN and MIN2 with the permutation only for plain-clumped accounts; order-free shuffled copies; planted operations
+with the exact home-subreddit delta; the month driver with stage-level resume and STATUS.txt; the synthetic
+benchmark.
+Not implemented: the relative busy cap (D2 option b); a seal mode (sealed months are refused instead); resume inside
+a pass or a planted run; running days in parallel; ST-02; any scoring lines (D5); any run on real data.
+
+## 12. Months
+- **Not usable:** October 2026 (touches the sealed Oct 6-19 window; this code has no seal mode and refuses it);
+  November 3 2026 onward (locked).
+- **Development only:** September 2026 (read sitewide by ST-04 and the Fault Line waves pass; marked in the
+  constants, reported in every output).
+- **Partly read:** July 2026 (Edison 1 scored 18 subreddits) and August 2026 (Edison development week of Aug 18,
+  18 subreddits). The rest of Reddit in those months is unread, but the 18 subreddits are inside any sitewide run.
+- **Unread sitewide:** June 2026 and earlier.
+- Acts tables exist only where a Fault Line pass was run (September 2026, and the pass's tables are deleted 90 days
+  after its run). Any other month needs a new dump pass: on the PC first (owner rule: dump passes run locally), or
+  on Runpod only with a priced go-ahead.
+
+## 13. Open decisions for the owner (with recommendations)
+- **D1 Scope.** Per subreddit (recommended; the only version that is feasible and calibratable at this size), or
+  pooled with a relative cap, or per thread. Recommendation: per subreddit, with `cross_sub_exact` reported as the
+  stated blind spot.
+- **D2 Busy cap.** Keep 50 per subreddit-window (recommended for the first development run) or a relative cap
+  (section 6).
+- **D3 Where planted operations post.** 3 home subreddits drawn by volume among subreddits with >= 1,000 comments
+  (recommended: it tests the busy subreddits where chance is hardest), or uniform over subreddits, or one
+  subreddit-size class per scenario.
+- **D4 Shuffled copies.** Keep all six for v4c (recommended: the cut rule is the reason v4c is clean; the copies
+  are the false-alarm check) or cut to three (minute 1, hour 1, hour 2) to save about 40% of v4c's time.
+- **D5 Scoring lines.** Restate ST-01's lines as rates against the same month's copies (recommended), set from the
+  development week; keep "0 real group flags" style lines for ST-13 only if the development week supports them.
+- **D6 Months.** Develop on one week of September 2026 (recommended: already read, development only, its acts may
+  still be on disk); score on June 2026 (recommended: unread sitewide, outside every lock) or August 2026.
+- **D7 Where it runs.** On the PC (recommended: it fits, section 11) after a new local dump pass for the scoring
+  month; Runpod only with a priced go-ahead.
+- **D8 ST-02.** Leave it out of the sitewide program (recommended for now), or pay for a pass that keeps parent ids.
+
+## 14. Risks
+1. **v4c may fail as built sitewide.** The shuffled copies will hold millions of candidate pairs. The hour chance
+   model treats every second of an hour alike, but a live thread bunches comments inside the hour; the minute copies
+   keep that bunching, so if they produce a 3-core of busy live-thread accounts at every cut down to 1e-20, the rule
+   finds no cut. The development week answers this first, before any scoring month is named.
+2. **The busy cap hides the busiest places** (section 6): coordination inside a live thread or a top subreddit at
+   peak is invisible under the Edison 1 cap.
+3. **Cross-subreddit coordination is invisible** under per-subreddit scope (D1). Edison 1's real co-postings were
+   mostly across subreddits.
+4. **The timings are synthetic.** Real data has repeat co-posters and real burst shapes; pair counts, candidate
+   pairs, disk and MIN2 time could each be several times the estimate. A one-day real development run is the
+   first measurement.
+5. **ST-01 at scale is a screen, not evidence.** At ALPHA = 0.001 per account, millions of accounts give thousands
+   of chance flags; only the excess over the same month's copies means anything, and no account-level claim
+   follows. Outputs stay aggregate.
+6. **Different random draws from Edison 1.** Shuffled copies and MIN2 offsets now come from hashes and numpy, so
+   sitewide numbers on the 18 subreddits would not repeat Edison 1's numbers draw for draw (the tests show the
+   functions agree given the same draws).
+7. **Exactness of the chi-square match depends on Python 3.12's `sum()`** and on `np.power` matching Python's `**`
+   (true on this PC; checked by the tests). Flags would differ only for statistics within an ulp of a tie.
+8. **Data availability.** Acts tables exist only for months a Fault Line pass covered, and are deleted 90 days after
+   the run; the source dumps are at risk from Jan 12 2027. A new scoring month needs a new dump pass.
+9. **Private intermediates.** WORK_DIR holds salted author hashes and pair tables keyed by account index (like
+   Edison 1's v4c pickles): never published or committed. The output JSON holds aggregate numbers only (tested).
+10. **The driver has run only on synthetic months.** It re-reads the month once per data set and per planted run
+    (simple, resumable, but ~45 reads); half-run protection is per stage (census, each pair pass, ST-01), not per
+    day, and planted runs restart from the beginning if interrupted.

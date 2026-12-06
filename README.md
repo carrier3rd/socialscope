@@ -131,7 +131,7 @@ October 2026, six subreddits, about 2.4 million records. Details are in `docs/`.
 
 ## Data and privacy
 
-No Reddit data, username lists or hashing salts are in this repository, and `.gitignore` keeps them out. Data comes from [Arctic Shift](https://arctic-shift.photon-reddit.com). Bot labels come from [r/BotBouncer](https://www.reddit.com/r/BotBouncer/). Hashed account IDs in the write-ups can't be reversed without the private salt.
+No Reddit data, username lists or hashing salts are in this repository, and `.gitignore` keeps them out. Reddit data comes from [Arctic Shift](https://arctic-shift.photon-reddit.com). The Bluesky module's data comes from Bluesky's public Jetstream and public account histories. Bot labels come from [r/BotBouncer](https://www.reddit.com/r/BotBouncer/). Hashed account IDs in the write-ups can't be reversed without the private salt.
 
 ## License
 

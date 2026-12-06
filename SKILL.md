@@ -1,9 +1,11 @@
 ---
 name: social-coordination
-description: Find repeated talking points, cross-community spread, coordinated account behavior and likely bots in Reddit and X (Twitter) data. Use when asked to trace where a narrative came from, check whether accounts are botting or astroturfing, or audit brigading into a subreddit or hashtag.
+description: Find repeated talking points, cross-community spread, coordinated account behavior and likely bots in Reddit data, in X (Twitter) exports the user supplies (the scripts/analyze.py coordination pass only), and on Bluesky (the bluesky/ module). Use when asked to trace where a narrative came from, check whether accounts are botting or astroturfing, or audit brigading into a subreddit or hashtag.
 ---
 
-# Social coordination analysis (Reddit + X)
+# Social coordination analysis (Reddit, plus X exports and Bluesky)
+
+**Platform coverage.** Reddit has every tool: pulls, `scripts/analyze.py`, and the `socialscope/` package (screening, history scoring, the v7.1 model, lookups, claims, bundles). X (Twitter) is supported only by `scripts/analyze.py`, which reads X API v2 or v1.1 JSON and Xpoz CSV exports the user supplies; nothing here pulls X data, and the history scorer and bot model are Reddit-only. Bluesky has its own module in `bluesky/` (collectors for the public Jetstream and public account histories, features and scorers; see `docs/BLUESKY_POLITICS_SPEC.md`).
 
 Traces how talking points move between communities (subreddits on Reddit, hashtags or conversations on X, across both platforms at once) and flags accounts whose behavior looks automated or coordinated. Built from three sources: the social-media-intelligence journalism skill (workflow and ethics), the QUT Coordination Network Toolkit (time-windowed co-similarity, co-link, co-reply and co-retweet networks), and platform-specific bot signals.
 

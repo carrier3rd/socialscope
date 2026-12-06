@@ -84,7 +84,7 @@ several forms, and among those, pick the one not used recently.
 4. **Vary the color lead within the rules.** `K.lead("blue" | "orange" | "aqua")` reorders the three validated
    colors. Any order of those three passes the colorblind checks, because they pass for every pair. Lead with a
    different one than last time. Don't add other hues without running the dataviz validator, which needs node
-   (not installed on the laptop). Within one explainer, a color keeps its meaning on every chart.
+   (not installed on the machine that runs the jobs). Within one explainer, a color keeps its meaning on every chart.
 5. **Log it.** After the user has seen it, add a row to `docs/figures/explainer_log.md` with the forms, lead color
    and opening device used.
 
@@ -109,11 +109,11 @@ bars, and no decoration that hides the number.
   user's rules allow.
 - **Predictions are untouched.** The explainer reports what the results file says; it never rescores or reinterprets
   a prediction's verdict.
-- **Unreproduced numbers stay out** (laptop RAM fault, Nov 2026): use only outputs a second identical run
+- **Unreproduced numbers stay out** (a hardware fault on the machine that ran the jobs, Nov 2026): use only outputs a second identical run
   reproduced, and say what was left out.
 - **Never read raw data in the generator.** Type numbers in from results files, so the script never touches account data.
 
-## Environment (laptop)
+## Environment (the machine that runs the jobs)
 
 matplotlib is not in the project venvs. Make a throwaway venv in the session scratchpad:
 
@@ -124,4 +124,4 @@ python3 -m venv "$SCRATCH/vizenv" && "$SCRATCH/vizenv/bin/pip" install -q matplo
 
 The generator imports the kit with
 `sys.path.insert(0, os.path.join(<repo>, ".claude", "skills", "explain-analysis"))`. The cloud session can't run
-commands: it can draft the questions and text, and the laptop session renders.
+commands: it can draft the questions and text, and the session on the machine that runs the jobs renders.

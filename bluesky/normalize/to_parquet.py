@@ -460,7 +460,7 @@ def build_tables(data, cfg, log=print):
             pq.write_table(pa.Table.from_pylist([], schema=schemas[n]), empty / f"{n}.parquet")
             globs[n] = [str(empty / f"{n}.parquet")]
     con = duckdb.connect()
-    # the server laptop has 7.8 GB and runs the site and recorders too: cap DuckDB and let it spill to disk
+    # the machine that runs the jobs has little RAM and runs the site and recorders too: cap DuckDB and let it spill to disk
     (proc / "duckdb_tmp").mkdir(parents=True, exist_ok=True)
     con.execute(f"SET memory_limit = '{os.environ.get('BSKY_NORMALIZE_MEMORY', '2GB')}'")
     con.execute(f"SET temp_directory = '{(proc / 'duckdb_tmp').as_posix()}'")

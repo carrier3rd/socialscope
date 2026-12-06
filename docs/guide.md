@@ -1,6 +1,6 @@
 # SocialScope User Guide
 
-SocialScope is a research toolkit for tracing coordinated narrative spread across communities and screening for automated bot behavior in Reddit and X (Twitter) datasets.
+SocialScope is a research toolkit for tracing coordinated narrative spread across communities and screening for automated bot behavior. Reddit is fully supported. X (Twitter) exports you supply (API v2/v1.1 JSON or Xpoz CSV) work only in the `scripts/analyze.py` coordination pass; nothing here pulls X data, and the history scorer and bot model are Reddit-only. Bluesky has a separate module in `bluesky/`, using Bluesky's public Jetstream and public account histories.
 
 ---
 

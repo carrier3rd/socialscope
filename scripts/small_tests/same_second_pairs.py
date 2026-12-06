@@ -43,12 +43,23 @@ def poisson_sf(k, lam):
     """P(X >= k) for X ~ Poisson(lam)."""
     if lam <= 0:
         return 0.0 if k > 0 else 1.0
-    term = math.exp(-lam)
-    cdf = 0.0
-    for i in range(k):
-        cdf += term
-        term *= lam / (i + 1)
-    return max(0.0, 1.0 - cdf)
+    # Fixed Dec 6 2026 (independent review): this used to return 1 - cdf, which rounds every tail below about
+    # 1.1e-16 to exactly 0.0 (so it passed any cut) and returned 1.0 once exp(-lam) underflowed (lam >= 746).
+    # Now the upper tail is summed directly, starting from the k-th term computed in logs.
+    if k <= 0:
+        return 1.0
+    if k <= lam:   # the tail is not small here: 1 - lower sum is accurate, each term taken in logs
+        low = sum(math.exp(-lam + i * math.log(lam) - math.lgamma(i + 1)) for i in range(k))
+        return min(1.0, max(0.0, 1.0 - low))
+    term = math.exp(-lam + k * math.log(lam) - math.lgamma(k + 1))
+    total, i = 0.0, k
+    while term > 0.0:
+        total += term
+        i += 1
+        term *= lam / i
+        if i > lam and term < total * 1e-17:
+            break
+    return min(1.0, total)
 
 
 def flag(rows):

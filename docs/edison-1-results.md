@@ -67,3 +67,21 @@ As written beforehand in `docs/edison-1-implications.md`:
 Aggregate outputs: `C:\Users\carri\socialscope_data\small_tests\edison1\` (v3.json, v4c/sweep.json, st01.json,
 min2.json, st02.json, logs, STATUS.txt). The v4c pair tables in that folder hold accounts as integers and stay
 private. No account names were written anywhere.
+
+## Addendum, Dec 6 2026 (same day, after scoring): the weekly puller drops a few same-second comments
+Found by an independent review of another pull and then checked on the July files. Arctic Shift's `after` filter
+is exclusive, but `scripts/reddit_pull.py` continues each page from the last comment's own second as if it were
+inclusive. Any comment that shares the last second of a 100-comment page but did not fit on that page is never
+fetched. Evidence in the July data (three subreddits' files, 207,913 comments): 0 of 2,076 page boundaries have the
+same second on both sides, where the files' own rate (4.7% of neighbouring comments share a second) predicts about
+98. So roughly 0.05% of comments are missing, and they are by construction comments that share a second with
+another comment in the same subreddit: about 1% of same-subreddit same-second neighbours.
+
+What this means for the lines above:
+- **Verdicts are not changed.** Planted operations are added after loading, so their recall is untouched. The
+  real-flag lines (P3, P6, P7, P8, P11) rest on real comments: each observed count could be slightly low. A
+  coordinated group would have to lose most of its repeated same-second events to this roughly 1% loss to go from
+  flagged to unflagged, which is not plausible; but "0 real accounts flagged" should be read with this gap known.
+- **The same loss is in the development weeks** (same puller), so development and July are affected alike.
+- Not fixed here: the scored run stands as run. The puller needs fixing, and the lost seconds can be re-fetched
+  (each page-edge second is known from the files), which must happen while Arctic Shift is still available.

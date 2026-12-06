@@ -1,0 +1,108 @@
+"""Edison sitewide (ST-13 v3 + v4c, ST-01 SEC + MIN2 over one month of all Reddit comments): every study rule,
+threshold, window, seed and planted scenario, VERSION 1 (Dec 6 2026). DATA ONLY: no code runs here.
+
+STATUS: DRAFT for development. Nothing here is frozen as a prediction; any output made under this version is
+description / development, not a test result, until a predictions file names this file's sha256.
+Design and the open decisions: docs/drafts/edison-sitewide-design.md.
+
+Rules (as wave_constants.py): this module and the design draft are the only places these values live. Programs take
+only input paths, output paths and the month; no flag, environment variable or config file changes a rule. Every
+program checks this file's sha256 against sw_constants_lock.py before it opens any data and refuses on a mismatch.
+A constant is never edited in place: a change is a dated design entry plus a new VERSION with a new recorded hash.
+Engineering sizes that cannot change a result (chunk sizes, bucket counts) live in the code, not here.
+
+Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so a test can check they still agree
+with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
+"""
+
+VERSION = 1
+DRAFTED_ON = "2026-12-06"
+UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
+DESIGN = "docs/drafts/edison-sitewide-design.md"
+
+# ---------------------------------------------------------------- input (Fault Line acts tables)
+ACTS_POST_BIT = 1                         # acts fl bit 0 = post (wave_constants FLAGS["post"])
+SKIP_AUTHOR_HASH = 0                      # a == 0: "[deleted]"-style names and AutoModerator (as the pod pass)
+
+# ---------------------------------------------------------------- scope [SW]
+# Co-posting is counted only between two comments in the SAME subreddit (acts column s). Edison 1 pooled 18
+# subreddits into one scope; sitewide, every second holds ~100+ comments, so one pooled scope would hit the
+# very-busy cap almost everywhere and make the test empty (design section 3).
+SCOPE = "subreddit"
+
+# ---------------------------------------------------------------- ST-13 v3: same second, 3-core [E1]
+V3_EDGE_P = 0.001                         # same_second_pairs.EDGE_P
+CORE_K = 3                                # same_second_pairs.CORE_K
+V3_MAX_ACCOUNTS_PER_SECOND = 50           # a (scope, second) with more distinct accounts adds no pair
+V3_CHANCE_BLOCK_S = 60                    # lambda = sum over shared (scope, minute) of nA * nB / 60
+# [SW] lossless pre-filter: a pair that shared ONE second has lambda >= 1/60, so P >= 1 - exp(-1/60) = 0.0165 >
+# V3_EDGE_P; such a pair can never be an edge and is dropped before lambda is computed (asserted in the code).
+V3_PREFILTER_MIN_OBS = 2
+V3_NULLS = (("minute", 1),)               # seconds re-drawn within the minute, seed 1 (as same_second_pairs.main)
+
+# ---------------------------------------------------------------- ST-13 v4c: within W seconds [E1]
+V4_W = 10                                 # window, seconds (|tA - tB| <= W)
+V4_BLOCK_S = 3600                         # chance: every comment's second uniform within its clock hour
+V4_MIN_OBS = 3                            # a pair needs >= 3 comment pairs within W
+V4_MAX_IN_WINDOW = 50                     # a comment with > 50 earlier comments of its scope within W adds no pair
+V4_CUT_GRID = tuple(10.0 ** -k for k in range(3, 21))   # 1e-3 .. 1e-20
+V4_CUT_RULE = "loosest cut in V4_CUT_GRID at which every null run flags 0 accounts"
+V4_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("hour", 1), ("hour", 2), ("hour", 3))
+
+# ---------------------------------------------------------------- ST-13 planted operations
+# (name, operations, accounts, events per 7 days, mode, jitter seconds) [E1]: same_second_pairs.SCENARIOS (v3) and
+# same_window_pairs.SCENARIOS (v4c). Events are scaled by days / 7 (Edison 1 scaled by number of weeks).
+V3_SCENARIOS = (
+    ("small_exact", 1, 10, 30, "exact", 0),
+    ("medium_exact", 1, 30, 80, "exact", 0),
+    ("sparse_exact", 1, 10, 10, "exact", 0),
+    ("medium_jitter5", 1, 30, 80, "jitter", 5),
+)
+V4_SCENARIOS = V3_SCENARIOS + (
+    ("medium_jitter10", 1, 30, 80, "jitter", 10),
+    ("medium_jitter30", 1, 30, 80, "jitter", 30),
+)
+# [SW] planted operations with a known blind spot, reported and never used to choose anything: each event's 2-4
+# accounts post in DIFFERENT subreddits in the same second (subreddit scope cannot see it; expected recall 0).
+CROSS_SUB_SCENARIOS = (("cross_sub_exact", 1, 30, 80, "cross", 0),)
+PLANT_SEEDS = (1, 2, 3)
+PLANT_SEED_BASE = 100                     # run seed = PLANT_SEED_BASE + seed [E1]
+PLANT_OFFSET_H = 0                        # events on weekdays 09:00-17:59 at UTC + PLANT_OFFSET_H [E1]
+PLANT_OFFICE_HOURS = (9, 18)
+DAYS_PER_EVENT_UNIT = 7
+# [SW] where a planted operation posts: PLANT_HOME_SUBS distinct subreddits drawn with probability proportional to
+# their comments in the month, among subreddits with >= PLANT_MIN_SUB_COMMENTS comments. Each event happens in one
+# home subreddit (uniform), at the time of a real comment in that subreddit; solo comments likewise.
+PLANT_HOME_SUBS = 3
+PLANT_MIN_SUB_COMMENTS = 1000
+
+# ---------------------------------------------------------------- ST-01 SEC and MIN2 [E1]
+MIN_POSTS = 30                            # accounts with >= 30 comments in the month are tested
+FINE_BINS_AT = 300                        # 60 bins at or above this many comments, else 6
+ALPHA = 0.001                             # SEC two-sided (p < ALPHA or p > 1 - ALPHA); MIN2 step 1 clumped side
+SESSION_GAP_S = 1800                      # MIN2 sessions: runs of comments with gaps <= 30 minutes
+N_SHIFTS = 999                            # MIN2 session-shifted copies; flag only if beaten by none of them
+SHIFT_RANGE = (-1800, 1800)               # each session moved by a uniform whole-second offset in [lo, hi)
+NULL_SEED = 7                             # MIN2 permutation seed (st01_min_session.NULL_SEED)
+RHYTHM_NULL_SEEDS = {"sec_redrawn": 1, "min_redrawn": 1, "min2_minutes_redrawn": 1, "min2_sessions_shifted": 2}
+RHYTHM_SIZE = 20                          # planted accounts per scenario run
+RHYTHM_SCENARIOS = ("sched_exact", "sched_quarter", "sched_every15")
+# [SW] random numbers per account come from numpy's PCG64 seeded by (seed, account hash), so a result does not
+# depend on the order accounts are read in (Edison 1 used one Python stream across accounts in load order).
+
+# ---------------------------------------------------------------- months [SW]
+# Epoch seconds UTC, [start, end). The sealed window is wave_constants.py's (VERSION 2). The lock is the owner's
+# brief for this design (Dec 6 2026): everything from Nov 3 2026 00:00 US Eastern on (it covers wave_constants'
+# brigade v2 test week, Nov 3-9, and the keyword study windows from Nov 17, plus the days between them).
+SEALED_WINDOWS = (
+    ("sealed reserve test window, Oct 6-19 2026 US Eastern", 1791259200, 1792468800),
+)
+LOCKED_WINDOWS = (
+    ("Nov 3 2026 00:00 US Eastern onward: brigade v2 test week, keyword study test windows, until scored",
+     1793682000, None),
+)
+# A month touching a sealed or locked window is refused before any data is opened (this program has no seal mode).
+# Months already read sitewide by another Edison test: usable for development only, never for scoring.
+DEV_ONLY_WINDOWS = (
+    ("September 2026, read sitewide by ST-04 (and the Fault Line waves pass)", 1788220800, 1790812800),
+)

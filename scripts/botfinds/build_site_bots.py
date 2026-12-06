@@ -111,7 +111,7 @@ def main(argv=None, guard=None, bf=None):
                      "checked": t["bb_checked_utc"][:10], "score": round(float(c["score"]), 2) if c.get("score") else None,
                      "signals": signals, "posts": posts, "posts_note": why})
     bots.sort(key=lambda b: b["banned_since"], reverse=True)
-    out = {"updated": now.strftime("%Y-%m-%d %H:%M UTC"), "dispute": "carrier3rd@gmail.com", "bots": bots,
+    out = {"updated": now.strftime("%Y-%m-%d %H:%M UTC"), "dispute": "https://github.com/carrier3rd/socialscope/issues", "bots": bots,
            "rechecks_paused": paused}
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "botfinds.json"), "w", encoding="utf-8") as fh:

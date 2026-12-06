@@ -1,0 +1,12 @@
+# Libraries the scripts and tests import (added Dec 6 2026 by the repo audit; versions not pinned here).
+# The Bluesky module has its own lists in bluesky/requirements*.txt.
+# Tests: python -m unittest discover -s test -t .   (tests whose libraries are missing are skipped)
+numpy
+scipy
+zstandard
+scikit-learn
+pyarrow
+duckdb
+PyYAML
+cbor2
+lingua-language-detector

@@ -25,8 +25,8 @@
     if (bf.updated) $("#about-gen").textContent = `Bots list updated ${bf.updated}.`;
     const mk = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
     const link = (href, txt) => { const a = mk("a", null, txt); a.href = href; a.rel = "noopener nofollow"; return a; };
-    if (bf.dispute) $("#bots-meta").replaceChildren(document.createTextNode(`${bots.length} account${bots.length === 1 ? "" : "s"} · updated ${bf.updated || "—"} · think one is wrong? Email `),
-      link("mailto:" + bf.dispute, bf.dispute),
+    if (bf.dispute) $("#bots-meta").replaceChildren(document.createTextNode(`${bots.length} account${bots.length === 1 ? "" : "s"} · updated ${bf.updated || "—"} · think one is wrong? ${/^https?:/.test(bf.dispute) ? "Report it at " : "Email "}`),
+      link(/^https?:/.test(bf.dispute) ? bf.dispute : "mailto:" + bf.dispute, /^https?:/.test(bf.dispute) ? "GitHub issues" : bf.dispute),
       ...(bf.rechecks_paused ? [document.createTextNode(" · Weekly rechecks are paused while a research test runs (until January); each card shows its last real check.")] : []));
     $("#bots-list").replaceChildren(...bots.map((b) => {
       const c = mk("div", "card bot-card");

@@ -44,3 +44,5 @@ packets/
 .env
 .claude/settings.local.json
 .pytest_cache/
+# full video transcripts stay out of the public repo (moved Dec 6 2026; see data/antiwest/transcripts/README.md)
+data/antiwest/transcripts/*.txt

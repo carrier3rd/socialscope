@@ -6,7 +6,7 @@ to usernames by anyone holding the username list.
 
 First-time setup (once per project, from the project folder):
 
-    python -I -c "from socialscope import salt; salt.create()"
+    python -c "from socialscope import salt; salt.create()"
 
 Changed Dec 6 2026: get() used to create a new random salt silently when it found none. Run from another folder,
 that made a second salt there, and every hash it wrote stopped matching earlier outputs without any warning. get()
@@ -63,4 +63,4 @@ def get(salt=None, path=DEFAULT_PATH, create=False):
         f"no hashing salt found: no salt argument, {ENV} is not set, and {os.path.abspath(path)} is "
         f"missing or empty. Run from the project folder that holds {DEFAULT_PATH}, or set {ENV}. "
         f"First-time setup only (a new salt makes new hashes that match no earlier output): "
-        f'python -I -c "from socialscope import salt; salt.create()"')
+        f'python -c "from socialscope import salt; salt.create()"')

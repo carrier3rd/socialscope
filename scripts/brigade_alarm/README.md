@@ -47,7 +47,7 @@ score-of-record run on Nov 3-9 needs that commit first.
 ## Brigade deep dive (`deepdive.py`, Nov 30 2026)
 Owner's request: when something looks super brigaded, pull the post into a separate file and dig into whether outside
 interest in it led to the traffic. Runs after the weekly alarm run (or on demand). Private: the queue and dossiers
-live on the server under `C:\Users\probs\socialscope_data\brigade_deepdive\` and never in git.
+live on the server under `~/socialscope_data/brigade_deepdive/` and never in git.
 
 **Trigger, fixed Nov 30 2026 before any test week was read.** Every v2 alarm hour (`rules.v2.alarms`) gives
 candidates: the thread(s) in that sub-hour with the most distinct outsider accounts (ties all count), plus any other

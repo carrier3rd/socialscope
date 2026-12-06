@@ -55,7 +55,8 @@ UNTRACED = "no public link found (untraced)"
 INSUFFICIENT = "insufficient data"
 VERDICTS = (BEFORE, AFTER, UNTRACED, INSUFFICIENT)
 
-SERVER_DATA = r"C:\Users\probs\socialscope_data"
+# Dec 6 2026 (audit): was a hard-coded Windows account path; the home folder gives the same place on the server.
+SERVER_DATA = os.environ.get("SOCIALSCOPE_DATA", os.path.join(os.path.expanduser("~"), "socialscope_data"))
 DEFAULT_QUEUE = os.path.join(SERVER_DATA, "brigade_deepdive", "queue.jsonl")
 QUEUE_KEYS = {"post_id", "sub", "week", "week_start", "alarm_hour", "alarm_hours", "strength_ratio",
               "strength_excess", "super", "status", "source", "note", "baseline_weeks", "results_file",

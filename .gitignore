@@ -33,3 +33,14 @@ bluesky/data/
 *.raw
 # claims.spread output: per-item rows with comment text (and plain names when reveal="all")
 matches.csv
+# added Dec 6 2026 (audit): data and model files, review sheets, local settings, caches
+*.npz
+*.npy
+*.pkl
+*.tsv.gz
+tracker.csv
+review_*.csv
+packets/
+.env
+.claude/settings.local.json
+.pytest_cache/

@@ -15,7 +15,7 @@ Every run of SocialScope must follow these operational ground rules:
 3. **No Participation-Only Judgments:** Posting in a given subreddit or using a hashtag is never evidence of botting or astroturfing. Only behavioral mechanics count: verbatim repetition, synchronized timestamps, mechanical cadence, and account creation patterns. Also treat AI-styled writing (`authenticity` / `ai_vocab`) as a separate signal from automation—style detectors can misfire on formal writers and non-native speakers.
 4. **No Identity Work:** Never attempt to link accounts to real-world identities, physical locations, or accounts on other platforms. Analyzing Reddit and X datasets in the same run is supported, but asserting that `example_user_1` on Reddit and `@example_user_1` on X are the same person is strictly out of bounds.
 5. **Lawful Data Only:** Use only authorized archival dumps (Arctic Shift), licensed data providers (Xpoz), approved platform API access, or user-supplied exports. Do not scrape platforms directly or use proxies, header spoofing, or CAPTCHA bypasses.
-6. **Name Only Confirmed Bots:** Public call-outs or external reports require either confirmation from `r/BotBouncer` or verified `high`-tier behavioral evidence attached directly to the report. Report confirmed Reddit bots through `r/BotBouncer` or official Reddit admin flows.
+6. **Name Only Confirmed Bots:** Name an account only if Bot Bouncer has banned it (rechecked shortly before publishing), attributed as "listed as a bot by Bot Bouncer". Detector flags and high scores, including the highest rule tier, are leads for review and stay hashed. (Corrected Dec 6 2026 to match README rule 7; the earlier wording also allowed "verified high-tier behavioral evidence".)
 
 ---
 

@@ -19,7 +19,11 @@ It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Cl
 | `socialscope/data/kremlin_narratives.csv` | Watchlist of 18 documented Kremlin narratives, each with rating, source, origin and whether it rests on forgeries. |
 | `socialscope/bundles.py`, `positions.py` | Opinion bundles: which positions the same accounts hold, who carries them between subreddits, seeder/amplifier pairs. |
 | `scripts/` | Command-line versions: coordination networks, brigading tests, blind stance coding, topics, sentiment, calibration. |
-| `docs/` | Write-ups of the October 2026 study. |
+| `docs/` | Write-ups, plus every predictions file (committed before its data is read) and its results file. |
+| `bluesky/` | Bluesky module: collectors, features and the scorers for the Bluesky politics predictions. Data comes from Bluesky's public Jetstream and public account histories. |
+| `site/` | The public site (Bots and Lookup tabs), published from the `gh-pages` branch. |
+| `scripts/brigade_alarm/`, `scripts/kwstudy/`, `scripts/weekly_botcheck/` | Later studies: the brigade alarm, the keyword-hunting study and the weekly bot check. |
+| `test/` | Tests on synthetic data: `python -m unittest discover -s test -t .` (libraries in `requirements.txt`; tests whose libraries are missing are skipped). |
 | `archive/` | Finished one-off scripts, kept so published results can be rerun (see archive/README.md). |
 | `SKILL.md` | Full method, rules and thresholds, written for Claude but readable as a manual. |
 | `data/antiwest/`, `docs/antiwest-lexicon.md` | Draft lexicon of campist ("tankie") anti-Western talking points: factions, 49 claims, 77 terms, research sources, and timestamped transcripts of commentary videos. Untested on data so far. |
@@ -132,6 +136,9 @@ No Reddit data, username lists or hashing salts are in this repository, and `.gi
 No license yet. All rights reserved by the author until one is chosen.
 
 ## Not in this repository
+
+DGG chat work (live logger, chat pull, chat archive, glossary and the DGG stats site) moved with its history to
+[dgg-chat-site](https://github.com/carrier3rd/dgg-chat-site) on Nov 19, 2026.
 
 Working rules, runbooks, laptop service files and internal planning notes are kept in a private companion
 repository (since Nov 19, 2026). Everything needed to run the tools and check the published results is here: the

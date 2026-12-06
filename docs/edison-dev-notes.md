@@ -349,3 +349,43 @@ group of real accounts reaches it (0.000 in all three seeds); organic planted gr
 random groups at or above. The earlier "1-2%" was the bug's doing: the separation is much wider than it looked.
 Other findings (scoring wording, a line that could not fail, a line likely to fail by luck, weak results left out)
 are answered in draft 2 of the predictions file. Output: small_tests\st02_coreply_v2b_3wk.json.
+
+## Dec 6 2026: Kumar 2018 rebuilt from the monthly archive; the human reference group (BK-01) and planting numbers
+**Data.** The API pull (section above) was replaced the same day by a pass over Arctic Shift's archive as monthly
+Parquet files (Hugging Face open-index/arctic): the 1,791 sampled posts (all found; every link timed from its source
+post) and every comment in each link's source (S) and target (T) subreddit from 30 days before to 72 hours after the
+link (208,028,921 comments, 4,690 files, no failures). Compared with the 192 links the API pull had saved: link
+times equal in all 192, control threads identical, no API comment missing; the archive has 50,651 more comments in
+5 threads the API pull cut at 20,000 and 161 more elsewhere (119 of them the page-edge bug of the API pull's
+pre-fix code). Private copies on the PC; no names leave them.
+
+**Who counts (Kumar et al. 2018, Section 2).** Members of S: at least one comment in S in the 30 days before the
+link and none in T (exclusive members); mobilizers ("attackers"): S members who comment in the target thread after
+the link; a mobilization ends 3 days after the link. Main rule: membership over the full 30 days before the link.
+Sensitivity rule: the same without the last 4 days, because a footnote drops comments within 3 days of the link
+"for analyses of user history" without saying whether that covers membership. The two give nearly the same people
+(H 3,475 vs 3,497 mobilizers; C 2,834 vs 2,831). Matched comparison members, as in the paper: per link, one S member
+who did not comment in the target thread per mobilizer, drawn by a seeded hash order (every link had enough).
+
+| unit: people in the target thread from the link to +72 h | H (300 hostile mobilizations) | C (300 friendly) |
+|---|---|---|
+| links with at least one mobilizer | 254 | 266 |
+| mobilizers (main rule) | 3,475 | 2,834 |
+| mobilizers per link, quartiles / 90th pct / max | 1, 2, 7 / 20 / 359 | 1, 2, 5 / 15 / 517 |
+| mobilizers as a share of named commenters after the link (median link) | 4.5% | 11.7% |
+| first comment after the link, minutes (10th, 25th, 50th, 75th, 90th pct) | 38, 105, 273, 567, 983 | 44, 112, 280, 524, 966 |
+| mobilizers arriving within 1 h / 6 h / 24 h | 15% / 60% / 97% | 14% / 60% / 95% |
+| comments per mobilizer, median / 90th pct / max | 1 / 3 / 139 | 1 / 3 / 100 |
+
+What this means for planted brigades (ST-05, ST-06 and any later human-track test):
+- **Real mobilizations are small and slow.** The typical one brings 2 people from the source; a quarter bring 7 or
+  more, a tenth 15-20 or more. Half arrive more than 4.5 hours after the link, and most write one comment. Planted
+  operations of 30 accounts posting within seconds of each other look nothing like this.
+- **Hostile and friendly mobilizations have the same timing.** What differs is the crowd they land in: hostile ones
+  are a smaller share of the thread (4.5% vs 11.7% of named commenters), and the threads have many more target
+  regulars (133,369 vs 66,272 defenders across 300 links each).
+- Arrival timing describes the planted shape only. It cannot be a test on these people: Kumar found them by a burst
+  of arrivals (more than 1.6 times the matched thread's rate within 12 hours).
+Next (owner, Dec 6: "1-4"): a check of the kept tests (ST-13, ST-01, ST-02) on these people and their matched
+controls. Their whole comment histories (Dec 2013 - Apr 2017, no text) are being fetched; a predictions file comes
+first and nothing is read before it is committed.

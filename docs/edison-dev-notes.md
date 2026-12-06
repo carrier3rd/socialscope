@@ -1,7 +1,11 @@
-# Small-tests development notes
+# Edison development notes
+
+**Name (Dec 5 2026, owner):** this program is **Edison** (was "small tests"): Edison tried thousands of filaments and kept
+the one that worked; Theranos named its machine Edison. Test IDs stay ST-nn; code stays in scripts/small_tests/ and
+data in socialscope_data\small_tests\ so existing paths keep working.
 
 Development checks on reference data (old months or other platforms). Nothing here is a prediction or a result;
-each check only decides whether a ledger test (docs/small-tests-ledger.md) is worth carrying forward. Aggregate
+each check only decides whether a ledger test (docs/edison-ledger.md) is worth carrying forward. Aggregate
 numbers only.
 
 ## Dec 5 2026: ST-01 timing rhythm vs a court-confirmed paid human operation
@@ -180,7 +184,7 @@ What it says:
 - +-30 s delay beats it (not tried at W = 30; v4b showed that window floods with real accounts).
 - Stricter cuts only cost recall (from 1e-5 the medium operations start to drop), so 1e-3 is also the useful cut.
 - Caveat: six shuffled copies with 0 flags bound the false-alarm rate only loosely, and the minimum and the cut were
-  chosen on these weeks. The fair check is a frozen rule run once on a fresh month (small-tests ledger, open item).
+  chosen on these weeks. The fair check is a frozen rule run once on a fresh month (Edison ledger, open item).
 Run time about 35 min on the PC; pair tables (integer ids only, no usernames) in
 C:\Users\carri\socialscope_data\small_tests\st13_v4c_w10.
 

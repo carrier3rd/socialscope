@@ -1,4 +1,4 @@
-"""Timing-rhythm reference check (small-tests ledger ST-01, development only; not a prediction).
+"""Timing-rhythm reference check (Edison ledger ST-01, development only; not a prediction).
 
 Reads a CSV of posts (one row per post: an account column and a UTC timestamp column) from a reference
 group and reports, in aggregate only:

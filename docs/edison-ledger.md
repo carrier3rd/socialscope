@@ -1,6 +1,10 @@
-# Small-tests ledger (started Dec 5 2026)
+# Edison ledger (started Dec 5 2026)
 
-One list of every pattern test tried in the small-tests program, kills included, so the number of attempts is
+**Name (Dec 5 2026, owner):** this program is **Edison** (was "small tests"): Edison tried thousands of filaments and kept
+the one that worked; Theranos named its machine Edison. Test IDs stay ST-nn; code stays in scripts/small_tests/ and
+data in socialscope_data\small_tests\ so existing paths keep working.
+
+One list of every pattern test tried in the Edison program, kills included, so the number of attempts is
 always visible. A test is "kept" only if it holds on a month it never touched. Nothing here is a prediction; each
 test gets its own `*-predictions.md` file, committed before its scoring month is read.
 

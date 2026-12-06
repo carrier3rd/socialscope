@@ -1,11 +1,16 @@
-# Edison 1 predictions: DRAFT 2 (not frozen)
+# Edison 1 predictions (frozen Dec 6 2026)
 
-Second draft, rewritten on Dec 6 2026 after the independent pre-freeze review (a fresh-clone read by Gemini 4 Neon
-High of commit 0a184ff; findings checked against the code before acting). Not a registered prediction until it is
-copied to `docs/edison-1-predictions.md`, its script hashes are filled in and it is committed and pushed. The July
-2026 data is pulled and sealed: only file names, sizes and the pull's error lines have been looked at.
+Registered prediction. Committed and pushed before any July 2026 comment was read: up to this commit only file
+names, sizes and the pull's error lines had been looked at. This file is never edited; anything later goes at the
+end as a dated addendum, and results go in `docs/edison-1-results.md`, misses included.
 
-## What changed since draft 1 (0a184ff)
+It was rewritten once before freezing, after an independent pre-freeze review (a fresh-clone read by Gemini 4 Neon
+High of commit 0a184ff; findings checked against the code before acting), approved by the owner as "draft 2" on
+Dec 6 2026, and then read a second time by the same reviewer at commit 3de3e65 (fixes only): no blocking bug, one
+wording point on P12, taken up below. What a success would and would not mean is written down beforehand in
+`docs/edison-1-implications.md`.
+
+## What changed between draft 1 (0a184ff) and this file
 - **Three code bugs fixed (commit 0f31845), all found by the review:** planted co-reply times were overwritten about
   half the time, so the "office-hours" planted group was only about 55% office hours; the tail probability rounded
   anything below about 1e-16 to 0; the group office check ran only in ST-02 v1, not v2. Loaders now also skip a
@@ -86,7 +91,7 @@ Nothing else is set on July.
   planted group (`planted` true), and every planted group there has `random_groups_at_or_above` <= 0.05 (dev:
   office share 0.99, 0.000 in all three). Across the six `op_small` and `op_medium` runs, at most one planted group
   has `random_groups_at_or_above` <= 0.05 (dev: none; 0.57-0.85). A planted group with `office_share` null is left
-  out; an office run with no planted group is a miss.
+  out; an office run with no scorable planted group (none, or only groups with `office_share` null) is a miss.
 
 ## Expected misses (stated, not scored)
 - ST-13 v4c: the sparse exact-second operation (dev: 0%, 0%, 100%); +-10 s jitter is found only partly (dev:
@@ -117,13 +122,32 @@ Nothing else is set on July.
   were no operations in these subreddits in July.
 - The 18 subreddits are not Reddit. A sitewide version is the next step (owner, Dec 5 2026).
 
-## Before freezing (checklist)
+## Freeze checklist
 - [x] Independent fresh-clone review of draft 1; findings checked; fixes in 0f31845 and in this draft.
 - [x] July pull complete; file counts and sizes recorded above without opening the files.
-- [ ] Owner's OK on this draft 2.
-- [ ] SHA-256 of every listed script filled in below, from the commit that freezes this file.
-- [ ] Copied to docs/edison-1-predictions.md, committed and pushed before any July file is read.
+- [x] Owner's OK on draft 2 (Dec 6 2026).
+- [x] Second independent read of the fixes (commit 3de3e65): no blocking bug.
+- [x] SHA-256 of every script below.
+- [x] This file committed and pushed before any July file is read.
+
+Low-severity notes from the second read, left as they are (changing code now would need a third read): the group
+office check would crash if a flagged group had more accounts than there are real accounts with 30 comments;
+planting would loop forever on an input with no weekday office-hours comments; about 1% of the office-hours
+group's event replies spill past 18:00 by up to 10 minutes. None can occur on four weeks of these 18 subreddits. If
+one does, the run is a failed run under the scoring rules above.
+
+SHA-256 of each script as committed (the content of `git show 1f72e16:<path>`; the scripts were last changed in
+0f31845). The run uses these exact files.
 
 | Script | SHA-256 |
 |---|---|
-| (filled at freeze) | |
+| scripts/small_tests/same_second_baseline.py | 6bd71d59f9a922183ad7edb67cee32fb56a028753d5c38a7e8d336ccd876d9e8 |
+| scripts/small_tests/same_second_pairs.py | ccdf0f91709965b37edc4cb36dc4c999bd596ad6548603dd17a17b77380ec097 |
+| scripts/small_tests/same_window_pairs.py | 40174c014468df2193c48efe6089a790ec0f5b7b899f35fa460c7795f2a3fa29 |
+| scripts/small_tests/same_window_hour.py | ffc9c560e3b750d90ddcad6d014196544308c9d1f578fc5cb6fc35ac3247ac58 |
+| scripts/small_tests/same_window_calib.py | 4c3b729de7e55ad1242bbe2068c24e953d474ef5b0bc4c869d9f7035a48bea5f |
+| scripts/small_tests/rhythm_reference.py | 9831ef366d5d8799bd45c11366d6d394458616b91a30c4ae3c03263cb4c32943 |
+| scripts/small_tests/st01_rhythm.py | c65aae1a77612bd5aa2111e063c8b7dd32725205587dfdf0b74dc92328a9d58a |
+| scripts/small_tests/st01_min_session.py | 6c2625136b27901800053ae4fef8f8ee74a0798289eb50a2bfd1271d8bd17b0c |
+| scripts/small_tests/st02_coreply.py | 453aa08eeaeb6e5dafa99fa6d594e9beae979c61b5d5b9959692d0e638caa80f |
+| scripts/small_tests/st02_coreply_v2.py | 2145fe3c26a0827a9179539e8ecf8bd1c9ea28505a260c9cc73a778b51503313 |

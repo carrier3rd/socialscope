@@ -72,6 +72,8 @@ Before pulling histories, write down which rules you'll test and what share of b
 
 ### 6. Score
 
+Hashed names need the project salt. Run the calls from the project folder that holds `.socialscope_salt` (or set `SOCIALSCOPE_SALT`). The first time only, make the salt on purpose: `python -I -c "from socialscope import salt; salt.create()"`. If no salt is found the calls stop with an error rather than make a new one, because a new salt gives hashes that match no earlier output. Keep `.socialscope_salt` private.
+
 ```python
 from socialscope import history
 history.score(["histories/b/b_posts.zip", "histories/b/b_comments.zip"],

@@ -201,7 +201,7 @@ tk.coordination(f"{ROOT}/*.zip", out="out/coord"); tk.topics(f"{ROOT}/*.zip", ou
 
 **Scores are snapshots.** Arctic Shift saves most comments twice; `_meta.retrieved_2nd_on` marks the later save (median about 7 days after posting). Rows without it carry an earlier score. Check score-based findings on second-save rows: the Hasan-to-h3 hostile crossing held (33% vs 10%).
 
-**Hashes stay stable** through `socialscope/salt.py`: one salt per project in `.socialscope_salt` (or `SOCIALSCOPE_SALT`). Keep that file as private as the username lists.
+**Hashes stay stable** through `socialscope/salt.py`: one salt per project in `.socialscope_salt` (or `SOCIALSCOPE_SALT`). Keep that file as private as the username lists. Make it once, on purpose, from the project folder: `python -I -c "from socialscope import salt; salt.create()"` (never overwrites an existing one). Since Dec 6 2026, when no salt is found the hashing calls (`history.score`, `claims.spread`, `sources.state_media`, `bundles.amplifiers`) stop with `salt.SaltMissing` instead of silently making a new salt in whatever folder they ran from.
 
 `users_to_pull.txt` and `groups.csv` contain real usernames: keep them private. `history.score` hashes names in its outputs unless `reveal="known"` (Bot Bouncer bots only) or `reveal="all"`.
 

@@ -159,11 +159,12 @@ def crossover(acc, bundles_of=None, out_dir="bundles"):
     return os.path.join(out_dir, "visitors.csv")
 
 
-def amplifiers(acc, window=3600, min_threads=3, out_dir="bundles"):
+def amplifiers(acc, window=3600, min_threads=3, out_dir="bundles", salt=None):
     """Seeder -> amplifier pairs (the EEAS pattern: seeders post, amplifiers echo within minutes). For every position
     asserted in a thread, any other account asserting the same position in the same thread within `window` seconds
     counts as following the first. Pairs that repeat across min_threads+ different threads are written to
-    amplifier_pairs.csv (hashed names). Ordinary allies in one argument rarely repeat across many threads."""
+    amplifier_pairs.csv (hashed names). Ordinary allies in one argument rarely repeat across many threads.
+    salt: as in salt.get (argument, then SOCIALSCOPE_SALT, then .socialscope_salt; raises if none is found)."""
     import hashlib
     by = defaultdict(list)
     for a, k, s, t, i, link, *_ in acc["hits"]:
@@ -179,7 +180,7 @@ def amplifiers(acc, window=3600, min_threads=3, out_dir="bundles"):
                 if a2 != a1:
                     pairs[(a1, a2)].add(link)
     from . import salt as _salt
-    salt = _salt.get()
+    salt = _salt.get(salt)
     h = lambda a: "acct_" + hashlib.sha256((salt + a).encode()).hexdigest()[:10]
     rows = [{"seeder": h(a1), "amplifier": h(a2), "threads": len(ls)} for (a1, a2), ls in pairs.items() if len(ls) >= min_threads]
     rows.sort(key=lambda r: -r["threads"])

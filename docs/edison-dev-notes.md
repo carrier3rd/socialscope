@@ -296,3 +296,25 @@ What it says:
   targets"). The second costs single-subreddit operations.
 - Office rhythm belongs at group level; keep it as BK-01's paid-vs-organic signal.
 Run time about 10 minutes on the PC. Output C:\Users\carri\socialscope_data\small_tests\st02_coreply_3wk.{json,log}.
+
+## Dec 5 2026: ST-02 v2, groups must span two subreddits
+Script: scripts/small_tests/st02_coreply_v2.py (rule in 3080d55 before the run; option 2 of the two offered, chosen
+by Claude, the owner did not object). A flagged group is kept only if two or more subreddits each hold >= 10% of its
+co-reply events. Same weeks and planted scenarios as v1, plus op_one_sub (30 accounts, every target in one
+subreddit with >= 10,000 comments).
+
+| at cut 1e-3 (chosen; shuffled copies 0) | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| real accounts flagged | 0 (the megathread group of v1 dropped) | | |
+| 10 accounts, 90 events | 100% | 100% | 100% |
+| 30 accounts, 240 events | 90% | 97% | 93% |
+| 30 accounts, office hours | 93% | 97% | 93% |
+| 10 accounts, sparse | 80% | 60% | 0% |
+| 30 accounts, replies over 30 min | 0% | 0% | 0% |
+| 30 accounts, one subreddit | 0% | 0% | 0% |
+
+What it says: the rule removes v1's only false group and costs nothing on the cross-subreddit planted operations.
+The one-subreddit operation is missed at every cut, and not only because of the new rule: it was never flagged
+before the rule either (0 groups dropped), because its targets sit in a busy subreddit whose threads already have
+high co-reply rates. So ST-02 as built cannot see an operation confined to one big chatty subreddit. Stated as a
+limit for the predictions file.

@@ -39,8 +39,9 @@ repeat an event; normalize dedups on did/collection/rkey/rev for that. A lock fi
 about 37 hours on Nov 19 2026 (both hosts); an outage longer than the buffer is a real gap and shows up in
 sessions.jsonl.
 
-Patterned on scripts/dgg_live_logger.py, including its two fixes: a connection that goes silent is dropped
-after IDLE_S seconds instead of waited on forever, and every drop is logged with a reason.
+Patterned on the DGG live logger (scripts/dgg_live_logger.py, which moved to the dgg-chat-site repo on
+Nov 19 2026), including its two fixes: a connection that goes silent is dropped after IDLE_S seconds instead of
+waited on forever, and every drop is logged with a reason.
 
 Needs: websockets, PyYAML (bluesky/requirements.txt).
 """

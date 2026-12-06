@@ -318,3 +318,34 @@ The one-subreddit operation is missed at every cut, and not only because of the 
 before the rule either (0 groups dropped), because its targets sit in a busy subreddit whose threads already have
 high co-reply rates. So ST-02 as built cannot see an operation confined to one big chatty subreddit. Stated as a
 limit for the predictions file.
+
+## Dec 6 2026: independent pre-freeze review, fixes, and the ST-02 v2 rerun
+Review: Gemini 4 Neon (High) read a fresh clone of commit 0a184ff (the draft predictions and all ten scripts). Its
+three most serious findings were checked against the code and confirmed; fixes are in 0f31845:
+- **ST-02 planting bug.** A planted reply's time was max(drawn time, target comment's time + 1) with the target
+  drawn from the whole span, so about half of the drawn times were replaced. The "office-hours" planted group was
+  only 54-56% office hours, and planted activity piled up late in the span. Now the drawn time is kept and the
+  target is a real comment from the six hours before it.
+- **Tail probability.** poisson_sf returned 1 - cdf, which is exactly 0 for any tail below about 1.1e-16; such
+  pairs passed every cut, making the five strictest grid values meaningless. Now the upper tail is summed directly.
+  No development result used a cut below 1e-3.
+- **Office check lived only in v1.** It is now in v2, on v2's kept groups, with every group listed.
+- Loaders skip a comment id already loaded (July's weeks are adjacent; the development weeks are not).
+
+ST-02 v2 rerun on the three development weeks after the fixes (this supersedes the two ST-02 tables above):
+
+| at cut 1e-3 (chosen; shuffled copies 0) | seed 1 | seed 2 | seed 3 |
+|---|---|---|---|
+| real accounts flagged | 0 (one single-subreddit group dropped) | | |
+| 10 accounts, 90 events | 100% | 100% | 100% |
+| 30 accounts, 240 events | 90% | 93% | 90% |
+| 30 accounts, office hours | 93% | 87% | 93% |
+| 10 accounts, sparse | 40% | 60% | 60% |
+| 30 accounts, replies over 30 min | 0% | 0% | 0% |
+| 30 accounts, one subreddit | 0% | 0% | 0% |
+
+Group office check, now on properly planted groups: office-hours groups have an office share of 0.99 and no random
+group of real accounts reaches it (0.000 in all three seeds); organic planted groups 0.39-0.46, with 50-85% of
+random groups at or above. The earlier "1-2%" was the bug's doing: the separation is much wider than it looked.
+Other findings (scoring wording, a line that could not fail, a line likely to fail by luck, weak results left out)
+are answered in draft 2 of the predictions file. Output: small_tests\st02_coreply_v2b_3wk.json.

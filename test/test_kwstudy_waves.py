@@ -641,7 +641,7 @@ class StreamsExport(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
-
+@unittest.skipIf(np is None, "numpy/scipy/zstandard not installed")   # wv_attribute imports zstandard (Dec 6 2026)
 class NameGroupsV2(unittest.TestCase):
     """Name groups version 2 (owner decision Dec 3 2026): a bare ambiguous token alone is not "target"."""
 

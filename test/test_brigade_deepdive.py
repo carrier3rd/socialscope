@@ -4,7 +4,12 @@ Run from the repo root: python -m pytest -q test/test_brigade_deepdive.py
 """
 import gzip, json, os, tempfile, unittest, zipfile
 
-import numpy as np
+# skip, not error, when the libraries are missing (deepdive.py and brigade_alarm.py need numpy and scipy; Dec 6 2026)
+try:
+    import numpy as np
+    import scipy  # noqa: F401
+except ImportError:  # pragma: no cover
+    raise unittest.SkipTest("numpy/scipy not installed")
 
 from scripts.brigade_alarm import deepdive as DD
 LK = DD.locks   # the same module instance the scripts use (they import "locks" from their folder)

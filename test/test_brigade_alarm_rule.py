@@ -9,7 +9,12 @@ Run from the repo root: python3 -m unittest test.test_brigade_alarm_rule
 """
 import json, os, tempfile, unittest
 
-import numpy as np
+# skip, not error, when the alarm's libraries are missing (brigade_alarm.py imports scipy at the top; Dec 6 2026)
+try:
+    import numpy as np
+    import scipy  # noqa: F401
+except ImportError:  # pragma: no cover
+    raise unittest.SkipTest("numpy/scipy not installed")
 
 from scripts.brigade_alarm.brigade_alarm import (SUBS, crosslink_check, kumar_alarm, kumar_before, main,
                                                  v2_argument, v2_registered)

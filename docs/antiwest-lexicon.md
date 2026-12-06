@@ -17,7 +17,7 @@ reported.
 | `data/antiwest/vocabulary.csv` | 77 terms (322 surface forms) with meaning, factions, specificity and false-positive cautions |
 | `data/antiwest/rhetorical_moves.csv` | 10 argument patterns (whataboutism pivot, one-directional skepticism, the pro-America test...) with their source and limits |
 | `data/antiwest/sources.csv` | 18 research sources, what each found, what was taken, and how far I actually read each one |
-| `data/antiwest/transcripts/` | Timestamped machine transcripts of Destiny videos, plus `index.csv` |
+| `data/antiwest/transcripts/` | `index.csv` of the transcribed Destiny videos. The transcript files themselves were moved out of the public repo on Dec 6 2026 (see the README there) |
 | `data/antiwest/vod_segments.csv` | Timestamped passages with a link to the second, the talking points involved, a paraphrase and a checked quote |
 | `data/antiwest/vod_queue.csv` | Videos found but not yet transcribed, and why |
 | `data/antiwest/vod_channel.csv` | Every upload on the Destiny YouTube channel since Aug 17, 2026, with date and length |

@@ -239,3 +239,20 @@ What it says:
   4.6% of ordinary accounts pass the strict bar. Office rhythm only works for groups (a cluster's pooled profile
   against its subreddits'), not one account at a time.
 Run time 23 s on the PC. Output C:\Users\carri\socialscope_data\small_tests\st01_rhythm_3wk.{json,log}.
+
+## Dec 5 2026: ST-01 MIN2, minute-of-hour against session-shifted copies
+Script: scripts/small_tests/st01_min_session.py (rule in 80f12d0 before the run). An account is flagged only if the
+plain minute test flags it as clumped AND its clumping beats all 999 copies of itself with each comment session
+(gaps <= 30 min) shifted as a whole. Same three dev weeks, 4,307 accounts with >= 30 comments.
+
+| | plain MIN (clumped side) | MIN2 |
+|---|---|---|
+| real accounts | 61 | 7 |
+| minutes re-drawn (chance) | | 3 |
+| whole sessions shifted once (chance) | | 2 |
+| planted quarter-hour posters (3 seeds) | 85-100% | 65-85% |
+| planted runs every 15 min (the blind spot) | 65-75% | 50-55% |
+
+What it says: MIN2 removes the bursty-human flags (61 -> 7, against 2-3 by chance), so real accounts show little or
+no minute-of-hour scheduling. The price is about 20 points of recall on schedulers; runs every 15 minutes are still
+caught half the time because separate runs land on the same quarter hours. MIN2 replaces MIN in ST-01.

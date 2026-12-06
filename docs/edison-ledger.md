@@ -55,6 +55,14 @@ A test tagged for one kind can still fire on another; the tag says what it is bu
 | ST-15 | Later suspended or deleted: share of a flagged group gone 4-8 weeks later vs matched ordinary accounts | bot, human, paid | outside label for other tests | **feasibility check first** Dec 5 (owner) | partly circular: suspensions follow reports of the same behaviour; deletions are often privacy | Needs account status without Reddit's official API (ruled out Nov 13). If Arctic Shift or later dumps cannot tell suspended from quiet, drop it. |
 | BK-01 | Bucketing: put accounts that reach the account stage into bot / paid / human / unclear | bot, human, paid | account | **design draft below** | see below | The program's last step. |
 
+## Edison 1 (first fresh-month test), scored Dec 6 2026
+ST-13 (v3 and v4c), ST-01 (SEC and MIN2) and ST-02 v2 with the group office check were frozen in
+`docs/edison-1-predictions.md` and run once on July 2026 (18 subreddits, 1,124,900 comments, 124,480 accounts).
+**12 of 12 predictions hit** (`docs/edison-1-results.md`): 0 real accounts flagged by the three group tests, the
+two rhythm checks near chance, planted operations found at least as well as in development. Under the ledger's
+rule these three tests are now **kept**: they held on a month they never touched. What that does and does not
+mean is in `docs/edison-1-implications.md`. Next: a sitewide version, and checks against confirmed real cases.
+
 ## BK-01 bucketing (design draft, not frozen)
 Goal: for accounts that reach the account stage through two or more independent clues, say which kind of
 coordination they look like: **bot**, **paid**, **human**, or **unclear**. "Unclear" is a real answer, not a failure,

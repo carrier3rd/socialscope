@@ -283,7 +283,13 @@ def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0
             can_slice = order == "asc" and lo is not None and hi is not None and (window is None or window > MIN_SLICE)
             can_step = limit == "auto" or can_slice
             try:
-                page = _search(kind, filt, lo, qhi, order, fields=fields, tries=3 if can_step else 8, limit=limit)
+                # Fixed Dec 6 2026: Arctic Shift's `after` is exclusive (it returns created_utc > after; checked
+                # live), but lo is the first second still wanted. Sending lo itself lost every item at second lo
+                # that was not already on the page before: the first second of each pull, and at each page edge
+                # the items sharing the last second of the page (~0.05% of comments in a busy subreddit). Ask
+                # from lo - 1 instead; `seen` drops the repeats. `before` is exclusive too, which matches hi.
+                page = _search(kind, filt, None if lo is None else lo - 1, qhi, order, fields=fields,
+                               tries=3 if can_step else 8, limit=limit)
                 streak += 1
                 if streak >= 5:
                     streak = 0
@@ -309,8 +315,7 @@ def _page_all(kind, filt, start, end, path, order="asc", max_items=None, pause=0
                     if r.get("id") not in seen and (max_items is None or count < max_items):
                         out.write(json.dumps(r, ensure_ascii=False) + "\n")
                         count += 1
-                lo = qhi - 1
-                seen = {r.get("id") for r in page if int(float(r["created_utc"])) >= qhi - 1}
+                lo, seen = qhi, set()   # Dec 6 2026: the slice [lo, qhi) is complete, so the next starts at qhi
                 tell(count, qhi)
                 time.sleep(pause)
                 continue

@@ -163,7 +163,11 @@ def pull(kind, sub, start, end, path, fields, pause):
             print(f"  resuming {os.path.basename(path)} at {datetime.fromtimestamp(after, ET):%Y-%m-%d %H:%M} ({count} so far)")
     with open(path, "a", encoding="utf-8") as out:
         while after < end:
-            page = fetch(kind, sub, after, end, fields)
+            # Fixed Dec 6 2026: the API's `after` is exclusive (created_utc > after; checked live). `after` here
+            # is the first second still wanted, so asking from it lost the first second of the pull and, at each
+            # page edge, the items sharing the page's last second (~0.05% of comments). Ask from after - 1;
+            # seen_at_edge drops the repeats.
+            page = fetch(kind, sub, after - 1, end, fields)
             fresh = [r for r in page if r.get("id") not in seen_at_edge]
             if not fresh:
                 if len(page) < 100:

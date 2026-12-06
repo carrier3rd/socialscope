@@ -57,5 +57,5 @@ counts, not as a bug.
 
 ## Open questions for the owner before freezing
 1. Window: 28 days around the link (proposed) or only the 14 days before it (no mobilization in the data at all)?
-2. Margin: 1 percentage point and p < 0.01 (proposed) — enough, or tighter?
-3. Score all five test versions (proposed), or only some?
+2. Margin: 1 percentage point and p < 0.01. **Owner, Dec 6 2026: fine.**
+3. Tests: **owner, Dec 6 2026: all five.**

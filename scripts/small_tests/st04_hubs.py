@@ -50,7 +50,7 @@ def main():
     import wvcommon as W  # the waves pipeline's own reader and sub key
 
     waves = json.load(open(detail, encoding="utf-8"))["waves"]
-    link_rows = [w for w in waves if w["label"] == LINK_LABEL]
+    link_rows = [w for w in waves if w.get("label") == LINK_LABEL]  # rows without a label (e.g. spread over threads) are not link-traced
     wave_threads = {int(w["thread"], 36) for w in link_rows}
     busiest = [w for w in link_rows if w["busiest"]]
     wave_src = [W.sub_hash(w["linking_sub"]) for w in busiest

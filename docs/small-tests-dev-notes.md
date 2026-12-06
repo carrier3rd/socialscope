@@ -183,3 +183,26 @@ What it says:
   chosen on these weeks. The fair check is a frozen rule run once on a fresh month (small-tests ledger, open item).
 Run time about 35 min on the PC; pair tables (integer ids only, no usernames) in
 C:\Users\carri\socialscope_data\small_tests\st13_v4c_w10.
+
+## Dec 5 2026: ST-04 few hubs on September 2026 links (does not hold; parked)
+Script: scripts/small_tests/st04_hubs.py (measures fixed in 3b87bbf before the run; one fix during the run: wave
+rows without a label are skipped). Data: the Fault Line (wave attribution) September 2026 run on the server, no new
+pass. Unit: links, one per (source subreddit, target thread).
+- Wave-starting links: 1,463 link-traced waves; 1,378 whose earliest link came from another subreddit (85 same-
+  subreddit dropped), from 1,158 different source subreddits.
+- Ordinary links: 1,511,814 cross-subreddit links to threads with >= 5 comments in the month (not wave threads),
+  from 170,580 source subreddits (46.8 million link rows read).
+
+| | wave-starting | ordinary |
+|---|---|---|
+| A. share from the group's own top 1% of sources (Kumar's form) | 3.0% | 28.5% |
+| B. same, ordinary drawn at the wave group's size (1,000 draws) | 3.0% | 3.4% (95% of draws 2.8-4.1%) |
+| C. share from the 1,706 busiest linking subreddits | 25.0% | 28.5% |
+
+What it says: A's gap is only group size (a small group spread over many sources always looks less concentrated).
+Size-matched (B) and with a fixed hub list (C), links that start waves are no more concentrated than ordinary
+links, slightly less if anything. Kumar's result is not a size effect (his hostile group was the smaller one and
+still more concentrated). Limits: Kumar's links were labelled hostile; Fault Line waves are any outsider burst, most
+on threads with no listed name. Parked, not killed: it can come back only with a hostility label on waves (see
+ST-09). Aggregate result: C:\Users\carri\socialscope_data\small_tests\st04_hubs_2026-09.json (server copy beside
+the script in the server's socialscope_data\small_tests).

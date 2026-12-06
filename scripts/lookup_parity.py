@@ -9,7 +9,7 @@ prints a username.
 Known difference: history.score's batch_id rule compares account-ID numbers across the accounts scored together.
 A single-account lookup has no batch, so batch_id never fires there, which can move bot_score and the score.
 
-Usage: ~/socialscope_data/scoreenv/bin/python -I scripts/lookup_parity.py [--n 400] [--seed 1]
+Usage (with the scoring venv's python): <python> -I scripts/lookup_parity.py [--n 400] [--seed 1]
 """
 import argparse, collections, csv, glob, json, math, os, pickle, random, sys
 

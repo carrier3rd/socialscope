@@ -1,4 +1,4 @@
-# Bluesky collectors (Phase 1). Own venv: ~/socialscope_data/bskyenv (see bluesky/RUNBOOK.md).
+# Bluesky collectors (Phase 1). Own venv (setup steps in the private runbook, bluesky/RUNBOOK.md).
 # Versions installed and tested by the cloud session on Python 3.13, Nov 19 2026. All three publish
 # cp314 manylinux wheels (checked with pip download --python-version 3.14), so the laptop's Python 3.14
 # should not need a compiler. websockets 17.4 is the version liveenv already runs.

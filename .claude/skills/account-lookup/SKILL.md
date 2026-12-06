@@ -7,7 +7,7 @@ description: Check one Reddit account for bot-like behavior. Pulls its history l
 
 There are two front ends, and both run the same code, `socialscope/lookup_core.py`:
 
-- **Laptop (this skill):** `scripts/lookup.py`. The card is private and goes to the user.
+- **Local (this skill):** `scripts/lookup.py`. The card is private and goes to the user.
 - **Public site, Lookup tab:** `site/public/lookup.js`. It runs in the visitor's browser, through Pyodide and live
   Arctic Shift. Nothing is stored or published (CLAUDE.md rule 5, "Lookup tab"). When the user wants to check an
   account themselves, point them there.
@@ -21,16 +21,17 @@ There are two front ends, and both run the same code, `socialscope/lookup_core.p
 2. **Predictions.** If this lookup is part of an analysis (not a quick check), add a dated predictions section to
    `docs/lookup-predictions.md` before running. Put the hashed id in it (`C.H(name)`, `scripts/repull_run/common.py`).
    Additions go at the end, and nothing above them is ever edited.
-3. **Run it** with the scoring venv. The system python has no numpy or sklearn.
+3. **Run it** with the scoring venv's python (the venv with numpy and scikit-learn, in the private data folder).
+   The system python has no numpy or sklearn.
    ```
-   ~/socialscope_data/scoreenv/bin/python -I scripts/lookup.py <username>        # pulls, then scores
-   ~/socialscope_data/scoreenv/bin/python -I scripts/lookup.py <username> --no-pull   # re-score the saved pull
+   <scoring venv python> -I scripts/lookup.py <username>             # pulls, then scores
+   <scoring venv python> -I scripts/lookup.py <username> --no-pull   # re-score the saved pull
    ```
    - It waits if another Arctic Shift pull is running.
    - Stdout prints the hashed id and numbers only. Pipe it through `sed -E 's#u/[A-Za-z0-9_-]+#u/[masked]#g'` anyway.
    - Output goes to `~/socialscope_data/lookups/<hashed id>/` (mode 700): `card.html`, `lookup.json` and the pull.
-4. **Check by rerun.** Rerun with `--no-pull` and confirm the same score. The laptop has a RAM fault, so a single
-   run isn't trusted.
+4. **Check by rerun.** Rerun with `--no-pull` and confirm the same score. Results here count only when a second
+   identical run reproduces them, so a single run isn't trusted.
 5. **Send the card** with SendUserFile (`display: "render"`).
 6. **Report** in plain words. The result is a lead, not proof. Cover:
    - the rating out of 10 and what it means: 5 = loose line, 7 = 2% line, 9 = strict line;

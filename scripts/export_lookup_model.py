@@ -6,7 +6,7 @@ splits, the flag lines, and the sorted scores of the 478 test controls (numbers 
 than N% of ordinary accounts" line). Before writing, it checks socialscope.lookup_core.predict against sklearn's
 predict_proba on every account in features_repull.pkl and stops if any score differs by more than 1e-12.
 
-Run with the scoring venv: ~/socialscope_data/scoreenv/bin/python -I scripts/export_lookup_model.py
+Run with the scoring venv's python (the venv with numpy and scikit-learn): <python> -I scripts/export_lookup_model.py
 """
 import csv, json, os, pickle, sys
 

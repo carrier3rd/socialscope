@@ -1,6 +1,7 @@
 # Edison sitewide predictions, June 2026 (DRAFT, not frozen)
 
-**Status: draft 1 (Dec 7 2026), for independent review and the owner's OK.** Nothing here is registered until this
+**Status: draft 2 (Dec 7 2026), after the independent review of draft 1 (a4f37ea) and its fixes (bb97acc); for a
+second read of the fixes and the owner's OK.** Nothing here is registered until this
 text is copied unchanged (apart from the review notes and the checklist) to `docs/edison-sitewide-predictions.md`,
 committed and pushed **before any June 2026 comment is read**. Up to this draft, June has only been converted to acts
 tables: the converter's counts (`manifest.json`: 347,582,376 comments in 30 UTC day files, 0 unreadable lines, 0
@@ -9,6 +10,16 @@ outside the month) are the only June numbers anyone has seen. No June pair, flag
 Design and development record: `docs/drafts/edison-sitewide-design.md` (sections 1-16). Development week: September
 8-14 2026 (September is development only; it was read sitewide before). Edison 1, which this scales up:
 `docs/edison-1-predictions.md` and `docs/edison-1-results.md` (12 of 12 on July 2026, 18 subreddits).
+
+## What changed after the review of draft 1
+- **Bug fixed (bb97acc):** `sw_rhythm.dup_rank` returned 0 for every row, so in the shuffled copies an account's
+  comments in one second were moved together instead of one by one. It touched the copies behind P3-P5. The
+  development week was rerun on the fixed code (Dec 7, `dev_week2`): the copy numbers barely moved (SEC 1,105 ->
+  1,096; MIN2 258 and 525 unchanged; v3 copy 0); planted recall unchanged.
+- **v4e taken out of the run** (it had failed; its candidates made the minute profiles several times larger, a
+  memory risk), profiles built with a lower peak, unneeded tables freed before the planted runs.
+- **Exact planted counts** (`planted_flagged`) are written, and recall is scored from them, not from rounded values.
+- Wording: what resumes after an interruption, the comment count after dropping deleted authors, size limits.
 
 ## What is tested
 | Test | What it flags | Code |
@@ -19,9 +30,9 @@ Design and development record: `docs/drafts/edison-sitewide-design.md` (sections
 
 **Not tested: the 10-second co-posting test.** v4c (Edison 1's kept version) fails as built at sitewide scale: on the
 development week its cut rule lands at 1e-13, where planted recall is 0 (design section 15). The one fix tried, v4e
-(minute chance block), failed both criteria written before it ran. The driver still computes v4c and v4e on June
-with all six shuffled copies (owner's D4); those numbers are **reported only, as description of a test that failed
-sitewide, and nothing is predicted or scored from them.**
+(minute chance block), failed both criteria written before it ran, and is no longer run. The driver still computes
+v4c on June with all six shuffled copies (owner's D4); those numbers are **reported only, as description of a test
+that failed sitewide, and nothing is predicted or scored from them.**
 
 **Unit: comments.** Posts are not in the June acts tables; rows whose author is deleted or AutoModerator (a = 0) are
 dropped. **Scope: one subreddit** (D1): two comments co-post only if they are in the same subreddit. ST-01 counts
@@ -46,14 +57,17 @@ On the PC, from a clean checkout of the frozen commit, with the project venv's P
 
     python -I scripts/small_tests/sitewide/sw_run.py <data>/sitewide/acts_2026-06 <data>/sitewide/june_run/work <data>/sitewide/june_run/out.json 2026-06
 
-`<data>` is the private data folder. The run is detached with a STATUS file and a jobs.tsv row; the driver resumes by
-stage after an interruption. The output's `status` field is a fixed string ("DEVELOPMENT ONLY (no predictions
+`<data>` is the private data folder. The run is detached with a STATUS file and a jobs.tsv row. After an
+interruption the driver reuses the finished census, pair passes and ST-01 stages; the profiles and the 36 planted runs
+start again from the beginning. The output's `comments` count is after deleted and AutoModerator rows are dropped,
+so it is lower than the converter's 347,582,376. The output's `status` field is a fixed string ("DEVELOPMENT ONLY (no predictions
 file)") in the code: it does not change with this file and is not part of the scoring. **Nothing is chosen on June
 except v4c's and v4e's cuts, which the code picks by rule and which are reported only.**
 
 ## Scoring rules
-- **Recall** for a scenario = the mean over its three seeds (PLANT_SEEDS 1, 2, 3) of `edge_p.recall` in the `planted`
-  entries with `test` = "v3" (ST-13), or of `min2_recall` in `st01.planted` (ST-01). Each scenario named on a line
+- **Recall** for a scenario = the mean over its three seeds (PLANT_SEEDS 1, 2, 3) of `edge_p.planted_flagged /
+  planted_accounts` in the `planted` entries with `test` = "v3" (ST-13; the exact count, not the rounded
+  `edge_p.recall`), or of `min2_recall` in `st01.planted` (ST-01; 20 accounts a run, so exact). Each scenario named on a line
   must meet the bar on its own.
 - **Real flags** = the real-comments-only data set (`v3.real`, `st01.real`), never real accounts flagged inside a
   planted run.
@@ -74,10 +88,10 @@ except v4c's and v4e's cuts, which the code picks by rule and which are reported
   among 8.9 million accounts.)
 
 **ST-01** (out.json `st01`), lines as rates against the same month's copies (owner's D5)
-- **P4.** `st01.real.SEC` <= 2 x `st01.real_seconds_redrawn.SEC`. (Development week: 1,290 vs 1,105, ratio 1.17;
+- **P4.** `st01.real.SEC` <= 2 x `st01.real_seconds_redrawn.SEC`. (Development week, rerun on the fixed code: 1,290 vs 1,096, ratio 1.18;
   Edison 1 July: 14 vs 12.)
 - **P5.** `st01.real.MIN2` <= 3 x the larger of `st01.null_sessions_shifted.MIN2` and
-  `st01.null_minutes_redrawn.MIN2`. (Development week: 861 vs 525 and 258, ratio 1.64 to the larger; Edison 1 July:
+  `st01.null_minutes_redrawn.MIN2`. (Development week, rerun: 861 vs 525 and 258, ratio 1.64 to the larger; Edison 1 July:
   8 vs 3 and 3.)
 - **P6.** MIN2 recall >= 0.50 for `sched_quarter`. (Development week: 0.80 (0.70, 0.90, 0.80); Edison 1 July: 0.88.)
 
@@ -86,15 +100,18 @@ except v4c's and v4e's cuts, which the code picks by rule and which are reported
   post in the same second but in different subreddits) 0, the stated blind spot of per-subreddit scope.
 - ST-01: `sched_every15` caught about half the time by MIN2 (development week: 0.43); `sched_exact` caught by SEC
   (development week: 1.00); reported, not scored, as in Edison 1.
-- v4c and v4e: chosen cut (or none), real and copy flags per cut, planted recall: reported as a failed test's
-  description. Known flaw in v4e's hour copies (their chance uses the real data's minute profiles; design section
-  15). The busy-window skipped share (`v4_pairs.comments_skipped_busy_window`) is reported.
+- v4c: chosen cut (or none), real and copy flags per cut, planted recall: reported as a failed test's
+  description. The busy-window skipped share (`v4_pairs.comments_skipped_busy_window`) is reported.
 - Counts: comments, accounts, subreddits, ST-01 eligible accounts, run time.
 
 ## Known limits
 - **Week to month.** Every planted-recall line rests on one development week plus Edison 1's month runs; the
   sitewide code has never run a whole month. A month has ~4.4 times the rows of the development week, so memory and
-  disk are untested at this size (development week: the whole run took ~45 minutes; the rerun with v4e, mostly its 36 planted runs, ~1 hour).
+  disk are untested at this size (development week on the fixed code: 30 minutes, peak memory 3.2 GB, peak work folder 1.2 GB; a month should need
+about 2.5-3 hours).
+- **Size limits that would stop the run, not change it:** the minute profile key must fit in 63 bits (accounts,
+  subreddits and minutes of the month; about 61 bits expected), and the work folder needs disk (no free-space check in
+  the driver). Either failure is a failed run under the rules above.
 - **Per-subreddit scope hides cross-subreddit coordination** (in Edison 1's development weeks, 86% of flagged
   real pairs' 10-second co-postings were in different subreddits).
 - **Real flags are not false alarms by themselves.** P3's real line allows 10. If more are flagged while the copy

@@ -335,3 +335,10 @@ The owner accepted the four recommendations ("yes", Dec 7 2026), after the devel
 - **D5:** ST-01's lines are rates against the same month's copies. Draft lines: real SEC <= 2 x the re-drawn copy;
   real MIN2 <= 3 x the larger of the two MIN2 copies (development week ratios 1.17 and 1.64).
 Draft predictions for June 2026: `docs/drafts/edison-sitewide-predictions-draft.md` (v3 and ST-01 only).
+
+**Pre-freeze review of draft 1 (Dec 7 2026).** A fresh-clone review found that `sw_rhythm.dup_rank` returned 0 for
+every row (shuffled copies moved an account's same-second comments together) and a memory risk from v4e's
+candidates in the minute profiles. Fixed in bb97acc (v4e is no longer run; V4E_BLOCK_S stays in the constants,
+unused). Development week rerun on the fixed code (`dev_week2`, 30 minutes, peak memory 3.2 GB, work folder 1.2 GB):
+SEC copy 1,096 (was 1,105), MIN2 copies 258 and 525 (unchanged), v3 real and copy 0, v4c cut 1e-13, planted recall
+unchanged.

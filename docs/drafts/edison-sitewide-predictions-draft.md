@@ -62,7 +62,7 @@ interruption the driver reuses the finished census, pair passes and ST-01 stages
 start again from the beginning. The output's `comments` count is after deleted and AutoModerator rows are dropped,
 so it is lower than the converter's 347,582,376. The output's `status` field is a fixed string ("DEVELOPMENT ONLY (no predictions
 file)") in the code: it does not change with this file and is not part of the scoring. **Nothing is chosen on June
-except v4c's and v4e's cuts, which the code picks by rule and which are reported only.**
+except v4c's cut, which the code picks by rule and which is reported only.**
 
 ## Scoring rules
 - **Recall** for a scenario = the mean over its three seeds (PLANT_SEEDS 1, 2, 3) of `edge_p.planted_flagged /
@@ -122,7 +122,7 @@ about 2.5-3 hours).
 - **The shuffled copies are not full "no coordination" baselines** (Edison 1's stated limits apply): MIN2's
   session shift keeps bursts but not clock-anchored habits.
 - **Different random draws from Edison 1** (hash-based copies and per-account PCG64 streams); the tests show the
-  functions agree with Edison 1's given the same draws (`test/test_small_tests_sitewide.py`, 23 tests).
+  functions agree with Edison 1's given the same draws (`test/test_small_tests_sitewide.py`, 24 tests).
 
 ## What a result would mean
 - P1, P2, P6: the methods still find our own planted operations at sitewide scale on a month they never saw. They
@@ -133,21 +133,24 @@ about 2.5-3 hours).
   the busy cap or the subreddit scope), not that it raises false alarms.
 
 ## Freeze checklist
-- [ ] Independent fresh-clone review of this draft and the code at its commit; every finding checked.
+- [x] Independent fresh-clone review of draft 1 (a4f37ea; Gemini 4 Neon High): one real bug (dup_rank), a memory
+      risk, minor points; every finding checked against the code; fixes in bb97acc and draft 2.
+- [x] Second independent read of the fixes (09e602c): code ready to freeze, no new bug; three stale lines in the
+      draft fixed.
 - [ ] Owner's OK.
 - [ ] SHA-256 of every file below recomputed at the frozen commit and copied in.
 - [ ] `docs/edison-sitewide-predictions.md` committed and pushed before any June number other than the converter's
       counts is produced.
 
-SHA-256 at the draft commit (code last changed in 230bac3; constants VERSION 2):
+SHA-256 at the draft commit (code last changed in bb97acc; constants VERSION 2):
 
 | File | SHA-256 |
 |---|---|
 | scripts/small_tests/sitewide/sw_constants.py | 8e78280c8cff751cdb25999355de6101293b24ef59ec9a0c450fe0df5336e882 |
 | scripts/small_tests/sitewide/sw_constants_lock.py | 5d84fde70614ed9039c357e29d2ccd3f264fc84e36a88a1c41df6916addafa5a |
-| scripts/small_tests/sitewide/sw_run.py | 26b686dd1d374468c4f2d8ded6f8557cdebd5324f12af0cb934f27d403fd3dbe |
-| scripts/small_tests/sitewide/sw_pairs.py | 8c5ddbad50be762618fcdd1cfcd4537a5b71b7027baced72556e404c92c49246 |
-| scripts/small_tests/sitewide/sw_rhythm.py | 7e26e4ee5a441e1f72b87e1ee5f36ed1b5ede99ee4b8648f14c8215b351d501b |
+| scripts/small_tests/sitewide/sw_run.py | 3ef9ca5f37bcec776dbe67cca231060ca77b40ca1855a04cc0b0cd9e9b4cc47f |
+| scripts/small_tests/sitewide/sw_pairs.py | e273bf0ed480dd91bcd03caf924781a37eaac8ab5e499fcf04d72f8b1fa8f400 |
+| scripts/small_tests/sitewide/sw_rhythm.py | 02d78ea0de517679d7583a65e80dbcc856c1a6cd39dce95b046ad62828b0e12e |
 | scripts/small_tests/sitewide/swcommon.py | a60c614f77ef432b5c337378eb2ca2f21721de679062222b8ec88f13383a001b |
 | scripts/kwstudy/waves/wvcommon.py | fa6178447cd30b5061c6065cf760791d175aea65af8a0b3a62fc3a497b68dabd |
 | scripts/small_tests/sitewide/sw_acts_from_dump.py (already run) | c7b796d5b657dec2cf18ffe9af4ad2da7f878b4273b5044041cd52385f82b894 |

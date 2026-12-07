@@ -412,18 +412,21 @@ class Sitewide(unittest.TestCase):
         keys, _ = self.SP.window_pair_keys(g, t, u, 10, 50)
         k, obs = self.SP.count_keys(keys)
         lo, hi = self.SP.split_key(k)
-        P = self.SP._profiles(g, t, u, 3600, None, np.unique(np.concatenate([lo, hi])))
-        ps, pa = self.SP.window_probs(10, 3600)
-        lam = self.SP.lam_hour(P, lo, hi, ps, pa)
-        for j in random.Random(1).sample(range(lo.size), 200):
-            a, b = int(lo[j]), int(hi[j])
-            ref = 0.0
-            for s in range(3):
-                ha = np.bincount(t[(g == s) & (u == a)] // 3600 - T0 // 3600, minlength=200)
-                hb = np.bincount(t[(g == s) & (u == b)] // 3600 - T0 // 3600, minlength=200)
-                hb = np.concatenate([[0], hb, [0]])
-                ref += float(sum(ha[h] * (hb[h + 1] * ps + (hb[h] + hb[h + 2]) * pa) for h in range(ha.size)))
-            self.assertAlmostEqual(lam[j], ref, delta=1e-12 * max(ref, 1))
+        for block in (3600, 60):                  # v4c (hour) and v4e (minute, design section 15)
+            P = self.SP._profiles(g, t, u, block, None, np.unique(np.concatenate([lo, hi])))
+            ps, pa = self.SP.window_probs(10, block)
+            lam = self.SP.lam_hour(P, lo, hi, ps, pa)
+            nb = 5 * DAY // block
+            for j in random.Random(1).sample(range(lo.size), 200):
+                a, b = int(lo[j]), int(hi[j])
+                ref = 0.0
+                for s in range(3):
+                    ha = np.bincount(t[(g == s) & (u == a)] // block - T0 // block, minlength=nb)
+                    hb = np.bincount(t[(g == s) & (u == b)] // block - T0 // block, minlength=nb)
+                    hb = np.concatenate([[0], hb, [0]])
+                    ref += float(sum(ha[h] * (hb[h + 1] * ps + (hb[h] + hb[h + 2]) * pa)
+                                     for h in np.flatnonzero(ha)))
+                self.assertAlmostEqual(lam[j], ref, delta=1e-12 * max(ref, 1), msg=block)
 
     def _write_month(self, d, rng, days=6):
         """Synthetic acts day files (plain .npz): 12 subreddits, 1,500 accounts, posts and a == 0 rows mixed in."""
@@ -453,6 +456,9 @@ class Sitewide(unittest.TestCase):
             self.assertEqual(res["days"], 6)
             self.assertEqual(res["development_only_because"], [])
             self.assertIn(res["v4c"]["chosen_cut"], list(self.C.V4_CUT_GRID) + [None])
+            self.assertEqual((res["v4c"]["chance_block_s"], res["v4e"]["chance_block_s"]), (3600, 60))
+            self.assertIn(res["v4e"]["chosen_cut"], list(self.C.V4_CUT_GRID) + [None])
+            self.assertTrue(all("v4e" in p for p in res["planted"] if p["test"] == "v4"))
             self.assertTrue(res["planted"])
             st = res["st01"]
             self.assertIn("SEC", st["real"])
@@ -470,7 +476,8 @@ class Sitewide(unittest.TestCase):
                 self.assertNotIn(format(int(h), "x"), text)
             # a rerun reuses the finished stages and gives the same numbers
             res2 = self.RUN.main([d, os.path.join(d, "work"), os.path.join(d, "out2.json"), "2026-06"])
-            self.assertEqual(json.dumps(res2["v4c"], sort_keys=True), json.dumps(res["v4c"], sort_keys=True))
+            for k in ("v4c", "v4e"):
+                self.assertEqual(json.dumps(res2[k], sort_keys=True), json.dumps(res[k], sort_keys=True))
             self.assertEqual(res2["st01"], res["st01"])
         finally:
             shutil.rmtree(d)

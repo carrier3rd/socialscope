@@ -179,7 +179,9 @@ def build_profiles(C, files, cen, m0, m1, cands, st):
             want3[c["v3_lo"]] = True
             want3[c["v3_hi"]] = True
     P4 = SP.Profiles(C.V4_BLOCK_S, n_acc, n_sub, m0 // C.V4_BLOCK_S, (m1 - m0) // C.V4_BLOCK_S + 1, want4)
-    P3 = SP.Profiles(C.V3_CHANCE_BLOCK_S, n_acc, n_sub, m0 // 60, (m1 - m0) // 60 + 1, want3)
+    # minute profiles serve v3 and v4e (design section 15): v4 candidates are added; v3's lookups touch only its
+    # own pairs' accounts, so v3's lambdas are unchanged
+    P3 = SP.Profiles(C.V3_CHANCE_BLOCK_S, n_acc, n_sub, m0 // 60, (m1 - m0) // 60 + 1, want3 | want4)
     for i, f in enumerate(files):
         g, t, u = dense(read_acts(f, C, m0, m1), cen)
         P4.add(g, t, u)
@@ -289,6 +291,7 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
     n_all = run["n_all"]
     PH = (SP.Profiles(C.V4_BLOCK_S, n_all, cen["subs"].size, *blk_h) if test == "v4"
           else SP.Profiles(60, n_all, cen["subs"].size, *blk_m))
+    PHm = SP.Profiles(C.V4E_BLOCK_S, n_all, cen["subs"].size, *blk_m) if test == "v4" else None
     pday = t_p // 86400
     kr, cr, kp, cp = [], [], [], []
 
@@ -310,10 +313,14 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
         k, c = keep(sr.feed(g, t, u)); kr.append(k); cr.append(c)
         k, c = keep(sp.feed(G, T, U)); kp.append(k); cp.append(c)
         PH.add(G, T, U)
+        if PHm is not None:
+            PHm.add(G, T, U)
         st(f"plant {test} {run['scenario'][0]} seed {run['seed']}", i + 1, len(files))
     kr, cr = SP.merge_counts(kr, cr)
     kp, cp = SP.merge_counts(kp, cp)
     PH.finish()
+    if PHm is not None:
+        PHm.finish()
 
     def look(keys, cnts, q):
         if keys.size == 0:
@@ -337,12 +344,15 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
         p = SP.poisson_sf_vec(obs, lam, (C.V3_EDGE_P,))
         cuts = {"edge_p": C.V3_EDGE_P}
     else:
-        ps, pa = SP.window_probs(C.V4_W, C.V4_BLOCK_S)
-        lam_r = SP.lam_hour(P4, lo_r[mr], hi_r[mr], ps, pa)
-        lam_p = SP.lam_hour(PH, lo_p, hi_p, ps, pa)
         lo = np.concatenate([lo_r[mr], lo_p]); hi = np.concatenate([hi_r[mr], hi_p])
-        obs = np.concatenate([new_obs[mr], obs_p]); lam = np.concatenate([lam_r, lam_p])
-        p = SP.poisson_sf_vec(obs, lam, C.V4_CUT_GRID)
+        obs = np.concatenate([new_obs[mr], obs_p])
+        pv = {}
+        for t4, real_prof, plant_prof, block in (("v4c", P4, PH, C.V4_BLOCK_S), ("v4e", P3, PHm, C.V4E_BLOCK_S)):
+            ps, pa = SP.window_probs(C.V4_W, block)
+            lam = np.concatenate([SP.lam_hour(real_prof, lo_r[mr], hi_r[mr], ps, pa),
+                                  SP.lam_hour(plant_prof, lo_p, hi_p, ps, pa)])
+            pv[t4] = SP.poisson_sf_vec(obs, lam, C.V4_CUT_GRID)
+        p = pv["v4c"]
         cuts = {f"{c:.0e}": c for c in C.V4_CUT_GRID}
     res = {"test": test, "scenario": run["scenario"][0], "seed": run["seed"], "planted_accounts": int(planted.size),
            "planted_comments": int(t_p.size), "planted_comments_without_day_file": int((~used).sum()),
@@ -352,7 +362,14 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
         res[name] = {"recall": round(float(np.isin(planted, nodes).mean()), 3) if planted.size else None,
                      "real_flagged": int((nodes < n_real).sum()), "largest_groups": comps[:5]}
     if test == "v4":
-        res["at_chosen"] = res[f"{chosen:.0e}"] if chosen is not None else None
+        res["at_chosen"] = res[f"{chosen['v4c']:.0e}"] if chosen["v4c"] is not None else None
+        e = {}
+        for name, cut in cuts.items():
+            nodes, comps = SP.v4_core(lo, hi, pv["v4e"], cut, C.CORE_K)
+            e[name] = {"recall": round(float(np.isin(planted, nodes).mean()), 3) if planted.size else None,
+                       "real_flagged": int((nodes < n_real).sum()), "largest_groups": comps[:5]}
+        res["v4e"] = e
+        res["v4e_at_chosen"] = e[f"{chosen['v4e']:.0e}"] if chosen["v4e"] is not None else None
     return res
 
 
@@ -480,24 +497,31 @@ def main(argv):
                     "pairs_with_any_shared_second": int(meta[0]), "pairs_kept_prefilter": int(c["v3_lo"].size),
                     "comments_in_skipped_seconds": int(meta[3])}
     res["v3"] = v3
-    # v4c sweep
-    P = {name: SP.v4_pvalues(c["v4_lo"], c["v4_hi"], c["v4_obs"], C, P4) for name, c in cands.items()}
-    grid = []
-    for cut in C.V4_CUT_GRID:
-        row = {"cut": cut}
-        for name, c in cands.items():
-            nodes, comps = SP.v4_core(c["v4_lo"], c["v4_hi"], P[name], cut, C.CORE_K)
-            row[name] = {"flagged": int(nodes.size), "groups": comps[:5]}
-        grid.append(row)
+    # v4c sweep (hour chance block) and v4e sweep (minute chance block, design section 15): the same pairs,
+    # copies, grid and cut rule
     nulls = [variant_name(tuple(v)) for v in C.V4_NULLS]
-    ok = [r["cut"] for r in grid if all(r[k]["flagged"] == 0 for k in nulls)]
-    chosen = max(ok) if ok else None
-    res["v4c"] = {"rule": C.V4_CUT_RULE, "chosen_cut": chosen,
-                  "at_chosen": next((r for r in grid if r["cut"] == chosen), None), "grid": grid,
-                  "pairs_seen": {k: int(c["v4_meta"][0]) for k, c in cands.items()},
-                  "pairs_kept_min_obs": {k: int(c["v4_lo"].size) for k, c in cands.items()},
-                  "comments_skipped_busy_window": {k: int(c["v4_meta"][3]) for k, c in cands.items()},
-                  "pair_events": {k: int(c["v4_meta"][1]) for k, c in cands.items()}}
+    chosen = {}
+    for test, prof, block in (("v4c", P4, C.V4_BLOCK_S), ("v4e", P3, C.V4E_BLOCK_S)):
+        ps, pa = SP.window_probs(C.V4_W, block)
+        P = {name: SP.poisson_sf_vec(c["v4_obs"], SP.lam_hour(prof, c["v4_lo"], c["v4_hi"], ps, pa), C.V4_CUT_GRID)
+             for name, c in cands.items()}
+        grid = []
+        for cut in C.V4_CUT_GRID:
+            row = {"cut": cut}
+            for name, c in cands.items():
+                nodes, comps = SP.v4_core(c["v4_lo"], c["v4_hi"], P[name], cut, C.CORE_K)
+                row[name] = {"flagged": int(nodes.size), "groups": comps[:5]}
+            grid.append(row)
+        ok = [r["cut"] for r in grid if all(r[k]["flagged"] == 0 for k in nulls)]
+        chosen[test] = max(ok) if ok else None
+        res[test] = {"rule": C.V4_CUT_RULE, "chance_block_s": block, "chosen_cut": chosen[test],
+                     "at_chosen": next((r for r in grid if r["cut"] == chosen[test]), None), "grid": grid}
+        for name in P:                          # private: per-pair P of every data set, for sw_v4diag.py
+            np.save(os.path.join(work, f"pv_{test}_{name}.npy"), P[name])
+    res["v4_pairs"] = {"pairs_seen": {k: int(c["v4_meta"][0]) for k, c in cands.items()},
+                       "pairs_kept_min_obs": {k: int(c["v4_lo"].size) for k, c in cands.items()},
+                       "comments_skipped_busy_window": {k: int(c["v4_meta"][3]) for k, c in cands.items()},
+                       "pair_events": {k: int(c["v4_meta"][1]) for k, c in cands.items()}}
     # planted
     t0 = time.time()
     runs, elig = plant_runs_spec(C, cen)

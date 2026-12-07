@@ -145,3 +145,21 @@ no cut-off sitewide.
 1. Go ahead with v4d on the development weeks as step 1?
 2. Scale C: build it as a clue generator knowing it will flag innocent friend groups, or leave the hour scale out?
 3. The false-alarm budget in section 4 (at most 1 of 20 shuffled copies, with a margin): accept, or stricter?
+
+## Owner decisions, Dec 7 2026: hour scale (C2)
+A Dec 6 research pass on hour-scale methods (ecology co-occurrence nulls, Knox-type space-time tests, near-repeat
+crime analysis, spike-train surrogates, coordination literature) proposed **C2, "co-arrival on away ground"**:
+pairs of accounts that repeatedly arrive within about an hour of each other in subreddits that are not their usual
+ones. It asked seven questions. The owner answered **yes to all recommendations**:
+1. History: use the first week of the test month as the 28-day "who is a regular" history and score weeks 2-4 (no
+   extra month pulled). Revisit only if C2 passes development.
+2. Visitor rule: fewer than 3 comments in that subreddit in the previous 28 days, as the starting value for
+   development; frozen before any scoring run.
+3. Blind spot accepted: C2 does not see operations inside the members' own subreddit (the same-second test covers
+   co-posting there).
+4. Two strata: pairs who have replied to each other are reported apart and are never flagged by C2 alone.
+5. Scale C as drafted above (co-attendance against a subreddit-day shuffle) is dropped in favour of C2.
+6. Scope: the 18 subreddits for C2's first frozen test; sitewide only later, after a one-day cost test.
+7. A relational event model (pricing "they talked before" properly) stays on the list as a later version; out of
+   scope now.
+Nothing is built yet. Before C2 is built, read Kulldorff & Hjalmars 1999 on Knox-test bias under population shift.

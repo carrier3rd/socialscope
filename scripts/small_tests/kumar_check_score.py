@@ -59,7 +59,10 @@ def line(m, c, grouped):
     else:
         gm, gc, um, uc = m["flagged"], c["flagged"], m["accounts"], c["accounts"]
     p = fisher_greater(gm, um, gc, uc)
-    miss = (rm - rc >= MARGIN) and (p < ALPHA)
+    # exact integer form of rate(m) - rate(c) >= 0.01 (second review, Dec 6 2026: float subtraction can fall
+    # just under 0.01 at the boundary)
+    big = 100 * (m["flagged"] * c["accounts"] - c["flagged"] * m["accounts"]) >= m["accounts"] * c["accounts"]
+    miss = big and (p < ALPHA)
     return {**out, "rate_m": round(rm, 5), "rate_c": round(rc, 5), "diff": round(rm - rc, 5),
             "units_m": [gm, um], "units_c": [gc, uc], "fisher_p": p, "result": "MISS" if miss else "HIT"}
 
@@ -75,7 +78,7 @@ def main(R):
     for test in ("v3", "v4c", "SEC", "MIN2"):
         for arm in ("H", "C"):
             k += 1
-            d, ok = {}, True
+            d = {}
             for g in ("mob", "ctl"):
                 F = f"{arm}_{g}"
                 if test == "v3":

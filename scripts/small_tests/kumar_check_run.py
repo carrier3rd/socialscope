@@ -42,7 +42,7 @@ def status(R, msg):
 
 
 def main(OUT, R):
-    OUT, R = Path(OUT), Path(R)
+    OUT, R = Path(OUT).resolve(), Path(R).resolve()   # children run with cwd=HERE (second review, Dec 6 2026)
     R.mkdir(parents=True, exist_ok=True)
     todo = [(F, s) for F in FOLDERS for s in steps(R, F, OUT / F / f"kumar_{F}")]
     status(R, f"start: {len(todo)} steps")
@@ -51,9 +51,18 @@ def main(OUT, R):
         if is_done(done_file):
             status(R, f"[{n}/{len(todo)}] {F} {name}: already done, skipped")
             continue
+        if name == "v4c_compute" and done_file.exists():
+            # A kill during pickle.dump leaves a partial .pkl.gz that compute would skip on resume; its "saved <name>"
+            # line is written only after the dump, so remove any .pkl.gz without one (second review, Dec 6 2026).
+            saved = {l.split(" ", 1)[1] for l in done_file.read_text(encoding="utf-8").splitlines()
+                     if l.startswith("saved ")}
+            for pk in done_file.parent.glob("*.pkl.gz"):
+                if pk.name.split(".")[0] not in saved:
+                    pk.unlink()
+                    status(R, f"{F} v4c: removed half-written {pk.name}")
         t0 = time.time()
         status(R, f"[{n}/{len(todo)}] {F} {name}: running")
-        with open(R / F / f"{name}.log", "w", encoding="utf-8") as log:
+        with open(R / F / f"{name}.log", "a", encoding="utf-8") as log:
             rc = subprocess.call([sys.executable, "-I", str(HERE / cmd[0])] + [str(x) for x in cmd[1:]],
                                  stdout=log, stderr=subprocess.STDOUT, cwd=HERE)
         if rc != 0 or not is_done(done_file):

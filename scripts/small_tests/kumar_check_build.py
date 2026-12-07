@@ -18,8 +18,10 @@ Each person contributes their comments in [link - WINDOW_BEFORE_S, link + WINDOW
 have that role; a comment that falls in two of their windows is written once. Controls are never a mobilizer anywhere
 in the sample (kumar_rematch.py), so nobody has two roles; the build stops if that ever fails.
 Subreddit names are lower-cased (one file per subreddit whatever the spelling in the data) and any character outside
-[a-z0-9_] becomes "-"; "_comments_" inside a name becomes "-comments-" (the loaders split file names on it). The
-record's "subreddit" field gets the same name. Comments by [deleted] / AutoModerator, or missing id or time, are
+[a-z0-9] becomes "-", underscores included, so no name can contain "_comments_" (the loaders split file names on it;
+second review, Dec 6 2026: "comments", "comments_x" and "x_comments" still split wrongly with "_" kept). Reddit
+names never contain "-", so no two real names meet; a missing name becomes "-none-". The record's "subreddit" field
+gets the same name. Comments by [deleted] / AutoModerator, or missing id or time, are
 dropped (the frozen scripts drop them too). OUT must not exist yet.
 Also writes OUT/counts.json: people and comments per folder (aggregate only).
 Unit: comments. Standard library + duckdb.
@@ -44,16 +46,21 @@ def q(p):
 
 
 def safe_sub(sub):
-    s = re.sub(r"[^a-z0-9_]", "-", str(sub).lower())
-    return s.replace("_comments_", "-comments-") or "-"
+    if sub is None:
+        return "-none-"
+    s = re.sub(r"[^a-z0-9]", "-", str(sub).lower()) or "-empty-"
+    return "comments-" if s == "comments" else s   # r_comments_comments_kumar would split to "r"
 
 
 def main(out):
     if os.path.exists(out):
         sys.exit(f"{out} exists; give a new folder")
-    t_of = {l["key"]: int(l["link_utc"]) for l in json.load(open(LINKS))}
+    t_of = {str(l["key"]): int(l["link_utc"]) for l in json.load(open(LINKS, encoding="utf-8"))}
     rows = [r for r in csv.DictReader(open(PEOPLE, encoding="utf-8"), delimiter="\t")
-            if r["rule"] == "main" and r["partner"] and r["author"] not in SKIP]
+            if r["rule"] == "main" and r["partner"] and r["author"] not in SKIP and r["partner"] not in SKIP]
+    bad = {r["role"] for r in rows} - {"mobilizer", "control_matched"}
+    if bad:
+        sys.exit(f"unexpected roles {sorted(bad)}")
     roles = collections.defaultdict(set)
     for r in rows:
         roles[r["author"]].add(r["role"])
@@ -72,8 +79,9 @@ def main(out):
     con.executemany("INSERT INTO win VALUES (?,?,?,?)", win)
     got = collections.defaultdict(dict)   # folder -> comment id -> row
     files = sorted(f for h in HIST for f in glob.glob(os.path.join(h, "*.parquet")))
-    if not files:
-        sys.exit("no history files")
+    for h in HIST:   # second review, Dec 6 2026: each history folder must be there, not just one of them
+        if not glob.glob(os.path.join(h, "*.parquet")):
+            sys.exit(f"no history files in {h}")
     for n, f in enumerate(files, 1):
         for folder, *row in con.execute(
                 f"SELECT DISTINCT w.folder, {', '.join('c.' + c for c in COLS)} FROM read_parquet('{q(f)}') c "

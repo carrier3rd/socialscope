@@ -35,6 +35,12 @@ class T(unittest.TestCase):
         big_noise = S.line({"flagged": 2, "accounts": 200}, {"flagged": 0, "accounts": 200}, False)
         self.assertEqual(big_noise["result"], "HIT")          # 1 pp but p = 0.25
 
+    def test_margin_boundary_exact(self):
+        # 11/1000 - 1/1000 is exactly 1 pp; float subtraction gives 0.00999... (second review, Dec 6 2026)
+        r = S.line({"flagged": 11, "accounts": 1000}, {"flagged": 1, "accounts": 1000}, False)
+        self.assertLess(r["fisher_p"], 0.01)
+        self.assertEqual(r["result"], "MISS")
+
     def test_groups_counted_once(self):
         r = S.line({"flagged": 8, "accounts": 500, "sizes": [4, 4], "listed_max": 10},
                    {"flagged": 0, "accounts": 500, "sizes": [], "listed_max": 10}, True)

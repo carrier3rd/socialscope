@@ -1,6 +1,6 @@
 # Edison: do the kept tests flag ordinary human brigaders? (Kumar 2018 check) — predictions DRAFT 3
 
-Status: DRAFT 3, Dec 6 2026, written before any of the data it predicts was read. Not frozen. Draft 2 (074f3af) went
+Status: DRAFT 3 (second review fixes applied), Dec 6 2026, written before any of the data it predicts was read. Not frozen. Draft 2 (074f3af) went
 to an independent review; its findings were checked one by one against the code and draft 3 answers them (see
 "Changes from draft 2"). A second independent review comes next, then this text is copied to
 docs/edison-kumar-check-predictions.md with the script hashes and committed before the folders are built or run.
@@ -87,6 +87,12 @@ A MISS is reported as a finding about the test (it confuses human piling-on with
 - Controls are matched on activity in S before the link, not on all of Reddit; a mobilizer still always has at least
   one comment in the window (the mobilization) and a control need not. The "commented in S in the last 14 days"
   match makes both groups present in the window's first half alike.
+- What the matching does not cover (second review, Dec 6 2026), said before the run: activity elsewhere on Reddit
+  (mobilizers are likely more active sitewide), activity after the link (every mobilizer comments in the 72 h after
+  it), and timing (a link's mobilizers are active in the same few hours; their controls are not). These can only push
+  mobilizer flags up, so a MISS is read with them in mind; a HIT is not weakened by them. ST-01 SEC should be least
+  exposed (second-of-minute is flat for people at any volume), MIN2 more (its power grows with comment count), and
+  v4c most: bursts in the mobilizer folder can push its own cut stricter or leave it with none (K9).
 - Links in the last 14 days of April 2017 have a shorter after-window (the history stops there); the same for both
   groups of a link.
 - Reported beside, not scored: match quality; ST-02 v2; flag counts of the planted runs. The 30 d..4 d membership
@@ -108,6 +114,15 @@ A MISS is reported as a finding about the test (it confuses human piling-on with
 - Builder: subreddit names that differ only in case overwrote each other's file on Windows, and unsafe characters
   could crash it: names are lower-cased and made safe. Skip accounts dropped. OUT must be new (no stale files).
   Output folders are created by the runner. The scoring is now code (kumar_check_score.py), with tests.
+
+## Changes after the second review (of 158347e)
+- The runner resolves OUT and R before starting the scripts (relative paths broke, since the scripts run from their
+  own folder), removes a half-written v4c file before resuming, and appends to step logs.
+- The builder stops if either history folder is empty, drops a pair if either side is a skip account, rejects
+  unknown roles, reads links.json as UTF-8, and maps every character outside [a-z0-9] (underscores too) to "-", so
+  no subreddit name can break the loaders' "_comments_" split; a bare "comments" becomes "comments-".
+- The 1-point margin is checked in exact integers (float subtraction could fall just under it).
+- Limits now say what the matching leaves out, and which way it could push.
 
 ## Changes from draft 1
 - Draft 1's group line ("no flagged group holds 3+ mobilizers of the same link") is dropped: the frozen scripts never

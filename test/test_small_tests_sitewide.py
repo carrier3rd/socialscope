@@ -557,6 +557,288 @@ class Sitewide(unittest.TestCase):
             shutil.rmtree(d)
 
 
+@unittest.skipIf(np is None, "numpy not installed")
+class Redesign(unittest.TestCase):
+    """Design section 17 (Dec 7 2026): v4f (jitter window), v4g (alignment), v4h (disparity backbone)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.S, cls.SP, cls.SR, cls.RUN, cls.SSP, cls.SWC, cls.ST1, cls.MIN2, cls.RR = mods()
+        import sw_v4redesign
+        cls.R = sw_v4redesign
+        cls.C = cls.S.load_constants()
+
+    def test_constants_v3(self):
+        C = self.C
+        self.assertEqual(C.VERSION, 3)
+        self.assertEqual((C.V4F_W, C.V4F_BLOCK_S, C.V4G_W, C.V4H_W, C.V4G_MIN_ACTIVITIES), (5, 30, 10, 10, 10))
+        self.assertEqual(tuple(C.V4F_NULLS), tuple(C.V4_NULLS) + (("jitter", 1), ("jitter", 2), ("jitter", 3)))
+        self.assertEqual(tuple(C.V4F_CUT_GRID), tuple(C.V4_CUT_GRID))
+        self.assertEqual(len(C.V4G_CUT_GRID), 14)
+        self.assertEqual([round(c * 100) for c in C.V4G_CUT_GRID], list(range(95, 29, -5)))
+        self.assertEqual(len(C.V4H_CUT_GRID), 10)
+        self.assertAlmostEqual(C.V4H_CUT_GRID[0], 0.1)
+        self.assertAlmostEqual(C.V4H_CUT_GRID[-1], 1e-10)
+
+    def _days(self, g, t, u):
+        day = t // DAY
+        out = []
+        for di, d in enumerate(np.unique(day)):
+            m = day == d
+            ids = (np.int64(di) << np.int64(40)) | np.arange(int(m.sum()), dtype=np.int64)
+            out.append((int(d), g[m], t[m], u[m], ids))
+        return out
+
+    def _rows(self, seed, n=8000, days=3, n_acc=150, n_sub=4):
+        rng = np.random.default_rng(seed)
+        t = T0 + rng.integers(0, days * DAY, n)
+        g = rng.choice(n_sub, n)
+        u = (rng.pareto(1.1, n) * 10).astype(np.int64) % n_acc
+        # a co-posting group so that every statistic has edges
+        for e in range(60):
+            tt = int(T0 + rng.integers(0, days * DAY))
+            sg = int(rng.integers(n_sub))
+            for m in rng.choice(6, 3, replace=False):
+                t = np.append(t, tt + int(rng.integers(0, 3)))
+                g = np.append(g, sg)
+                u = np.append(u, n_acc - 1 - int(m))
+        return g.astype(np.int64), t.astype(np.int64), u.astype(np.int64)
+
+    def test_window_probs_5_30_by_brute_force(self):
+        same = sum(abs(a - b) <= 5 for a in range(30) for b in range(30)) / 900
+        adj = sum(abs(a - (b + 30)) <= 5 for a in range(30) for b in range(30)) / 900
+        ps, pa = self.SP.window_probs(5, 30)
+        self.assertAlmostEqual(ps, same, places=15)
+        self.assertAlmostEqual(pa, adj, places=15)
+
+    def test_v4f_lambda_by_brute_force(self):
+        """lam = expected comment pairs within 5 s if every comment were uniform in its own 30-s block."""
+        g, t, u = self._rows(1, n=3000, n_acc=60, n_sub=3)
+        cand = self.R.pass1(self.C, self._days(g, t, u), 60, tempfile.mkdtemp(), True, False)
+        lo, hi = cand["w5_lo"], cand["w5_hi"]
+        self.assertGreater(lo.size, 5)
+        P = self.SP._profiles(g, t, u, 30, None, np.unique(np.concatenate([lo, hi])))
+        ps, pa = self.SP.window_probs(5, 30)
+        lam = self.SP.lam_hour(P, lo, hi, ps, pa)
+        for j in range(min(lo.size, 40)):
+            a, b = int(lo[j]), int(hi[j])
+            ref = 0.0
+            for s in range(3):
+                ba = t[(g == s) & (u == a)] // 30
+                bb = t[(g == s) & (u == b)] // 30
+                for x in ba:
+                    for y in bb:
+                        ref += ps if x == y else (pa if abs(int(x) - int(y)) == 1 else 0.0)
+            self.assertAlmostEqual(lam[j], ref, delta=1e-12 * max(ref, 1))
+
+    def test_event_stream_equals_window_pair_keys(self):
+        g, t, u = self._rows(2)
+        for w in (5, 10):
+            es = self.R.EventStream(w, 50)
+            parts = [es.feed(gg, tt, uu, ii) for _, gg, tt, uu, ii in self._days(g, t, u)]
+            ev = self.R._cat_events(parts)
+            a = self.SP.count_keys(self.SP.pair_key(ev[0], ev[1]))
+            b = self.SP.count_keys(self.SP.window_pair_keys(g, t, u, w, 50)[0])
+            self.assertTrue(np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]), w)
+            self.assertTrue((ev[0] < ev[1]).all())
+
+    def test_shuffle_rows_equals_null_rows(self):
+        g, t, u = self._rows(3, n=2000)
+        cen = {"hashes": np.arange(1, 200, dtype=np.uint64) * np.uint64(7919),
+               "subs": np.arange(1, 10, dtype=np.uint64) * np.uint64(104729)}
+        ids = np.arange(t.size, dtype=np.int64)
+        for kind in ("minute", "hour"):
+            a = self.RUN.null_rows(g, t, u, cen, kind, 2)
+            b = self.R.shuffle_rows(self.C, g, t, u, ids, cen, kind, 2)
+            for x, y in zip(a, b[:3]):
+                self.assertTrue(np.array_equal(x, y), kind)
+        G, T, U, I = self.R.shuffle_rows(self.C, g, t, u, ids, cen, "jitter", 1)
+        self.assertTrue(np.array_equal(T // 30, t[I] // 30))          # each comment stays in its 30-s block
+        self.assertTrue(np.array_equal(U, u[I]) and np.array_equal(G, g[I]))
+        self.assertFalse(np.array_equal(T, t[I]))
+
+    def test_v4g_alignment_by_brute_force(self):
+        """m = distinct comments of an account with a comment of the other within W (same subreddit); n = its
+        comments in the subreddits where the pair co-posted."""
+        g, t, u = self._rows(4, n=2500, n_acc=60, n_sub=3)
+        days = self._days(g, t, u)
+        cand = self.R.pass1(self.C, days, 60, tempfile.mkdtemp(), False, True)
+        self.assertEqual(int(cand["w10_meta"][2]), 0)          # no busy-cap skips, so the brute force needs no cap
+        st = self.R.pass2(self.C, days, 60, 3, T0, T0 + 4 * DAY, cand)
+        agg = st["w10_agg"]
+        lo, hi = cand["w10_lo"], cand["w10_hi"]
+        self.assertGreater(lo.size, 5)
+        for j in range(lo.size):
+            a, b = int(lo[j]), int(hi[j])
+            ia = np.flatnonzero(u == a)
+            ib = np.flatnonzero(u == b)
+            obs, ma, mb, subs = 0, set(), set(), set()
+            for i in ia:
+                for k in ib:
+                    if g[i] == g[k] and abs(int(t[i]) - int(t[k])) <= 10:
+                        obs += 1
+                        ma.add(i); mb.add(k); subs.add(int(g[i]))
+            na = int(np.isin(g[ia], list(subs)).sum())
+            nb = int(np.isin(g[ib], list(subs)).sum())
+            self.assertEqual((int(agg["obs"][j]), int(agg["m_lo"][j]), int(agg["m_hi"][j]), int(agg["n_lo"][j]),
+                              int(agg["n_hi"][j])), (obs, len(ma), len(mb), na, nb))
+            m, mn = self.R.v4g_parts(agg["m_lo"][j:j + 1], agg["m_hi"][j:j + 1], agg["n_lo"][j:j + 1],
+                                     agg["n_hi"][j:j + 1])
+            want_m = len(ma) if na < nb else (len(mb) if nb < na else max(len(ma), len(mb)))
+            self.assertEqual((int(m[0]), int(mn[0])), (want_m, min(na, nb)))
+
+    def test_v4g_cut_is_exact_and_needs_ten(self):
+        st = {"lo": np.array([0, 1, 2]), "hi": np.array([1, 2, 0]), "m": np.array([3, 3, 9]),
+              "mn": np.array([10, 10, 9])}
+        self.assertEqual(self.R.edge_mask(self.C, "v4g", st, 0.30).tolist(), [True, True, False])
+        self.assertEqual(self.R.edge_mask(self.C, "v4g", st, 0.35).tolist(), [False, False, False])
+
+    def test_v4h_alpha_formula(self):
+        lo = np.array([0, 0, 0, 1, 3])
+        hi = np.array([1, 2, 3, 2, 4])
+        w = np.array([10, 3, 5, 4, 7])
+        alpha = self.R.v4h_alpha(lo, hi, w)
+        s = {0: 18, 1: 14, 2: 7, 3: 12, 4: 7}
+        k = {0: 3, 1: 2, 2: 2, 3: 2, 4: 1}
+
+        def end(i, ww):
+            return 1.0 if k[i] == 1 else (1 - ww / s[i]) ** (k[i] - 1)
+        for j in range(5):
+            ref = min(end(int(lo[j]), w[j]), end(int(hi[j]), w[j]))
+            self.assertAlmostEqual(alpha[j], ref, places=15)
+        self.assertEqual(alpha[4], min(1.0, (1 - 7 / 12) ** 1))       # node 4 has degree 1 -> its end gives 1
+        self.assertEqual(self.R.v4h_alpha(np.array([0]), np.array([1]), np.array([5])).tolist(), [1.0])
+
+    def test_copies_recompute_their_own_profiles(self):
+        g, t, u = self._rows(5, n=4000, n_acc=80, n_sub=3)
+        cen = {"hashes": np.arange(1, 81, dtype=np.uint64) * np.uint64(7919),
+               "subs": np.arange(1, 4, dtype=np.uint64) * np.uint64(104729)}
+        copy = []
+        for d, gg, tt, uu, ii in self._days(g, t, u):
+            G, T, U, I = self.R.shuffle_rows(self.C, gg, tt, uu, ii, cen, "hour", 1)
+            copy.append((d, G, T, U, I))
+        cand = self.R.pass1(self.C, copy, 80, tempfile.mkdtemp(), True, True)
+        st = self.R.pass2(self.C, copy, 80, 3, T0, T0 + 4 * DAY, cand, keep_profiles=True)
+        G, T, U = (np.concatenate([c[i] for c in copy]) for i in (1, 2, 3))
+        lo, hi, obs = cand["w5_lo"], cand["w5_hi"], cand["w5_obs"]
+        own = self.SP._profiles(G, T, U, 30, 80, np.unique(np.concatenate([lo, hi])))
+        ps, pa = self.SP.window_probs(5, 30)
+        p_own = self.SP.poisson_sf_vec(obs, self.SP.lam_hour(own, lo, hi, ps, pa), self.C.V4F_CUT_GRID)
+        self.assertTrue(np.array_equal(st["v4f"]["p"], p_own))
+        real = self.SP._profiles(g, t, u, 30, 80, np.unique(np.concatenate([lo, hi])))
+        self.assertFalse(np.array_equal(self.SP.lam_hour(real, lo, hi, ps, pa), self.SP.lam_hour(own, lo, hi, ps, pa)))
+        # v4g's n comes from the copy's own (account, subreddit) counts and its own events
+        agg = st["w10_agg"]
+        j = 0
+        a, b = int(cand["w10_lo"][j]), int(cand["w10_hi"][j])
+        subs = {int(G[i]) for i in np.flatnonzero(U == a) for k in np.flatnonzero(U == b)
+                if G[i] == G[k] and abs(int(T[i]) - int(T[k])) <= 10}
+        self.assertEqual(int(agg["n_lo"][j]), int(np.isin(G[U == a], list(subs)).sum()))
+
+    def test_cut_rule_order(self):
+        R = self.R
+        self.assertEqual(R.choose_cut((1e-3, 1e-4, 1e-5), True, {"a": [3, 0, 0], "b": [1, 1, 0]}), 1e-5)
+        self.assertEqual(R.choose_cut((0.9, 0.8, 0.7), False, {"a": [0, 0, 2]}), 0.8)
+        self.assertIsNone(R.choose_cut((0.9, 0.8), False, {"a": [1, 1]}))
+        self.assertEqual(R.one_looser((1e-3, 1e-4, 1e-5), True, 1e-4), 1e-3)
+        self.assertEqual(R.one_looser((0.9, 0.8, 0.7), False, 0.8), 0.7)
+        self.assertIsNone(R.one_looser((0.9, 0.8, 0.7), False, 0.7))
+
+    def test_plant_eval_equals_full_recount(self):
+        """The planted-run shortcut (recount only the home subreddits) equals computing everything again, for all
+        three statistics (v4f P, v4g m / n, v4h alpha on the whole graph) and their flags at every cut."""
+        C, R = self.C, self.R
+        g, t, u = self._rows(6, n=12000, n_acc=200, n_sub=5)
+        n_real = 200
+        rng = np.random.default_rng(7)
+        gp, tp, up = [], [], []
+        for e in range(45):
+            tt = int(T0 + rng.integers(0, 3 * DAY))
+            sg = int(rng.choice([0, 2]))
+            for m in rng.choice(10, 3, replace=False):
+                gp.append(sg); tp.append(tt + int(rng.integers(0, 2))); up.append(n_real + int(m))
+        busy = int(t[g == 0][50])                       # push one window over the busy cap
+        for j in range(60):
+            gp.append(0); tp.append(busy); up.append(n_real + 10 + j % 5)
+        gp, tp, up = (np.array(x, np.int64) for x in (gp, tp, up))
+        n_all = n_real + 15
+        m0, m1 = T0, T0 + 4 * DAY
+        days = self._days(g, t, u)
+        cand = R.pass1(C, days, n_real, tempfile.mkdtemp(), True, True)
+        st = R.pass2(C, days, n_real, 5, m0, m1, cand, keep_profiles=True)
+        real = dict(cand)
+        real.update(st)
+        H = np.isin(g, [0, 2])
+        hd = [(d, gg[np.isin(gg, [0, 2])], tt[np.isin(gg, [0, 2])], uu[np.isin(gg, [0, 2])], ii[np.isin(gg, [0, 2])])
+              for d, gg, tt, uu, ii in days]
+        self.assertTrue(H.any())
+        ev = R.plant_eval(C, hd, (gp, tp, up), n_real, n_all, 5, m0, m1, real)
+        G, T, U = np.concatenate([g, gp]), np.concatenate([t, tp]), np.concatenate([u, up])
+        fdays = self._days(G, T, U)
+        fc = R.pass1(C, fdays, n_all, tempfile.mkdtemp(), True, True)
+        fs = R.pass2(C, fdays, n_all, 5, m0, m1, fc)
+        self.assertTrue((fc["w10_hi"] >= n_real).any())
+
+        def by_key(d, fields):
+            k = self.SP.pair_key(d["lo"], d["hi"])
+            o = np.argsort(k)
+            return k[o], {f: np.asarray(d[f])[o] for f in fields}
+        for vn, fields in (("v4f", ("p",)), ("v4g", ("m", "mn")), ("v4h", ("alpha",))):
+            k1, a1 = by_key(ev[vn], fields)
+            k2, a2 = by_key(fs[vn], fields)
+            self.assertTrue(np.array_equal(k1, k2), vn)
+            for f in fields:
+                self.assertTrue(np.array_equal(a1[f], a2[f]), (vn, f))
+            for cut in R.variants(C)[vn][1]:
+                n1, _ = R.flagged(C, vn, ev[vn], cut)
+                n2, _ = R.flagged(C, vn, fs[vn], cut)
+                self.assertTrue(np.array_equal(n1, n2), (vn, cut))
+
+    def test_driver_end_to_end_dev_month_no_keys(self):
+        rng = np.random.default_rng(11)
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "acts"))
+            hashes = rng.integers(1, 2**63, 1200, dtype=np.int64).astype(np.uint64)
+            subs = rng.integers(1, 2**63, 10, dtype=np.int64).astype(np.uint64)
+            T9 = 1788220800 + 7 * DAY                       # 2026-09-08 (development-only month)
+            for dd in range(3):
+                n = 8000
+                t = T9 + dd * DAY + rng.integers(0, DAY, n)
+                a = hashes[(rng.pareto(1.0, n) * 40).astype(np.int64) % 1200]
+                s = subs[rng.choice(10, n, p=np.arange(10, 0, -1) / 55)]
+                th = rng.integers(1, 30, n).astype(np.uint64)
+                fl = np.where(rng.random(n) < 0.05, 1, 0).astype(np.uint16)
+                o = np.lexsort((t, s))
+                np.savez(os.path.join(d, "acts", time_name(T9 + dd * DAY) + ".npz"),
+                         t=t[o].astype(np.uint32), a=a[o], s=s[o], th=th[o], fl=fl[o])
+            out = os.path.join(d, "out", "out.json")
+            res = self.R.main([d, os.path.join(d, "work"), out, "2026-09"])
+            self.assertEqual(res["days"], 3)
+            self.assertTrue(os.path.exists(os.path.join(d, "out", "STATUS.txt")))
+            for vn in ("v4f", "v4g", "v4h"):
+                v = res[vn]
+                self.assertEqual(len(v["flags_by_grid"]), 1 + (9 if vn == "v4f" else 6))
+                self.assertEqual(len(v["planted"]), 21)          # 6 scenarios + cross_sub_exact, 3 seeds
+                for p in v["planted"]:
+                    self.assertEqual(len(p["planted_flagged_by_grid"]), len(v["grid"]))
+                self.assertIn(vn, res["verdict"])
+                self.assertIn("pass", res["verdict"][vn])
+            self.assertIn("memory", res)
+            with open(out, encoding="utf-8") as fh:
+                text = fh.read()
+            for h in list(hashes[:200]) + list(subs):
+                self.assertNotIn(str(int(h)), text)
+                self.assertNotIn(format(int(h), "x"), text)
+            res2 = self.R.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out2.json"), "2026-09"])
+            for k in ("v4f", "v4g", "v4h", "verdict", "criterion3_counts"):
+                self.assertEqual(json.dumps(res2[k], sort_keys=True), json.dumps(res[k], sort_keys=True))
+            with self.assertRaises(SystemExit):                  # never on a scoring month
+                self.R.main([d, os.path.join(d, "work2"), os.path.join(d, "x.json"), "2026-06"])
+        finally:
+            shutil.rmtree(d)
+
+
 def time_name(t):
     import time
     return time.strftime("%Y-%m-%d", time.gmtime(t))

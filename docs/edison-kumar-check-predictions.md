@@ -149,3 +149,12 @@ The ten Edison scripts are byte-identical to the Edison 1 freeze (c1decf9); the 
 - Draft 1's group line ("no flagged group holds 3+ mobilizers of the same link") is dropped: the frozen scripts never
   say which accounts they flag, so it cannot be scored without changing them. Separate folders replace the pooled
   run.
+
+## Addendum, Dec 6 2026, ~21:35 EST (after the run and scoring; changes no prediction or result)
+The frozen kumar_check_build.py named its data folder by a full local path that included the machine's user folder.
+To keep that out of the public repository, commit 96465e9 replaces that one line with
+`REF = os.path.join(os.path.expanduser("~"), "socialscope_data", "refdata")` plus a two-line comment. On the machine
+that ran the check this is the same folder (checked: equal strings, files found), so the code does the same thing.
+The run itself used the frozen copy, pinned at 57e5138, whose hash above was checked before the build (13/13).
+New sha256 of the committed scripts/small_tests/kumar_check_build.py:
+`20ae5d79f16f8008a88d9cf5615da6b5f879b254c80a20dca737a996aaa8b664`. The older line stays in git history.

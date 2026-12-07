@@ -301,3 +301,26 @@ week, against all accounts with a candidate pair (aggregate shares only; no acco
 Known limit: re-drawing seconds within the minute is exactly what v4e's chance model assumes, so the minute copies
 are a weaker false-alarm check for v4e than for v4c; within-minute bunching of real live threads is not modelled
 and would show only as real flags with a high mega-thread share.
+
+**Result (Dec 7 2026, ~01:10 EST; development week Sep 8-14; out_v4e.json, v4diag.json, aggregate): v4e FAILS both
+criteria.**
+1. No cut: the three hour copies flag 80-8,319 accounts at every cut from 1e-3 to 1e-20 (the minute copies and the
+   real data flag 0 everywhere). Part of this is a flaw in this run, found after it: the hour copies move comments
+   to other minutes, but the chance was computed from the real data's minute profiles (the code's "one profile
+   pass serves every data set" is true for v4c's hour block, not for a minute block). The verdict does not depend
+   on it, because of 2.
+2. No power: even at the loosest cut (1e-3), planted recall is 0 in every scenario and seed (small_exact,
+   medium_jitter5 and all others). Planted co-postings fall in shared minutes, so a minute chance model expects
+   them: conditioning on the minute removes the signal the test looks for.
+Per the rule written above, **the June predictions carry no 10-second test**; v4c is reported as failing sitewide.
+v3 (same second) and ST-01 go ahead. Re-run of v4c alongside: identical to the first run (cut 1e-13, recall 0).
+
+**Diagnosis (reported, not pass/fail).** Baseline, all 263,418 accounts in a real v4 candidate pair: 50% of their
+comments in their own top subreddit, 16% in threads with >= 1,000 comments, 7% in threads with >= 5,000.
+- v4c minute-copy flags at 1e-3 (686-745 accounts): 73-77% in their top subreddit, 28-31% in >= 1,000-comment
+  threads, 16-17% in >= 5,000. At 1e-6 (28 accounts, copy 1): 85%, 27%, 18%. The false alarms are single-subreddit
+  regulars of busy threads, as the bunching reading predicted.
+- v4c real flags at 1e-3 (1,442): 52%, 19%, 11%, close to baseline. At 1e-6 (234 accounts; copies 21-28): 34% in
+  their top subreddit, 5% in >= 1,000-comment threads, 0.1% in >= 5,000: spread across subreddits and outside big
+  threads, unlike the copies' false alarms. An unexplained development-week observation, not a finding: nothing
+  was predicted about it, and v4c's chance model is known to be wrong at this scale.

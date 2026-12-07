@@ -142,15 +142,16 @@ about 2.5-3 hours).
 - [ ] `docs/edison-sitewide-predictions.md` committed and pushed before any June number other than the converter's
       counts is produced.
 
-SHA-256 at the draft commit (code last changed in bb97acc; constants VERSION 2):
+SHA-256 of each file as committed (the content of `git show <commit>:<path>`; code last changed in bb97acc;
+constants VERSION 2):
 
 | File | SHA-256 |
 |---|---|
 | scripts/small_tests/sitewide/sw_constants.py | 8e78280c8cff751cdb25999355de6101293b24ef59ec9a0c450fe0df5336e882 |
 | scripts/small_tests/sitewide/sw_constants_lock.py | 5d84fde70614ed9039c357e29d2ccd3f264fc84e36a88a1c41df6916addafa5a |
 | scripts/small_tests/sitewide/sw_run.py | 3ef9ca5f37bcec776dbe67cca231060ca77b40ca1855a04cc0b0cd9e9b4cc47f |
-| scripts/small_tests/sitewide/sw_pairs.py | e273bf0ed480dd91bcd03caf924781a37eaac8ab5e499fcf04d72f8b1fa8f400 |
-| scripts/small_tests/sitewide/sw_rhythm.py | 02d78ea0de517679d7583a65e80dbcc856c1a6cd39dce95b046ad62828b0e12e |
-| scripts/small_tests/sitewide/swcommon.py | a60c614f77ef432b5c337378eb2ca2f21721de679062222b8ec88f13383a001b |
+| scripts/small_tests/sitewide/sw_pairs.py | 0be7d7744b31f40f0bb335e7a9199eb851c251ffcc3c9b2282be36e52867e116 |
+| scripts/small_tests/sitewide/sw_rhythm.py | 441942738db800d5565e4ba19577713a250bb8f1abef89a6e9fcbcdbe06aa919 |
+| scripts/small_tests/sitewide/swcommon.py | 9b935537b47bb7c44662c89ea0d912cd628f351646e573206932b903c6b5faaa |
 | scripts/kwstudy/waves/wvcommon.py | fa6178447cd30b5061c6065cf760791d175aea65af8a0b3a62fc3a497b68dabd |
 | scripts/small_tests/sitewide/sw_acts_from_dump.py (already run) | c7b796d5b657dec2cf18ffe9af4ad2da7f878b4273b5044041cd52385f82b894 |

@@ -18,6 +18,7 @@ Stages (each writes its result to WORK_DIR atomically; a rerun skips finished st
 Progress: WORK_DIR/STATUS.txt (stage, done/total, ETA). OUT_JSON: aggregate numbers only, no account or subreddit
 key. WORK_DIR holds author hashes and pair tables keyed by account index: private, never published.
 """
+import gc
 import json
 import os
 import random
@@ -179,9 +180,9 @@ def build_profiles(C, files, cen, m0, m1, cands, st):
             want3[c["v3_lo"]] = True
             want3[c["v3_hi"]] = True
     P4 = SP.Profiles(C.V4_BLOCK_S, n_acc, n_sub, m0 // C.V4_BLOCK_S, (m1 - m0) // C.V4_BLOCK_S + 1, want4)
-    # minute profiles serve v3 and v4e (design section 15): v4 candidates are added; v3's lookups touch only its
-    # own pairs' accounts, so v3's lambdas are unchanged
-    P3 = SP.Profiles(C.V3_CHANCE_BLOCK_S, n_acc, n_sub, m0 // 60, (m1 - m0) // 60 + 1, want3 | want4)
+    # minute profiles serve v3 only. (Dec 7 2026, pre-freeze review: v4e, which failed on the development week, is
+    # no longer run; its v4 candidates made this table several times larger, a memory risk at month scale.)
+    P3 = SP.Profiles(C.V3_CHANCE_BLOCK_S, n_acc, n_sub, m0 // 60, (m1 - m0) // 60 + 1, want3)
     for i, f in enumerate(files):
         g, t, u = dense(read_acts(f, C, m0, m1), cen)
         P4.add(g, t, u)
@@ -291,7 +292,6 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
     n_all = run["n_all"]
     PH = (SP.Profiles(C.V4_BLOCK_S, n_all, cen["subs"].size, *blk_h) if test == "v4"
           else SP.Profiles(60, n_all, cen["subs"].size, *blk_m))
-    PHm = SP.Profiles(C.V4E_BLOCK_S, n_all, cen["subs"].size, *blk_m) if test == "v4" else None
     pday = t_p // 86400
     kr, cr, kp, cp = [], [], [], []
 
@@ -313,14 +313,10 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
         k, c = keep(sr.feed(g, t, u)); kr.append(k); cr.append(c)
         k, c = keep(sp.feed(G, T, U)); kp.append(k); cp.append(c)
         PH.add(G, T, U)
-        if PHm is not None:
-            PHm.add(G, T, U)
         st(f"plant {test} {run['scenario'][0]} seed {run['seed']}", i + 1, len(files))
     kr, cr = SP.merge_counts(kr, cr)
     kp, cp = SP.merge_counts(kp, cp)
     PH.finish()
-    if PHm is not None:
-        PHm.finish()
 
     def look(keys, cnts, q):
         if keys.size == 0:
@@ -346,30 +342,22 @@ def plant_run(C, files, cen, m0, m1, run, real, P4, P3, chosen, st):
     else:
         lo = np.concatenate([lo_r[mr], lo_p]); hi = np.concatenate([hi_r[mr], hi_p])
         obs = np.concatenate([new_obs[mr], obs_p])
-        pv = {}
-        for t4, real_prof, plant_prof, block in (("v4c", P4, PH, C.V4_BLOCK_S), ("v4e", P3, PHm, C.V4E_BLOCK_S)):
-            ps, pa = SP.window_probs(C.V4_W, block)
-            lam = np.concatenate([SP.lam_hour(real_prof, lo_r[mr], hi_r[mr], ps, pa),
-                                  SP.lam_hour(plant_prof, lo_p, hi_p, ps, pa)])
-            pv[t4] = SP.poisson_sf_vec(obs, lam, C.V4_CUT_GRID)
-        p = pv["v4c"]
+        ps, pa = SP.window_probs(C.V4_W, C.V4_BLOCK_S)
+        lam = np.concatenate([SP.lam_hour(P4, lo_r[mr], hi_r[mr], ps, pa), SP.lam_hour(PH, lo_p, hi_p, ps, pa)])
+        p = SP.poisson_sf_vec(obs, lam, C.V4_CUT_GRID)
         cuts = {f"{c:.0e}": c for c in C.V4_CUT_GRID}
     res = {"test": test, "scenario": run["scenario"][0], "seed": run["seed"], "planted_accounts": int(planted.size),
            "planted_comments": int(t_p.size), "planted_comments_without_day_file": int((~used).sum()),
            "home_subreddits": int(len(run["home"]))}
     for name, cut in cuts.items():
         nodes, comps = SP.v4_core(lo, hi, p, cut, C.CORE_K)
-        res[name] = {"recall": round(float(np.isin(planted, nodes).mean()), 3) if planted.size else None,
+        hit = int(np.isin(planted, nodes).sum())
+        # planted_flagged (Dec 7 2026, pre-freeze review): the exact count, so recall is not scored from a rounded
+        # value
+        res[name] = {"recall": round(hit / planted.size, 3) if planted.size else None, "planted_flagged": hit,
                      "real_flagged": int((nodes < n_real).sum()), "largest_groups": comps[:5]}
     if test == "v4":
         res["at_chosen"] = res[f"{chosen['v4c']:.0e}"] if chosen["v4c"] is not None else None
-        e = {}
-        for name, cut in cuts.items():
-            nodes, comps = SP.v4_core(lo, hi, pv["v4e"], cut, C.CORE_K)
-            e[name] = {"recall": round(float(np.isin(planted, nodes).mean()), 3) if planted.size else None,
-                       "real_flagged": int((nodes < n_real).sum()), "largest_groups": comps[:5]}
-        res["v4e"] = e
-        res["v4e_at_chosen"] = e[f"{chosen['v4e']:.0e}"] if chosen["v4e"] is not None else None
     return res
 
 
@@ -497,11 +485,12 @@ def main(argv):
                     "pairs_with_any_shared_second": int(meta[0]), "pairs_kept_prefilter": int(c["v3_lo"].size),
                     "comments_in_skipped_seconds": int(meta[3])}
     res["v3"] = v3
-    # v4c sweep (hour chance block) and v4e sweep (minute chance block, design section 15): the same pairs,
-    # copies, grid and cut rule
+    # v4c sweep (hour chance block). Reported only: v4c fails sitewide (design section 15). v4e (minute chance
+    # block) failed its own criteria on the development week and was taken out of the run on Dec 7 2026 (pre-freeze
+    # review: memory); V4E_BLOCK_S stays in the constants, unused, so the constants hash is unchanged.
     nulls = [variant_name(tuple(v)) for v in C.V4_NULLS]
     chosen = {}
-    for test, prof, block in (("v4c", P4, C.V4_BLOCK_S), ("v4e", P3, C.V4E_BLOCK_S)):
+    for test, prof, block in (("v4c", P4, C.V4_BLOCK_S),):
         ps, pa = SP.window_probs(C.V4_W, block)
         P = {name: SP.poisson_sf_vec(c["v4_obs"], SP.lam_hour(prof, c["v4_lo"], c["v4_hi"], ps, pa), C.V4_CUT_GRID)
              for name, c in cands.items()}
@@ -522,6 +511,10 @@ def main(argv):
                        "pairs_kept_min_obs": {k: int(c["v4_lo"].size) for k, c in cands.items()},
                        "comments_skipped_busy_window": {k: int(c["v4_meta"][3]) for k, c in cands.items()},
                        "pair_events": {k: int(c["v4_meta"][1]) for k, c in cands.items()}}
+    # free what the planted runs and ST-01 do not need (Dec 7 2026, pre-freeze review: memory)
+    del P
+    cands = {"real": cands["real"]}
+    gc.collect()
     # planted
     t0 = time.time()
     runs, elig = plant_runs_spec(C, cen)

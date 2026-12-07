@@ -271,3 +271,33 @@ a pass or a planted run; running days in parallel; ST-02; any scoring lines (D5)
 10. **The driver has run only on synthetic months.** It re-reads the month once per data set and per planted run
     (simple, resumable, but ~45 reads); half-run protection is per stage (census, each pair pass, ST-01), not per
     day, and planted runs restart from the beginning if interrupted.
+
+## 15. Addendum, Dec 6 2026 (~23:45 EST): v4c fails on the development week; v4e, written before it runs
+**What the development week (Sep 8-14 2026, development-only month) showed.** v4c's three hour copies flag 0
+accounts at every cut, but its three minute copies flag accounts all the way down to 1e-12 (686-745 at 1e-3, 21-28
+at 1e-6). The cut rule therefore lands at 1e-13, where every planted scenario has recall 0: v4c "fails as built"
+sitewide (risk 1 above). Reading: the hour chance model treats every second of an hour alike, but comments bunch
+inside the hour (live threads, peaks); the minute copies keep that bunching, so chance co-posting looks surprising.
+The owner chose (Dec 6) to try a fix on the development week in parallel with the June dump pass, and to drop the
+10-second test from the June predictions if the fix fails.
+
+**v4e: v4c with the chance block at one minute instead of one hour.** Everything else as v4c: W = 10 s, at least 3
+comment pairs, 3-core, busy cap 50, the same six shuffled copies (seconds re-drawn within the minute, seeds 1-3;
+within the hour, seeds 1-3), the same cut grid and cut rule, the same planted scenarios and seeds. Chance per pair
+is lam_hour's formula with blocks of 60 s: na x (nb_same x p_same + (nb_prev + nb_next) x p_adj) over shared
+(subreddit, minute) cells, p from window_probs(10, 60). This is a change made after seeing the development week,
+so v4e is a new, development-only test version, not Edison 1's kept v4c.
+
+**Pass criteria (fixed before any v4e number is computed):**
+1. The cut rule finds a cut in the grid (some cut at which all six copies flag 0 accounts).
+2. At that cut, mean planted recall over the three seeds is at least 0.80 for `small_exact` and at least 0.50 for
+   `medium_jitter5` (the case v3 cannot see: v3's recall there is 0).
+Both must hold. If v4e passes, it goes into the June predictions in place of v4c (v4c is reported as failing
+sitewide). If it fails, the June predictions carry no 10-second test and the ledger records why.
+**Reported, not pass/fail:** real flags at the chosen cut and one grid step looser; flags of each copy at 1e-3;
+for the accounts flagged in the real data and in the minute copies (v4c at 1e-3 and 1e-6, v4e at its cut and at
+1e-3), the share of their comments in their top subreddit and in threads with >= 1,000 and >= 5,000 comments in the
+week, against all accounts with a candidate pair (aggregate shares only; no account or subreddit named).
+Known limit: re-drawing seconds within the minute is exactly what v4e's chance model assumes, so the minute copies
+are a weaker false-alarm check for v4e than for v4c; within-minute bunching of real live threads is not modelled
+and would show only as real flags with a high mega-thread share.

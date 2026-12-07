@@ -324,3 +324,14 @@ comments in their own top subreddit, 16% in threads with >= 1,000 comments, 7% i
   their top subreddit, 5% in >= 1,000-comment threads, 0.1% in >= 5,000: spread across subreddits and outside big
   threads, unlike the copies' false alarms. An unexplained development-week observation, not a finding: nothing
   was predicted about it, and v4c's chance model is known to be wrong at this scale.
+
+## 16. Addendum, Dec 7 2026: the owner's decisions D2-D5
+The owner accepted the four recommendations ("yes", Dec 7 2026), after the development week:
+- **D2:** keep the busy cap of 50 per subreddit-window (the development week skipped 0.2% of comments for v4c:
+  160,699 of 79.3 million; v3's per-second cap skipped none).
+- **D3:** planted operations post in 3 home subreddits drawn by comment volume among subreddits with >= 1,000
+  comments (as built).
+- **D4:** keep all six shuffled copies. They now feed only v4c and v4e, which are reported, not scored.
+- **D5:** ST-01's lines are rates against the same month's copies. Draft lines: real SEC <= 2 x the re-drawn copy;
+  real MIN2 <= 3 x the larger of the two MIN2 copies (development week ratios 1.17 and 1.64).
+Draft predictions for June 2026: `docs/drafts/edison-sitewide-predictions-draft.md` (v3 and ST-01 only).

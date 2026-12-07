@@ -186,7 +186,7 @@ What it says:
 - Caveat: six shuffled copies with 0 flags bound the false-alarm rate only loosely, and the minimum and the cut were
   chosen on these weeks. The fair check is a frozen rule run once on a fresh month (Edison ledger, open item).
 Run time about 35 min on the PC; pair tables (integer ids only, no usernames) in
-C:\Users\carri\socialscope_data\small_tests\st13_v4c_w10.
+<private data folder>\small_tests\st13_v4c_w10.
 
 ## Dec 5 2026: ST-04 few hubs on September 2026 links (does not hold; parked)
 Script: scripts/small_tests/st04_hubs.py (measures fixed in 3b87bbf before the run; one fix during the run: wave
@@ -208,7 +208,7 @@ Size-matched (B) and with a fixed hub list (C), links that start waves are no mo
 links, slightly less if anything. Kumar's result is not a size effect (his hostile group was the smaller one and
 still more concentrated). Limits: Kumar's links were labelled hostile; Fault Line waves are any outsider burst, most
 on threads with no listed name. Parked, not killed: it can come back only with a hostility label on waves (see
-ST-09). Aggregate result: C:\Users\carri\socialscope_data\small_tests\st04_hubs_2026-09.json (server copy beside
+ST-09). Aggregate result: <private data folder>\small_tests\st04_hubs_2026-09.json (server copy beside
 the script in the server's socialscope_data\small_tests).
 
 ## Dec 5 2026: ST-01 timing rhythm, account level, Reddit dev weeks with planted accounts
@@ -238,7 +238,7 @@ What it says:
 - **OFFICE misses realistic paid accounts, as expected**: 0% of the Keller-like accounts (60% office hours), while
   4.6% of ordinary accounts pass the strict bar. Office rhythm only works for groups (a cluster's pooled profile
   against its subreddits'), not one account at a time.
-Run time 23 s on the PC. Output C:\Users\carri\socialscope_data\small_tests\st01_rhythm_3wk.{json,log}.
+Run time 23 s on the PC. Output <private data folder>\small_tests\st01_rhythm_3wk.{json,log}.
 
 ## Dec 5 2026: ST-01 MIN2, minute-of-hour against session-shifted copies
 Script: scripts/small_tests/st01_min_session.py (rule in 80f12d0 before the run). An account is flagged only if the
@@ -295,7 +295,7 @@ What it says:
   span at least two subreddits (operations in the published cases act across targets; Kumar's "recurs across
   targets"). The second costs single-subreddit operations.
 - Office rhythm belongs at group level; keep it as BK-01's paid-vs-organic signal.
-Run time about 10 minutes on the PC. Output C:\Users\carri\socialscope_data\small_tests\st02_coreply_3wk.{json,log}.
+Run time about 10 minutes on the PC. Output <private data folder>\small_tests\st02_coreply_3wk.{json,log}.
 
 ## Dec 5 2026: ST-02 v2, groups must span two subreddits
 Script: scripts/small_tests/st02_coreply_v2.py (rule in 3080d55 before the run; option 2 of the two offered, chosen

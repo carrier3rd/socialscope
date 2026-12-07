@@ -64,7 +64,7 @@ As written beforehand in `docs/edison-1-implications.md`:
 - Nothing here is about Reddit beyond these 18 subreddits, or about any account.
 
 ## Outputs
-Aggregate outputs: `C:\Users\carri\socialscope_data\small_tests\edison1\` (v3.json, v4c/sweep.json, st01.json,
+Aggregate outputs: `<private data folder>\small_tests\edison1\` (v3.json, v4c/sweep.json, st01.json,
 min2.json, st02.json, logs, STATUS.txt). The v4c pair tables in that folder hold accounts as integers and stay
 private. No account names were written anywhere.
 

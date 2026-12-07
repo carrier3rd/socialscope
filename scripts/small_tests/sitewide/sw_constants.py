@@ -15,7 +15,8 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 2                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+VERSION = 3                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+                                          # 3: V4F_/V4G_/V4H_/V4R_ added (design section 17, Dec 7 2026)
 DRAFTED_ON = "2026-12-06"
 UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
 DESIGN = "docs/drafts/edison-sitewide-design.md"
@@ -52,6 +53,29 @@ V4_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("hour", 1), ("hour", 2
 # its minute copies flag down to 1e-12). Every other v4c constant, copy, cut rule and scenario is shared.
 # Development only until a predictions file freezes it.
 V4E_BLOCK_S = 60
+# [SW v3, design section 17, Dec 7 2026] three DEVELOPMENT-ONLY 10-second redesigns, written before any of them
+# runs. Shared with v4c: subreddit scope, V4_MIN_OBS comment pairs, V4_MAX_IN_WINDOW busy cap (counted within the
+# variant's own window), CORE_K core, V4_SCENARIOS / PLANT_SEEDS and the planting code. Every shuffled copy
+# recomputes its own profiles and statistics from its own rows. Nothing here is in the frozen June predictions.
+# v4f, jitter window: chance block 30 s, window_probs(V4F_W, V4F_BLOCK_S); cut grid and rule as v4c, over nine copies.
+V4F_W = 5
+V4F_BLOCK_S = 30
+V4F_CUT_GRID = V4_CUT_GRID
+V4F_NULLS = V4_NULLS + (("jitter", 1), ("jitter", 2), ("jitter", 3))   # jitter: seconds re-drawn within 30 s
+# v4g, whole-series alignment (DeBot): s = m_AB / min(n_A, n_B) over the subreddits where the pair co-posted;
+# an edge needs min(n_A, n_B) >= V4G_MIN_ACTIVITIES and s >= cut. Grid strict to loose; cut rule over V4_NULLS.
+V4G_W = 10
+V4G_MIN_ACTIVITIES = 10
+V4G_CUT_GRID = (0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55, 0.50, 0.45, 0.40, 0.35, 0.30)
+# v4h, disparity-filter backbone: alpha_ij = min over both ends of (1 - w_ij / s_i) ** (k_i - 1) (degree 1 -> 1);
+# an edge is kept if alpha_ij < cut. Grid strict = smaller; cut rule over V4_NULLS.
+V4H_W = 10
+V4H_CUT_GRID = tuple(10.0 ** -k for k in range(1, 11))   # 1e-1 .. 1e-10
+V4R_CUT_RULE = "loosest cut in the variant's grid at which every one of its null runs flags 0 accounts"
+# pass criteria (section 17), each variant judged on its own; all three must hold
+V4R_PASS_RECALL = (("small_exact", 0.80), ("medium_jitter5", 0.50))   # mean planted recall over PLANT_SEEDS, >=
+V4R_PASS_SHARE_RATIO = 1.5                # real flags' share <= 1.5 x the share of all accounts in candidate pairs
+V4R_MEGA_THREAD = 1000                    # threads with >= this many comments in the period
 
 # ---------------------------------------------------------------- ST-13 planted operations
 # (name, operations, accounts, events per 7 days, mode, jitter seconds) [E1]: same_second_pairs.SCENARIOS (v3) and

@@ -403,3 +403,33 @@ three more failed 10-second designs and the 10-second test stays out.
 - each copy's flags at the loosest grid value;
 - real flags at the chosen cut and one step looser;
 - run time and peak memory.
+
+**Implementation notes (Dec 7 2026, ~19:00 EST, written before any v4f/v4g/v4h code touched real data).** Constants
+version 3 (`V4F_*`, `V4G_*`, `V4H_*`, `V4R_*`); driver `scripts/small_tests/sitewide/sw_v4redesign.py` (refuses any
+month that is not development-only). Where the text above leaves a choice, the code does this:
+- *Busy cap.* "Within W" is the variant's own window: for v4f a comment with more than 50 earlier comments of its
+  subreddit within 5 s adds no pair; for v4g and v4h within 10 s (v4c's rule).
+- *Candidate pairs.* For all three, pairs with >= 3 counted comment pairs (v4c's minimum) in that data set: W = 5 s
+  for v4f, W = 10 s for v4g and v4h (one candidate set shared by both).
+- *v4g.* "Co-posted" subreddits = those where the pair has at least one counted comment pair. n_A = all of A's
+  comments in the week in those subreddits. m = the smaller account's distinct comments that are in at least one
+  counted comment pair with the other (same subreddit, within 10 s, busy cap applied), so m <= n. When n_A = n_B,
+  m is the larger of the two accounts' matched counts. The cut is compared exactly in integers (100 m >= 100 x cut
+  x min(n_A, n_B)).
+- *v4h.* s_i and k_i are taken over that data set's whole candidate graph (all pairs with >= 3 comment pairs),
+  w = comment-pair count; in a planted run they are recomputed on the post-planting candidate graph.
+- *Copies.* v4f's nine copies at W = 5 with 30-s profiles built from each copy's own rows; v4g's and v4h's six
+  copies at W = 10 with each copy's own events and (account, subreddit) counts. The jitter copies use the same
+  order-free re-draw as the minute and hour copies (sw_run.null_rows: hash of account, subreddit, second,
+  duplicate rank, seed), with a 30-s block; jitter seed k therefore shares its hash with minute seed k, modulo a
+  different block.
+- *Planted runs.* sw_run.plant_runs_spec's v4 runs and plant_rows unchanged, so the planted rows are identical to
+  v4c's; the same rows serve all three variants. `cross_sub_exact` is run and reported only. The exact
+  home-subreddit delta (section 8) is extended to v4g's per-subreddit m and n; tested equal to a full recount.
+- *Criterion 2.* Mean recall over seeds as an exact fraction of the per-seed planted_flagged / planted_accounts.
+- *Criterion 3.* Shares are comment-weighted as in sw_v4diag (sum of the accounts' comments in their own top
+  subreddit, or in threads with >= 1,000 comments in the week, over the sum of their comments). Baseline = every
+  account in the variant's real candidate pairs (W = 5 for v4f, W = 10 for v4g and v4h). Compared exactly in
+  integers against 1.5 x the baseline share. If the cut rule finds no cut, criteria 2 and 3 are not evaluated and
+  the variant fails.
+- *Carried variant.* Among passing variants, the higher mean `medium_jitter5` recall; a tie goes to v4f, then v4g.

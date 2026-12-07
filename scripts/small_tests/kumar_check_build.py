@@ -31,7 +31,9 @@ import collections, csv, glob, json, os, re, sys, zipfile
 
 import duckdb
 
-REF = r"C:\Users\carri\socialscope_data\refdata"
+# Dec 6 2026, after the run: the frozen copy (57e5138) named the folder by its full local path; this resolves to the
+# same folder on the machine that ran it (see the dated addendum in docs/edison-kumar-check-predictions.md).
+REF = os.path.join(os.path.expanduser("~"), "socialscope_data", "refdata")
 PEOPLE = os.path.join(REF, "kumar_reference", "people_matched.tsv")
 LINKS = os.path.join(REF, "kumar_dump", "links.json")
 HIST = [os.path.join(REF, "kumar_people", "comments"), os.path.join(REF, "kumar_people2", "comments")]

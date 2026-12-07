@@ -39,7 +39,10 @@ def dup_rank(*cols):
     n = len(cols[0])
     if n == 0:
         return np.empty(0, np.int64)
-    new = np.ones(n, bool)
+    # Fixed Dec 7 2026 (pre-freeze review): this was np.ones, so every row counted as a new run and every rank was
+    # 0; an account's comments sharing one second were then moved together in the shuffled copies.
+    new = np.zeros(n, bool)
+    new[0] = True
     for c in cols:
         new[1:] |= c[1:] != c[:-1]
     starts = np.flatnonzero(new)

@@ -323,6 +323,20 @@ class SameAsPlainPython(unittest.TestCase):
         self.assertGreater(flagged, 0)
         self.assertGreater(int(plain.sum()), flagged - 1)
 
+    def test_dup_rank_and_independent_redraws(self):
+        """dup_rank counts repeats within runs of equal rows (it returned all zeros before Dec 7 2026), so an
+        account's comments in one second get separate re-drawn times."""
+        a = np.array([1, 1, 1, 2, 2, 3, 3, 3, 3])
+        b = np.array([5, 5, 6, 6, 6, 7, 7, 8, 8])
+        self.assertEqual(self.SR.dup_rank(a).tolist(), [0, 1, 2, 0, 1, 0, 1, 2, 3])
+        self.assertEqual(self.SR.dup_rank(a, b).tolist(), [0, 1, 0, 0, 1, 0, 1, 0, 1])
+        self.assertEqual(self.SR.dup_rank(np.array([4])).tolist(), [0])
+        t = np.full(40, 1780272000 + 7, np.int64)
+        h = np.full(40, 12345, np.uint64)
+        r = self.SR.redraw(t, 60, h, self.SR.dup_rank(t), 1)
+        self.assertGreater(np.unique(r).size, 15)          # 40 independent draws over 60 seconds
+        self.assertTrue(np.all(r // 60 == t // 60))
+
     def test_rhythm_edge_cases(self):
         C = self.C
         e = np.empty(0, np.int64)
@@ -456,9 +470,12 @@ class Sitewide(unittest.TestCase):
             self.assertEqual(res["days"], 6)
             self.assertEqual(res["development_only_because"], [])
             self.assertIn(res["v4c"]["chosen_cut"], list(self.C.V4_CUT_GRID) + [None])
-            self.assertEqual((res["v4c"]["chance_block_s"], res["v4e"]["chance_block_s"]), (3600, 60))
-            self.assertIn(res["v4e"]["chosen_cut"], list(self.C.V4_CUT_GRID) + [None])
-            self.assertTrue(all("v4e" in p for p in res["planted"] if p["test"] == "v4"))
+            self.assertEqual(res["v4c"]["chance_block_s"], 3600)
+            self.assertNotIn("v4e", res)                 # taken out of the run Dec 7 2026
+            self.assertTrue(all("v4e" not in p for p in res["planted"]))
+            for p in res["planted"]:                     # exact counts beside the rounded recall
+                e = p.get("edge_p") or p["1e-03"]
+                self.assertAlmostEqual(e["recall"], round(e["planted_flagged"] / p["planted_accounts"], 3))
             self.assertTrue(res["planted"])
             st = res["st01"]
             self.assertIn("SEC", st["real"])
@@ -476,7 +493,7 @@ class Sitewide(unittest.TestCase):
                 self.assertNotIn(format(int(h), "x"), text)
             # a rerun reuses the finished stages and gives the same numbers
             res2 = self.RUN.main([d, os.path.join(d, "work"), os.path.join(d, "out2.json"), "2026-06"])
-            for k in ("v4c", "v4e"):
+            for k in ("v3", "v4c", "planted"):
                 self.assertEqual(json.dumps(res2[k], sort_keys=True), json.dumps(res[k], sort_keys=True))
             self.assertEqual(res2["st01"], res["st01"])
         finally:

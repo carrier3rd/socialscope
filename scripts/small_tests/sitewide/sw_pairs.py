@@ -291,9 +291,24 @@ class Profiles:
         self.parts_c.append(c)
 
     def finish(self):
-        k, c = merge_counts(self.parts_k, self.parts_c)
-        self.key, self.cnt = k.astype(np.int64), c
-        self.parts_k, self.parts_c = [], []
+        # Dec 7 2026 (pre-freeze review): same result as merge_counts(parts), with the parts freed as soon as they
+        # are concatenated and one sorted copy at a time, to lower the peak at month scale.
+        k = np.concatenate(self.parts_k) if self.parts_k else np.empty(0, np.uint64)
+        self.parts_k = []
+        c = np.concatenate(self.parts_c) if self.parts_c else np.empty(0, np.int64)
+        self.parts_c = []
+        o = np.argsort(k, kind="stable")
+        k = k[o]
+        c = c[o]
+        del o
+        if k.size:
+            st = np.ones(k.size, bool)
+            st[1:] = k[1:] != k[:-1]
+            idx = np.flatnonzero(st)
+            del st
+            k = k[idx]
+            c = np.add.reduceat(c.astype(np.int64, copy=False), idx)
+        self.key, self.cnt = k.astype(np.int64), c.astype(np.int64, copy=False)
         return self
 
     def lookup(self, keys):

@@ -20,6 +20,8 @@ from swcommon import load_constants, check_month, month_bounds, save_json, Refus
 import sw_pairs as SP  # noqa: E402
 from sw_run import day_files  # noqa: E402
 
+# Dec 7 2026: sw_run.py no longer writes v4e (pre-freeze review); this script reads the Dec 6 outputs of commit
+# 230bac3 (dev_week1/work) and is not run again.
 MEGA = (1000, 5000)
 GROUPS = [("v4c", "real", 1e-3), ("v4c", "real", 1e-6), ("v4c", "null_minute_1", 1e-3),
           ("v4c", "null_minute_1", 1e-6), ("v4c", "null_minute_2", 1e-3), ("v4c", "null_minute_3", 1e-3),

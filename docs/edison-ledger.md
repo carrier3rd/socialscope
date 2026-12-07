@@ -63,6 +63,14 @@ two rhythm checks near chance, planted operations found at least as well as in d
 rule these three tests are now **kept**: they held on a month they never touched. What that does and does not
 mean is in `docs/edison-1-implications.md`. Next: a sitewide version, and checks against confirmed real cases.
 
+## Sitewide development (not scored), Dec 6-7 2026
+On one September 2026 week sitewide (79.3M comments, 8.9M accounts; development-only month), per subreddit:
+**v4c fails as built**. Its minute shuffled copies flag accounts down to 1e-12, so its cut rule lands at 1e-13,
+where planted recall is 0. A fix, **v4e** (chance per minute instead of per hour; pass criteria committed before it
+ran), **failed both criteria**: no usable cut, and planted recall 0 even at 1e-3, because a minute chance model
+expects co-posting within the same minute. So the sitewide June 2026 predictions carry **no 10-second test**; v3
+(same second) and ST-01 go ahead. Details: docs/drafts/edison-sitewide-design.md sections 15 and its result.
+
 ## BK-01 bucketing (design draft, not frozen)
 Goal: for accounts that reach the account stage through two or more independent clues, say which kind of
 coordination they look like: **bot**, **paid**, **human**, or **unclear**. "Unclear" is a real answer, not a failure,

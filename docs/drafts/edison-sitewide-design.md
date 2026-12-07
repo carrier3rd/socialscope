@@ -342,3 +342,64 @@ candidates in the minute profiles. Fixed in bb97acc (v4e is no longer run; V4E_B
 unused). Development week rerun on the fixed code (`dev_week2`, 30 minutes, peak memory 3.2 GB, work folder 1.2 GB):
 SEC copy 1,096 (was 1,105), MIN2 copies 258 and 525 (unchanged), v3 real and copy 0, v4c cut 1e-13, planted recall
 unchanged.
+
+## 17. Addendum, Dec 7 2026 (~19:00 EST): three 10-second redesigns, written before any of them runs
+**Why.** v4c fails sitewide (section 15): its chance model treats the hour as uniform, and busy-thread regulars bunch
+inside it. v4e (one-minute block) removed the false alarms but also the signal: planted co-postings fall in shared
+minutes. Reading done on Dec 7 (private research notes) gives three candidate fixes. The owner said (Dec 7): "all
+3 on a development week". All three are **development-only** test versions, run only on the development week
+(Sep 8-14 2026, development-only month). None touches the frozen June 2026 run.
+
+**Shared by all three.** Subreddit scope; candidate comment pairs within the variant's window W, a comment with more
+than 50 earlier comments of its subreddit within W adds no pair (busy cap as v4c); a pair needs >= 3 such comment
+pairs; flagged accounts = the 3-core of kept edges. The same planted scenarios, seeds and planting code as v4c.
+**Every shuffled copy recomputes its own profiles and statistics from its own rows** (fixes the v4e run flaw noted
+in section 15).
+
+**v4f, jitter window (Amarasingham et al. 2012, Jeck & Niebur 2015).** W = 5 s; chance block = 30 s.
+- Chance per pair: lam_hour's formula with blocks of 30 s and window_probs(5, 30), over shared (subreddit, 30-s
+  block) cells; Poisson tail.
+- The cut grid and cut rule are as v4c's.
+- Null copies: v4c's six (seconds re-drawn within the minute, seeds 1-3; within the hour, seeds 1-3), plus three
+  jitter copies (seconds re-drawn within the 30-s block, seeds 1-3). All nine are in the cut rule.
+- Idea: the operations' time scale (seconds) is below the block; organic bursts (minutes) are above it.
+- Known limits:
+  - The jitter copies match its own chance model, so they are a weak check; real false alarms would show up in
+    criterion 3, not in the copies.
+  - medium_jitter10 and medium_jitter30 are outside W by design (reported, expected low).
+
+**v4g, whole-series alignment (DeBot, Chavoshi et al.).** W = 10 s; candidate pairs as v4c.
+- For each pair, n_A and n_B = each account's comments in the subreddits where the pair co-posted. m_AB = the number
+  of the smaller account's comments with a comment of the other within W. Alignment s = m_AB / min(n_A, n_B).
+- An edge needs min(n_A, n_B) >= 10 (DeBot's ten activities) and s >= cut. Cut grid: 0.95, 0.90, ..., 0.30 (strict
+  to loose).
+- Cut rule: the loosest cut at which v4c's six copies all flag 0 accounts.
+- Expected weakness, stated now: planted operations rotate members (2-4 of the group per event) and each member also
+  gets background comments, so any one pair aligns on only a small share of its comments. Low planted recall is
+  likely and would be a fact about this statistic against these scenarios.
+
+**v4h, backbone filter (Nizzoli et al. 2021; the disparity filter of Serrano, Boguna, Vespignani 2009).** W = 10 s;
+candidate pairs as v4c, edge weight w = number of comment pairs within W.
+- For each account, strength s_i = the sum of its edge weights and degree k_i = its number of edges. Edge
+  significance alpha_ij = min over its two ends of (1 - w_ij / s_i)^(k_i - 1). A degree-1 end gives 1.
+- An edge is kept if alpha_ij < cut. Cut grid 1e-1 .. 1e-10 (strict = smaller); cut rule as v4g.
+- Expected weakness, stated now: a planted group's internal edges have similar weights, and a disparity filter keeps
+  only edges that are unusually heavy for their account. Low planted recall is likely.
+
+**Pass criteria (fixed before any v4f/v4g/v4h number is computed; each variant judged on its own):**
+1. The cut rule finds a cut in the variant's grid (all of its copies flag 0 accounts there).
+2. At that cut, mean planted recall over the three seeds is at least 0.80 for `small_exact` and at least 0.50 for
+   `medium_jitter5`.
+3. The real data's flagged accounts at that cut do not look like v4c's false alarms: the share of their comments in
+   threads with >= 1,000 comments in the week, and the share in their own top subreddit, are each at most 1.5 times
+   the same share for all accounts in that variant's candidate pairs. No real flags satisfies this trivially (the
+   count is reported).
+
+A variant passes only if all three hold. If more than one passes, the one with the higher mean `medium_jitter5`
+recall is carried to a future predictions file (a tie goes to v4f, the simplest). If none passes, the ledger records
+three more failed 10-second designs and the 10-second test stays out.
+**Reported, not pass/fail:**
+- every scenario's recall at the chosen cut and one grid step looser;
+- each copy's flags at the loosest grid value;
+- real flags at the chosen cut and one step looser;
+- run time and peak memory.

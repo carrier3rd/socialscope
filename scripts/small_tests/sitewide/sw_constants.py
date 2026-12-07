@@ -15,7 +15,7 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 1
+VERSION = 2                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
 DRAFTED_ON = "2026-12-06"
 UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
 DESIGN = "docs/drafts/edison-sitewide-design.md"
@@ -48,6 +48,10 @@ V4_MAX_IN_WINDOW = 50                     # a comment with > 50 earlier comments
 V4_CUT_GRID = tuple(10.0 ** -k for k in range(3, 21))   # 1e-3 .. 1e-20
 V4_CUT_RULE = "loosest cut in V4_CUT_GRID at which every null run flags 0 accounts"
 V4_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("hour", 1), ("hour", 2), ("hour", 3))
+# [SW v2, design section 15] v4e: v4c with the chance block at one minute (v4c failed on the development week:
+# its minute copies flag down to 1e-12). Every other v4c constant, copy, cut rule and scenario is shared.
+# Development only until a predictions file freezes it.
+V4E_BLOCK_S = 60
 
 # ---------------------------------------------------------------- ST-13 planted operations
 # (name, operations, accounts, events per 7 days, mode, jitter seconds) [E1]: same_second_pairs.SCENARIOS (v3) and

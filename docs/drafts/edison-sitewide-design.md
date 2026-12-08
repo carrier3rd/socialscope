@@ -433,3 +433,28 @@ month that is not development-only). Where the text above leaves a choice, the c
   integers against 1.5 x the baseline share. If the cut rule finds no cut, criteria 2 and 3 are not evaluated and
   the variant fails.
 - *Carried variant.* Among passing variants, the higher mean `medium_jitter5` recall; a tie goes to v4f, then v4g.
+
+**Result (Dec 7 2026, ~21:40 EST; development week Sep 8-14; sitewide/dev_week3_v4redesign/out.json, aggregate):
+v4f, v4g and v4h all FAIL; none is carried forward.**
+- Run: 3,844 s, exit 0, peak commit 3.9 GB, after a clean one-day smoke test. Sanity: W = 10 candidate pairs are
+  1,546,051 (real) and 1,649,687 (minute copy 1), identical to dev_week2.
+- **Criterion 1 (a cut exists): holds for all three.** v4f 1e-3 (nothing flags anywhere: real, copies and plants are
+  0 at every cut); v4g 0.65 (copies start flagging at 0.50 and reach ~1,800-1,900 at 0.30); v4h 1e-7 (copies flag
+  ~5,000 at 0.1 and 0 from 1e-6).
+- **Criterion 2 (recall): fails for all three.** small_exact and medium_jitter5 are 0 of 10 and 0 of 30 in every
+  seed, at the chosen cut and at **every** cut in each grid, including the loosest (where v4g and v4h flag
+  thousands of real accounts).
+- Criterion 3: holds trivially (0 real flags at each chosen cut).
+- **Diagnosis (after the run; changes no verdict).** All three need >= 3 comment pairs within W per account pair
+  before a pair is even a candidate. The planted operations rotate members (each event uses 2-4 of the group, with
+  k uniform in {2,3,4}), so a given planted pair co-posts on average events x E[k(k-1)]/(n(n-1)):
+  - **2.2 times a week** in small_exact (10 accounts, 30 events);
+  - **0.61** in medium_jitter5 (30 accounts, 80 events).
+  Almost no planted pair reaches 3, so no variant can see them on one week. v3 is not affected: its minimum is 2
+  shared seconds, and an exact-second match is far less likely by chance.
+  On a 30-day month the same pairs would co-post ~9.5 and ~2.6 times. The medium_jitter5 line is therefore close to
+  unreachable for ANY pair test with a minimum of 3, even on a month: it was a design flaw in criterion 2 (v4c's
+  own development-week recall there was also 0), noted here and not used to re-score anything.
+- **Lesson for any next 10-second design:** count at the group level (an account's co-postings with any member of
+  a candidate group), not per pair. Or develop on a month, not a week. Check reachability of every pass line
+  against the planted scenarios' arithmetic before fixing criteria.

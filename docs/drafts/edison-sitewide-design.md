@@ -615,6 +615,53 @@ Scoring-month needs: the May 2026 comments file (about 48 GB) needs the owner's 
 clone and frozen before May is read. It also needs the U2-U8 field names. The code is built and checked first on
 September (the development month): synthetic tests first, then a September week.
 
+**Implementation notes (v3.1), Dec 8 2026, written before any v3.1 code exists or touches data.** Constants version
+5 (`V31_*`); driver `scripts/small_tests/sitewide/sw_v31.py`; audit `scripts/small_tests/sitewide/sw_gap_audit.py`.
+Where the text above leaves a choice, the code does this:
+- *sw_run.py is not edited.* Its sha256 is frozen in docs/edison-sitewide-predictions.md (June). The lag mode lives
+  in `sw_v31.plant_rows`, a copy of `sw_run.plant_rows` with one added branch; a test proves it gives byte-identical
+  rows (and leaves the random stream in the same state) as `sw_run.plant_rows` for every existing scenario and seed.
+- *Lag events.* "First member" = the first of the event's members as drawn (`rng.choice` order); it posts at the
+  event time. Each other member, in that order, draws its own delay `rng.integers(1, L + 1)`. The draw happens only
+  in lag mode, so no other mode's random stream changes.
+- *Planted runs.* The five v3 scenarios of June (`small_exact`, `medium_exact`, `sparse_exact`, `medium_jitter5`,
+  `cross_sub_exact`) are `sw_run.plant_runs_spec`'s test "v3" runs unchanged: same seeds, home subreddits and rows as
+  June. The lag runs draw from `SeedSequence([PLANT_SEED_BASE + seed, index in V31_LAG_SCENARIOS, 0, 0,
+  V31_LAG_SEED_TAG])` (a fifth entry, so no stream equals an existing one), home subreddits as `plant_runs_spec`
+  does. 24 runs (eight scenarios x seeds 1-3), each with the exact home-subreddit delta of section 8.
+- *obs >= 2 is a rule, not only a pre-filter.* At the loose grid values one shared second could pass (for example
+  1 - exp(-1/60) = 0.0165 < 2e-2), so June's "lossless" argument no longer holds there. 19A keeps v3's "prefilter
+  obs >= 2", so a pair needs at least 2 shared seconds at every grid value and every robustness point.
+- *Chance at block B.* lambda = S0_B / B, S0_B = the integer sum over shared (subreddit, B-second block) of nA x nB,
+  from each data set's own rows (each copy its own profiles). At B = 60 this is June's lam_minute exactly (tested).
+  B = 30, 60, 120 all divide a day, so no block crosses a day file.
+- *Copies at the robustness points.* The same nine minute copies serve all nine points; a point changes the chance
+  model and the core, not the copies. At B = 30 each copy's lambda uses its own 30-s profile (the minute re-draw moves
+  comments between half-minutes).
+- *FDR.* Unique flagged accounts. FDR(t) = (sum of the nine copies' flags / 9) / real flags, undefined when real
+  flags are 0. The cut rule compares exactly in fractions: real >= 1 and sum <= 9 x 0.10 x real. The loosest grid
+  value = the largest p.
+- *No FDR cut.* If no grid value qualifies at a point, that point's recall at the FDR cut is not evaluated and the
+  point is not a hit (it still counts in the nine). If v3.1 itself (60 s, k 3) has no FDR cut, U2 and U6 are reported
+  as "no cut"; the June rule (1e-3) is reported either way.
+- *Recall.* Per scenario, the exact mean over seeds of planted_flagged / planted_accounts. U6 = the mean over the 24
+  runs (eight scenarios x three seeds), equal to the mean of the eight scenario means. P1 and P2 at a point use the
+  same exact fractions. Real accounts flagged inside planted runs are reported, never used in the FDR.
+- *Month gate.* The driver runs on a development-only month, or on a month named in `V31_FROZEN_MONTHS` (empty
+  now). Every other month is refused before any data is opened.
+- *Gap audit.* Each line is parsed with orjson and only "id" and "created_utc" are accessed; the author field is
+  never accessed, kept or written. IDs are base-36 integers. Comments created outside the month are counted and left
+  out of the hourly table and of the gap sequence (an outlier ID would otherwise create one huge false gap); a
+  repeated ID counts once (repeats are reported). Missing IDs = the gaps between consecutive present in-month IDs,
+  each assigned to the hour of the lower ID; the ten largest gaps are reported so one odd gap can be seen. Missing-
+  share median over hours with present + missing > 0; an hour with neither gets no missing-share flag. Hour of week
+  by UTC, Monday 00:00 = 0; the same-hour-of-week median includes the hour itself (4 or 5 values; with an even count,
+  the mean of the middle two). Both rules are strict ("above", "below") and exact in fractions. U5 = comments present
+  in flagged hours / comments present in the month. The audit keeps state in a work folder and resumes after a
+  stop by skipping the decompressed bytes already counted. Planted events in outage hours: `sw_v31.py` takes the
+  audit's output as an optional fifth argument and reports, per planted run, the events whose time falls in a
+  flagged hour.
+
 ### 19B. Track B: "v4j", community detection for the group-level 10-second test (development only)
 v4i's 3-core of candidate edges was one 224k-account component on the September week (section 18). v4j keeps
 v4i's steps 1-3 (pairs within 10 s, lambda, candidate edges) and the 3-core. It then splits the core into

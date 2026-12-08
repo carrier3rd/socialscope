@@ -51,3 +51,11 @@ a scoring month. Where the two disagree, that file governs the test; these lines
   Matias 2018); not yet measured.
 - **U6/U7:** v3 is blind to any delay and to cross-subreddit operations by design, so mixing those in lowers mean
   recall. Its exact-second power has held on every run so far.
+
+## Addendum, Dec 7 2026 (~22:00 EST): forecast for v4i (design section 18), registered before it is built or run
+| ID | Forecast | Scored when | Hit if |
+|---|---|---|---|
+| U9 | v4i meets criteria 1 and 2 (a cut exists; small_exact >= 0.80 and medium_jitter5 >= 0.50) but **fails criterion 3** (real flags concentrated in big threads or single subreddits, as organic sub-minute bunching), so v4i fails overall | when v4i's September run is read | C1 holds, C2 holds, C3 fails |
+Reason: the group sum makes planted operations easy to see, and the minute/jitter copies can keep false alarms at
+0. But real live threads bunch within the minute, which the minute chance model does not price: those groups
+should appear as real flags with high big-thread shares.

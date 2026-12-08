@@ -55,6 +55,17 @@ A test tagged for one kind can still fire on another; the tag says what it is bu
 | ST-15 | Later suspended or deleted: share of a flagged group gone 4-8 weeks later vs matched ordinary accounts | bot, human, paid | outside label for other tests | **dropped** Dec 6 2026 (owner): not feasible without Reddit's official API | partly circular: suspensions follow reports of the same behaviour; deletions are often privacy | Feasibility check Dec 6: Arctic Shift reads each item when posted and once ~36 h later, has no account-status field, and never rewrote an author to [deleted] in 961 items from banned accounts; a suspended account just goes quiet, like any other. Monthly dumps show the same. Details in the dev notes on branch edison-st14-st15. |
 | BK-01 | Bucketing: put accounts that reach the account stage into bot / paid / human / unclear | bot, human, paid | account | **design draft below** | see below | The program's last step. |
 
+**Measured, Dec 7 2026: how many Bot Bouncer listings come from its own automatic rules.** Window Nov 9-23 2026 (UTC). All 68,506 listings posted by u/bot-bouncer were matched with r/BotBouncer comments pulled from Arctic Shift (63,459 comments, through Nov 23 23:58 UTC). Bot Bouncer's source (fsvreddit/bot-bouncer: externalSubmissions.ts, clientSubCore/handleClientPostOrComment.ts, controlSubCore/handleControlSubSubmission.ts) posts a fixed comment on each listing:
+- "This user was detected automatically through proactive bot hunting activity": **48,061 (70.2%)**.
+- "Automatically reported via a [post/comment] on /r/...": its rules firing on the account's content in a subreddit that runs the app: **11,372 (16.6%)**.
+- A person submitted the account and wrote a reason: **685 (1.0%)**.
+- No reason comment (mostly people submitting without a reason; possibly a few deleted comments): **8,388 (12.2%)**.
+
+**Automatic rules account for 86.8% of all listings and 90.7% of bans (59,256 of 65,299 "banned" flairs).** Which rule fired is shown only on the moderator-only wiki page statistics/evaluator-accuracy (checked: "may_not_view"), so the share coming from the account-age and comment-length rules cannot be split out. Consequences:
+- For ST-07 (account age) and ST-11 (comment length), agreement with Bot Bouncer bans is mostly the same rules agreeing with themselves. Do not use Bot Bouncer bans as their answer key.
+- Timing tests (ST-01, ST-13) use no input that Bot Bouncer's rules are known to use; circularity is not shown for them, but bans remain mostly rule-made labels, not human judgements.
+Aggregate counts only. The pulled comments contain usernames and stay private.
+
 **Correction, Dec 7 2026 (ST-02 row, Cima citation).** The paper is Cima, Mannocci, Avvenuti, Tesconi, Cresci, "Coordinated Behavior in Information Operations on Twitter", IEEE Access 12 (2024), doi:10.1109/ACCESS.2024.3393482. Its co-action is the co-retweet in 7-day windows, not co-reply within minutes. It supports "the group talks inward" for one of its two operations only: the UAE operators sat in small peripheral groups with little contact with genuine users, while the Honduras operators formed a central group strongly tied to genuine users. Count it as mixed evidence for that trait, not as support. The row is otherwise unchanged.
 
 ## Edison 1 (first fresh-month test), scored Dec 6 2026

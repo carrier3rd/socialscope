@@ -570,7 +570,7 @@ class Redesign(unittest.TestCase):
 
     def test_constants_v3(self):
         C = self.C
-        self.assertEqual(C.VERSION, 3)
+        self.assertGreaterEqual(C.VERSION, 3)        # Dec 7 2026: was == 3; version 4 adds V4I_ (section 18) only
         self.assertEqual((C.V4F_W, C.V4F_BLOCK_S, C.V4G_W, C.V4H_W, C.V4G_MIN_ACTIVITIES), (5, 30, 10, 10, 10))
         self.assertEqual(tuple(C.V4F_NULLS), tuple(C.V4_NULLS) + (("jitter", 1), ("jitter", 2), ("jitter", 3)))
         self.assertEqual(tuple(C.V4F_CUT_GRID), tuple(C.V4_CUT_GRID))
@@ -838,6 +838,386 @@ class Redesign(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+
+
+@unittest.skipIf(np is None, "numpy not installed")
+class V4I(unittest.TestCase):
+    """Design section 18 (Dec 7 2026): v4i, the group-level 10-second test."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.S, cls.SP, cls.SR, cls.RUN, cls.SSP, cls.SWC, cls.ST1, cls.MIN2, cls.RR = mods()
+        import sw_v4i
+        cls.V = sw_v4i
+        cls.C = cls.S.load_constants()
+
+    def _days(self, g, t, u):
+        day = t // DAY
+        return [(int(d), g[day == d], t[day == d], u[day == d]) for d in np.unique(day)]
+
+    def _rows(self, seed, n=4000, days=3, n_acc=80, n_sub=3):
+        """Random rows, many of them in the minutes around midnight (so day boundaries matter)."""
+        rng = np.random.default_rng(seed)
+        t = T0 + rng.integers(0, days * DAY, n)
+        k = n // 3
+        t[:k] = T0 + DAY * rng.integers(1, days, k) + rng.integers(-90, 90, k)
+        g = rng.choice(n_sub, n)
+        u = (rng.pareto(1.1, n) * 10).astype(np.int64) % n_acc
+        return g.astype(np.int64), t.astype(np.int64), u.astype(np.int64)
+
+    def test_constants_v4(self):
+        C = self.C
+        self.assertEqual(C.VERSION, 4)
+        self.assertEqual((C.V4I_W, C.V4I_MAX_IN_WINDOW, C.V4I_BLOCK_S, C.V4I_MIN_OBS, C.V4I_LAMBDA_RATIO, C.V4I_GIANT),
+                         (10, 50, 60, 2, 2, 500))
+        self.assertEqual(len(C.V4I_CUT_GRID), 20)
+        for k, c in zip(range(3, 61, 3), C.V4I_CUT_GRID):
+            self.assertEqual(c, 10.0 ** -k)
+        self.assertEqual(tuple(C.V4I_NULLS), tuple(C.V4F_NULLS))
+        self.assertEqual(C.V4I_JITTER_BLOCK_S, C.V4F_BLOCK_S)
+        self.assertEqual(tuple(C.V4I_PASS_RECALL), (("small_exact", 0.80), ("medium_jitter5", 0.50)))
+        self.assertEqual((C.V4I_PASS_SHARE_RATIO, C.V4I_MEGA_THREAD), (C.V4R_PASS_SHARE_RATIO, C.V4R_MEGA_THREAD))
+        self.assertEqual(self.V.lam_coefs(C), (1150, 55, 3600))
+        self.assertAlmostEqual(self.SP.window_probs(10, 60)[0], 0.3194, places=4)
+
+    def test_window_probs_10_60_by_brute_force(self):
+        same = sum(abs(a - b) <= 10 for a in range(60) for b in range(60))
+        adj = sum(abs(a - (b + 60)) <= 10 for a in range(60) for b in range(60))
+        self.assertEqual((same, adj, 3600), self.V.lam_coefs(self.C))
+
+    def test_shuffle_rows(self):
+        g, t, u = self._rows(3, n=2000)
+        cen = {"hashes": np.arange(1, 200, dtype=np.uint64) * np.uint64(7919),
+               "subs": np.arange(1, 10, dtype=np.uint64) * np.uint64(104729)}
+        for kind in ("minute", "hour"):
+            a = self.RUN.null_rows(g, t, u, cen, kind, 2)
+            b = self.V.shuffle_rows(self.C, g, t, u, cen, kind, 2)
+            for x, y in zip(a, b):
+                self.assertTrue(np.array_equal(x, y), kind)
+        G, T, U = self.V.shuffle_rows(self.C, g, t, u, cen, "jitter", 1)
+        G0, T0_, U0, _ = self.SP.sort_rows(g, t, u)
+        self.assertTrue(np.array_equal(np.sort(T // 30), np.sort(t // 30)))
+        self.assertFalse(np.array_equal(np.sort(T), np.sort(t)))
+
+    def test_obs_and_lambda_by_brute_force(self):
+        """obs = v4c's comment-pair count; S0 / S1 = comment pairs of the two accounts in the same subreddit in the
+        same / an adjacent minute, summed day by day across midnight."""
+        C, V = self.C, self.V
+        g, t, u = self._rows(1)
+        n_acc, n_sub = 80, 3
+        acct_n = np.bincount(u, minlength=n_acc)
+        days = self._days(g, t, u)
+        self.assertGreater(len(days), 2)
+        cand = V.pass1(C, days, n_acc, tempfile.mkdtemp())
+        k, c = self.SP.count_keys(self.SP.window_pair_keys(g, t, u, 10, 50)[0])
+        m = c >= 2
+        self.assertTrue(np.array_equal(self.SP.pair_key(cand["lo"], cand["hi"]), k[m]))
+        self.assertTrue(np.array_equal(cand["obs"], c[m]))
+        self.assertEqual(int(cand["meta"][4]), int((c >= 3).sum()))
+        lo, hi = cand["lo"], cand["hi"]
+        self.assertGreater(lo.size, 20)
+        S0, S1 = V.pair_sums(C, days, n_acc, n_sub, T0, T0 + 4 * DAY, lo, hi, acct_n)
+        crossed = 0
+        for j in range(lo.size):
+            a, b = int(lo[j]), int(hi[j])
+            s0 = s1 = 0
+            for s in range(n_sub):
+                ba = t[(g == s) & (u == a)] // 60
+                bb = t[(g == s) & (u == b)] // 60
+                d = np.abs(ba[:, None] - bb[None, :])
+                s0 += int((d == 0).sum())
+                s1 += int((d == 1).sum())
+                crossed += int(((d == 1) & ((np.minimum(ba[:, None], bb[None, :]) + 1) % 1440 == 0)).sum())
+            self.assertEqual((int(S0[j]), int(S1[j])), (s0, s1), j)
+        self.assertGreater(crossed, 0)                  # some adjacent-minute pairs straddle midnight
+        # the same as lam_hour's float formula with 60-s blocks on a month-wide profile
+        P = self.SP._profiles(g, t, u, 60, n_acc, np.unique(np.concatenate([lo, hi])))
+        ref = self.SP.lam_hour(P, lo, hi, *self.SP.window_probs(10, 60))
+        self.assertTrue(np.allclose(V.lam_float(C, S0, S1), ref, rtol=1e-12, atol=0))
+
+    def test_day_files_sharing_a_minute_refused(self):
+        C, V = self.C, self.V
+        g = np.array([0, 0, 0, 0]); u = np.array([0, 1, 0, 1])
+        t = np.array([T0 + 10, T0 + 12, T0 + 30, T0 + 31])
+        days = [(0, g[:2], t[:2], u[:2]), (1, g[2:], t[2:], u[2:])]
+        with self.assertRaises(ValueError):
+            V.pair_sums(C, days, 2, 1, T0, T0 + DAY, np.array([0]), np.array([1]), np.array([2, 2]))
+
+    def test_edge_rule_exact(self):
+        V, C = self.V, self.C
+        # obs 4, S0 1, S1 110: lambda = (1150 + 6050) / 3600 = 2 exactly, so obs = 2 lambda is an edge
+        obs = np.array([4, 4, 1, 2, 2, 3])
+        S0 = np.array([1, 1, 0, 0, 3, 2])
+        S1 = np.array([110, 111, 0, 1, 0, 0])
+        self.assertEqual(V.edge_mask(C, obs, S0, S1).tolist(), [True, False, False, True, True, True])
+        self.assertEqual(V.lam_float(C, S0[:1], S1[:1]).tolist(), [2.0])
+        # obs 2 with lambda just above 1 is not an edge: S0 3 -> lambda 0.958 (edge), S0 4 -> 1.278 (no)
+        self.assertEqual(V.edge_mask(C, np.array([2, 2]), np.array([3, 4]), np.array([0, 0])).tolist(), [True, False])
+
+    def test_component_labels_match_component_sizes(self):
+        rng = np.random.default_rng(5)
+        for _ in range(5):
+            e = rng.integers(0, 300, (400, 2))
+            e = e[e[:, 0] != e[:, 1]]
+            k = np.unique(np.minimum(e[:, 0], e[:, 1]) * 1000 + np.maximum(e[:, 0], e[:, 1]))
+            lo, hi = k // 1000, k % 1000
+            nodes, lab = self.V.component_labels(lo, hi)
+            self.assertEqual(sorted(np.bincount(lab).tolist(), reverse=True), self.S.component_sizes(lo, hi))
+            self.assertTrue(np.array_equal(nodes, np.unique(np.concatenate([lo, hi]))))
+            # both ends of every edge share a label
+            self.assertTrue(np.array_equal(lab[np.searchsorted(nodes, lo)], lab[np.searchsorted(nodes, hi)]))
+
+    def test_core_components_giant_and_group_statistic(self):
+        V, C = self.V, self.C
+        E = []
+        for a in range(4):                       # group A: a 4-clique (in the 3-core) with a pendant tail
+            for b in range(a + 1, 4):
+                E.append((a, b, 5, 1, 2))
+        E.append((3, 4, 9, 0, 1))                # pendant: degree 1, dropped by the 3-core
+        E.append((4, 5, 9, 0, 1))
+        for a in range(10, 15):                  # group B: a 5-clique with weak counts (p near 1)
+            for b in range(a + 1, 15):
+                E.append((a, b, 2, 3, 0))
+        n = 501                                  # group C: 501 accounts, each linked to the next 2 (degree 4)
+        for i in range(n):
+            for d in (1, 2):
+                a, b = 100 + i, 100 + (i + d) % n
+                E.append((min(a, b), max(a, b), 50, 0, 1))
+        E = np.array(sorted(set(E)), np.int64)
+        gr = V.groups(C, E[:, 0], E[:, 1], E[:, 2], E[:, 3], E[:, 4])
+        self.assertEqual(sorted(gr["size"].tolist()), [4, 5, 501])
+        self.assertEqual(int(gr["giant"].sum()), 1)
+        self.assertNotIn(4, gr["nodes"].tolist())
+        gA = gr["lab"][np.searchsorted(gr["nodes"], 0)]
+        self.assertEqual(int(gr["X"][gA]), 30)
+        lamA = (1150 * 6 + 55 * 12) / 3600
+        self.assertAlmostEqual(float(gr["lam"][gA]), lamA, places=12)
+        self.assertEqual(float(gr["p"][gA]), self.SSP.poisson_sf(30, lamA))
+        gB = gr["lab"][np.searchsorted(gr["nodes"], 10)]
+        self.assertEqual(int(gr["X"][gB]), 20)
+        gC = gr["lab"][np.searchsorted(gr["nodes"], 100)]
+        self.assertTrue(gr["giant"][gC])
+        self.assertEqual(float(gr["p"][gC]), 1.0)            # never computed, never flagged
+        for cut in C.V4I_CUT_GRID:
+            f = V.flagged_accounts(C, gr, cut)
+            self.assertFalse((f >= 100).any())
+            self.assertEqual(set(f.tolist()) & set(range(10, 15)), set())
+        self.assertEqual(sorted(V.flagged_accounts(C, gr, 1e-6).tolist()), [0, 1, 2, 3])
+        s = V.group_summary(C, gr)
+        self.assertEqual((s["giant_groups"], s["giant_sizes"], s["accounts_in_giants"]), (1, [501], 501))
+        self.assertEqual(s["flagged_by_grid"][1], 4)
+        # 500 accounts is not giant
+        E2 = []
+        for i in range(500):
+            for d in (1, 2):
+                a, b = i, (i + d) % 500
+                E2.append((min(a, b), max(a, b), 50, 0, 1))
+        E2 = np.array(sorted(set(E2)), np.int64)
+        gr2 = V.groups(C, E2[:, 0], E2[:, 1], E2[:, 2], E2[:, 3], E2[:, 4])
+        self.assertFalse(gr2["giant"].any())
+        self.assertEqual(V.flagged_accounts(C, gr2, 1e-60).size, 500)
+
+    def _crowd(self, seed, n_crowd, per_min, stretches, heavy=False, group=True, days=7):
+        """One busy subreddit with no sub-minute structure: `stretches` busy 10-minute stretches a day with
+        `per_min` comments a minute at uniform seconds, by n_crowd accounts (uniform, or heavy-tailed if `heavy`).
+        If `group`: a rotating planted group of 10 (accounts n_crowd ..), 30 events a week of 2-4 members in the same
+        second at the time of a crowd comment, plus as many solo comments, as the planting code does."""
+        rng = np.random.default_rng(seed)
+        t, u = [], []
+        for d in range(days):
+            for b in range(stretches):
+                m0 = T0 + d * DAY + int(rng.integers(0, 1430)) * 60
+                for mi in range(10):
+                    t += (m0 + mi * 60 + rng.integers(0, 60, per_min)).tolist()
+                    u += ((rng.pareto(1.0, per_min) * 20).astype(np.int64).clip(0, n_crowd - 1) if heavy
+                          else rng.integers(0, n_crowd, per_min)).tolist()
+        t, u = np.array(t, np.int64), np.array(u, np.int64)
+        crowd_t = t.copy()
+        if group:
+            T, U = [], []
+            for e in range(int(round(30 * days / 7))):
+                tt = int(crowd_t[rng.integers(crowd_t.size)])
+                for m in rng.choice(10, int(rng.integers(2, 5)), replace=False):
+                    T.append(tt); U.append(n_crowd + int(m))
+            per = len(T) // 10
+            for i in range(10):
+                for _ in range(per):
+                    T.append(int(crowd_t[rng.integers(crowd_t.size)])); U.append(n_crowd + i)
+            t, u = np.concatenate([t, T]), np.concatenate([u, U])
+        return np.zeros(t.size, np.int64), t, u
+
+    def _run(self, g, t, u, n_acc):
+        C, V = self.C, self.V
+        days = self._days(g, t, u)
+        e = V.dataset_edges(C, lambda: iter(days), n_acc, 1, T0, T0 + 8 * DAY, np.bincount(u, minlength=n_acc),
+                            tempfile.mkdtemp())
+        return e, V.groups(C, e["lo"], e["hi"], e["obs"], e["S0"], e["S1"])
+
+    def _copies_flags(self, g, t, u, n_acc):
+        """Flags per grid value of the nine shuffled copies (each recomputes everything from its own rows)."""
+        cen = {"hashes": np.arange(1, n_acc + 1, dtype=np.uint64) * np.uint64(7919),
+               "subs": np.array([104729], np.uint64)}
+        out = {}
+        for kind, seed in self.C.V4I_NULLS:
+            G, T, U = (np.concatenate(x) for x in zip(*[self.V.shuffle_rows(self.C, a, b, c, cen, kind, seed)
+                                                        for _, a, b, c in self._days(g, t, u)]))
+            _, gr = self._run(G, T, U, n_acc)
+            out[(kind, seed)] = [self.V.flagged_accounts(self.C, gr, c).size for c in self.C.V4I_CUT_GRID]
+        return out
+
+    def test_rotating_group_flagged_crowd_not(self):
+        """A busy single-thread crowd with no sub-minute structure is not flagged; a rotating planted group posting
+        in it is, at the cut its nine copies choose. (Chance 4-account groups in such a crowd reach p ~ 1e-4 through
+        the obs >= 2 lambda selection: seeds 3 and 5; never below 1e-6.)"""
+        C, V = self.C, self.V
+        for seed in (3, 4, 5):
+            g, t, u = self._crowd(seed, 3000, 20, 20, group=False)
+            e, gr = self._run(g, t, u, 3000)
+            self.assertGreater(int(e["meta"][5]), 200)          # the crowd makes pairs with obs >= 2
+            for cut in C.V4I_CUT_GRID[1:]:
+                self.assertEqual(V.flagged_accounts(C, gr, cut).size, 0, (seed, cut))
+            if seed == 4:
+                self.assertEqual(V.flagged_accounts(C, gr, 1e-3).size, 0)
+        g, t, u = self._crowd(4, 3000, 20, 20, group=True)
+        cut = V.choose_cut(C, {str(k): v for k, v in self._copies_flags(g, t, u, 3010).items()})
+        self.assertIsNotNone(cut)                                # 1e-9 here: the 30-s copies keep some of the
+        self.assertGreaterEqual(cut, 1e-15)                      # group's co-posting, a weak check (section 17)
+        e, gr = self._run(g, t, u, 3010)
+        f = V.flagged_accounts(C, gr, cut)
+        self.assertEqual(int((f >= 3000).sum()), 10)
+        self.assertEqual(int((f < 3000).sum()), 0)
+        self.assertEqual(V.flagged_accounts(C, gr, 1e-15).size, 10)
+
+    def test_known_blind_spots_dense_crowds(self):
+        """Stated by design section 18 and shown here, not fixed: (1) a dense crowd of regulars (under 500 accounts)
+        forms one chance group whose edges were selected for obs >= 2 lambda, so X_G is far above Lambda_G: it is
+        flagged at every cut, and so are its shuffled copies (the cut rule then finds no cut); (2) in a crowd big
+        enough to form a giant component, a planted group joins the giant and is never flagged."""
+        C, V = self.C, self.V
+        g, t, u = self._crowd(21, 400, 30, 40, heavy=True, group=False)
+        _, gr = self._run(g, t, u, 400)
+        self.assertGreater(V.flagged_accounts(C, gr, C.V4I_CUT_GRID[-1]).size, 300)
+        cen = {"hashes": np.arange(1, 401, dtype=np.uint64) * np.uint64(7919), "subs": np.array([104729], np.uint64)}
+        G, T, U = (np.concatenate(x) for x in zip(*[V.shuffle_rows(C, a, b, c, cen, "minute", 1)
+                                                    for _, a, b, c in self._days(g, t, u)]))
+        _, grc = self._run(G, T, U, 400)
+        self.assertGreater(V.flagged_accounts(C, grc, C.V4I_CUT_GRID[-1]).size, 300)
+        g, t, u = self._crowd(3, 2000, 20, 40, group=True)
+        _, gr = self._run(g, t, u, 2010)
+        pl = gr["nodes"] >= 2000
+        self.assertEqual(int(pl.sum()), 10)
+        self.assertTrue(gr["giant"][gr["lab"][pl]].all())
+        self.assertEqual(V.flagged_accounts(C, gr, 1e-3).size, 0)
+
+    def test_copies_recompute_their_own_lambda(self):
+        C, V = self.C, self.V
+        g, t, u = self._rows(7)
+        cen = {"hashes": np.arange(1, 81, dtype=np.uint64) * np.uint64(7919),
+               "subs": np.arange(1, 4, dtype=np.uint64) * np.uint64(104729)}
+        copy = []
+        for d, gg, tt, uu in self._days(g, t, u):
+            copy.append((d,) + V.shuffle_rows(C, gg, tt, uu, cen, "hour", 1))
+        acct_n = np.bincount(u, minlength=80)
+        e = V.dataset_edges(C, lambda: iter(copy), 80, 3, T0, T0 + 4 * DAY, acct_n, tempfile.mkdtemp())
+        G, T, U = (np.concatenate([c[i] for c in copy]) for i in (1, 2, 3))
+        P = self.SP._profiles(G, T, U, 60, 80, np.unique(np.concatenate([e["lo"], e["hi"]])))
+        own = self.SP.lam_hour(P, e["lo"], e["hi"], *self.SP.window_probs(10, 60))
+        self.assertTrue(np.allclose(V.lam_float(C, e["S0"], e["S1"]), own, rtol=1e-12, atol=0))
+        Pr = self.SP._profiles(g, t, u, 60, 80, np.unique(np.concatenate([e["lo"], e["hi"]])))
+        self.assertFalse(np.allclose(self.SP.lam_hour(Pr, e["lo"], e["hi"], *self.SP.window_probs(10, 60)), own))
+
+    def test_cut_rule_and_fdr(self):
+        C, V = self.C, self.V
+        z = [0] * 20
+        nf = {"a": [5, 3] + [0] * 18, "b": [7, 0] + [0] * 18}
+        self.assertEqual(V.choose_cut(C, nf), 1e-9)
+        self.assertEqual(V.choose_cut(C, {"a": z}), 1e-3)
+        self.assertIsNone(V.choose_cut(C, {"a": [1] * 20}))
+        f = V.decoy_fdr([12, 0] + [0] * 18, nf)
+        self.assertEqual((f[0]["mean_copy_flags"], f[0]["fdr"]), (6.0, 0.5))
+        self.assertIsNone(f[1]["fdr"])
+
+    def test_plant_eval_equals_full_recount(self):
+        """The planted-run shortcut (recount only the home subreddits) equals computing everything again."""
+        C, V = self.C, self.V
+        rng = np.random.default_rng(8)
+        g, t, u = self._rows(9, n=12000, n_acc=200, n_sub=5)
+        n_real, n_all, n_sub = 200, 215, 5
+        gp, tp, up = [], [], []
+        for e in range(60):
+            tt = int(t[rng.integers(t.size)])
+            sg = int(rng.choice([0, 2]))
+            for m in rng.choice(10, 3, replace=False):
+                gp.append(sg); tp.append(tt + int(rng.integers(0, 2))); up.append(n_real + int(m))
+        busy = int(np.sort(t[g == 0])[50])                  # push one window over the busy cap
+        for j in range(60):
+            gp.append(0); tp.append(busy); up.append(n_real + 10 + j % 5)
+        gp, tp, up = (np.array(x, np.int64) for x in (gp, tp, up))
+        m0, m1 = T0, T0 + 4 * DAY
+        acct_n = np.bincount(u, minlength=n_real)
+        days = self._days(g, t, u)
+        real = V.dataset_edges(C, lambda: iter(days), n_real, n_sub, m0, m1, acct_n, tempfile.mkdtemp())
+        hd = [(d, gg[np.isin(gg, [0, 2])], tt[np.isin(gg, [0, 2])], uu[np.isin(gg, [0, 2])]) for d, gg, tt, uu in days]
+        ev = V.plant_eval(C, hd, (gp, tp, up), n_real, n_all, n_sub, m0, m1, real)
+        G, T, U = np.concatenate([g, gp]), np.concatenate([t, tp]), np.concatenate([u, up])
+        fdays = self._days(G, T, U)
+        full = V.dataset_edges(C, lambda: iter(fdays), n_all, n_sub, m0, m1, np.bincount(U, minlength=n_all),
+                               tempfile.mkdtemp())
+        self.assertTrue((full["hi"] >= n_real).any())
+        k1 = self.SP.pair_key(ev["lo"], ev["hi"])
+        o = np.argsort(k1)
+        self.assertTrue(np.array_equal(k1[o], self.SP.pair_key(full["lo"], full["hi"])))
+        for f in ("obs", "S0", "S1"):
+            self.assertTrue(np.array_equal(np.asarray(ev[f])[o], full[f]), f)
+        s1 = V.plant_summary(C, ev, n_real)
+        gr = V.groups(C, full["lo"], full["hi"], full["obs"], full["S0"], full["S1"])
+        for i, cut in enumerate(C.V4I_CUT_GRID):
+            nodes = V.flagged_accounts(C, gr, cut)
+            self.assertEqual(s1["planted_flagged_by_grid"][i], int((nodes >= n_real).sum()))
+            self.assertEqual(s1["real_flagged_by_grid"][i], int((nodes < n_real).sum()))
+        self.assertGreater(s1["planted_flagged_by_grid"][0], 0)
+
+    def test_driver_end_to_end_dev_month_no_keys(self):
+        rng = np.random.default_rng(12)
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "acts"))
+            hashes = rng.integers(1, 2**63, 1200, dtype=np.int64).astype(np.uint64)
+            subs = rng.integers(1, 2**63, 10, dtype=np.int64).astype(np.uint64)
+            T9 = 1788220800 + 7 * DAY                       # 2026-09-08 (development-only month)
+            for dd in range(3):
+                n = 8000
+                t = T9 + dd * DAY + rng.integers(0, DAY, n)
+                a = hashes[(rng.pareto(1.0, n) * 40).astype(np.int64) % 1200]
+                s = subs[rng.choice(10, n, p=np.arange(10, 0, -1) / 55)]
+                th = rng.integers(1, 30, n).astype(np.uint64)
+                fl = np.where(rng.random(n) < 0.05, 1, 0).astype(np.uint16)
+                o = np.lexsort((t, s))
+                np.savez(os.path.join(d, "acts", time_name(T9 + dd * DAY) + ".npz"),
+                         t=t[o].astype(np.uint32), a=a[o], s=s[o], th=th[o], fl=fl[o])
+            out = os.path.join(d, "out", "out.json")
+            res = self.V.main([d, os.path.join(d, "work"), out, "2026-09"])
+            self.assertEqual(res["days"], 3)
+            self.assertTrue(os.path.exists(os.path.join(d, "out", "STATUS.txt")))
+            self.assertEqual(len(res["datasets"]), 10)
+            self.assertEqual(len(res["planted"]), 21)            # 6 scenarios + cross_sub_exact, 3 seeds
+            for p in res["planted"]:
+                self.assertEqual(len(p["planted_flagged_by_grid"]), 20)
+            self.assertEqual(len(res["decoy_fdr_by_grid"]), 20)
+            self.assertIn("pass", res["verdict"])
+            self.assertIn("memory", res)
+            with open(out, encoding="utf-8") as fh:
+                text = fh.read()
+            for h in list(hashes[:200]) + list(subs):
+                self.assertNotIn(str(int(h)), text)
+                self.assertNotIn(format(int(h), "x"), text)
+            res2 = self.V.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out2.json"), "2026-09"])
+            for k in ("datasets", "planted", "verdict", "criterion3_counts", "chosen_cut", "decoy_fdr_by_grid"):
+                self.assertEqual(json.dumps(res2[k], sort_keys=True), json.dumps(res[k], sort_keys=True))
+            with self.assertRaises(SystemExit):                  # never on a scoring month
+                self.V.main([d, os.path.join(d, "work2"), os.path.join(d, "x.json"), "2026-06"])
+        finally:
+            shutil.rmtree(d)
 
 def time_name(t):
     import time

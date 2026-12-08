@@ -565,3 +565,80 @@ the text above leaves a choice, the code does this:
   after backbone filtering; Pacheco et al. 2021 second-hand). Real operations form small per-operator clusters
   (Keller et al. 2020). Check real component and community sizes on a week before fixing any criteria.
 - Forecast U9 (docs/edison-upgrades-predictions.md) stays unscored: the frozen month test was not run.
+
+## 19. Addendum, Dec 8 2026: two tracks after v4i, written before any code for them exists or any data is read
+The owner (Dec 8): "1 yes 2 yes", meaning both tracks. They are independent. Track A feeds the next scoring month.
+Track B is development only.
+
+### 19A. Track A: "v3.1", the upgrades for the next scoring month (candidate: May 2026)
+v3 itself is unchanged: same-second co-posting, subreddit scope, minute chance block, prefilter obs >= 2, 3-core,
+the 50-accounts-per-second cap. Four additions, each forecast in docs/edison-upgrades-predictions.md (U2-U8) before
+it is built:
+1. **More copies.** Nine shuffled copies instead of one: seconds re-drawn within the minute, seeds 1-9. v3's
+   chance model is the minute, so the minute copy is its matched decoy (June's single copy was minute seed 1).
+2. **Cut grid and an FDR cut.** The per-pair edge p (frozen 1e-3 in June) gets a grid:
+   5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10. At each grid value the flags are the 3-core of
+   the edges with p below it. Decoy FDR(t) = mean flagged accounts over the nine copies / real flagged accounts,
+   unique accounts (Elias & Gygi 2007's target-decoy idea, read Dec 7 via Gemini's methods batch). The
+   **FDR cut** is the loosest grid value with real flags >= 1 and FDR <= 0.10. The June rule (1e-3) is also
+   reported at 1e-3, for continuity.
+3. **Harder planted operations.** On top of v3's four scenarios and cross_sub_exact, three "lag" scenarios
+   (medium size: 1 operation, 30 accounts, 80 events per 7 days). In a lag event, the first member posts at the
+   event time and each other member posts a uniform whole number of seconds later, in [1, L]:
+   medium_lag3 (L = 3), medium_lag60 (L = 60), medium_lag300 (L = 300). v3 cannot see any of them except by chance
+   (same second only). That blindness is the point: U6 measures how much of a realistic mix v3 misses. Mean
+   recall for U6 is over all eight scenarios (small_exact, medium_exact, sparse_exact, medium_jitter5,
+   medium_lag3, medium_lag60, medium_lag300, cross_sub_exact), seeds 1-3, at the FDR cut.
+4. **Robustness grid (multiverse, Steegen et al. 2016, read Dec 7 via Gemini).** Nine points: chance block
+   {30, 60, 120 s} x core k {2, 3, 4}, each at the FDR cut found by the same rule within that point. A point hits
+   if P1 (recall >= 0.80 for small_exact and medium_exact) and P2 (recall >= 0.60 for sparse_exact) both hold there.
+   (60 s, k 3) is v3.1 itself.
+5. **Dump gap audit** (Gaffney & Matias 2018: about 1% of comments missing per month in the 2016-17 Pushshift
+   corpus; read Dec 7 via Gemini). It runs on the raw monthly file before the file is deleted, and needs no
+   usernames. Comment IDs are base-36 numbers that Reddit gives out in rising order. Per clock hour (by
+   created_utc), it records:
+   - comments present;
+   - the lowest and highest ID;
+   - the IDs missing between consecutive present IDs (in ID order, assigned to the hour of the lower ID).
+
+   An hour is a **flagged outage** if either:
+   - its missing share (missing / (present + missing)) is above max(0.05, 3 x the month's median hourly missing
+     share); or
+   - its comment count is below 0.5 x the median of the same hour-of-week in that month.
+
+   It reports the share of the month's comments that fall in flagged outages (U5), every flagged hour, and the
+   month's overall missing-ID share. If an outage hour holds planted-event times, that is noted. Nothing is
+   dropped from the scoring run because of the audit; it is context for the results.
+
+Scoring-month needs: the May 2026 comments file (about 48 GB) needs the owner's yes and enough free disk (C: had
+42 GB free on Dec 8, short of the ~54 GB needed). A predictions file for v3.1 is drafted, reviewed by a fresh
+clone and frozen before May is read. It also needs the U2-U8 field names. The code is built and checked first on
+September (the development month): synthetic tests first, then a September week.
+
+### 19B. Track B: "v4j", community detection for the group-level 10-second test (development only)
+v4i's 3-core of candidate edges was one 224k-account component on the September week (section 18). v4j keeps
+v4i's steps 1-3 (pairs within 10 s, lambda, candidate edges) and the 3-core. It then splits the core into
+communities with the Leiden algorithm, optimising the Constant Potts Model (CPM), weighted by obs.
+- Credit, Leiden: Traag, Waltman & van Eck 2019. Credit, CPM: Traag, Van Dooren & Nesterov 2011. Neither paper
+  has been read in this project; this is background knowledge. CPM is chosen because, unlike modularity, it has
+  no resolution limit, so it does not merge small groups inside a big network.
+- Community detection after filtering also follows Nizzoli et al. 2021, read in full Dec 7. Keller et al. 2020,
+  read in full Dec 7, found small per-operator clusters.
+
+Then v4i's step 5 (group Poisson tail) runs per community.
+
+**Step B1, measurement only, no pass/fail.** As section 18's lesson says, check real community sizes before fixing
+criteria. Use the September week (Sep 8-14, already development data; reuse dev_week4_v4i's saved edges). For CPM
+resolutions gamma in {0.5, 1, 2, 4, 8}, with seed 1, report:
+- community size distribution, for the real data and the nine copies;
+- for every planted run (small_exact, medium_jitter5 and the rest, three seeds): where planted accounts land, as
+  the share of planted accounts in communities of <= 500 accounts, and the planted share of their communities
+  (purity);
+- flags by cut and copies' flags by cut (v4i's grid and cut rule).
+
+Aggregate numbers only. Output: sitewide/dev_week5_v4j_measure.
+
+**Step B2.** Only after B1 is read: a dated addendum fixes gamma, the pass criteria (with reachability checked
+against both the planting arithmetic and B1's real community sizes) and the run (a September month). Then the
+run. If B1 shows that no gamma separates planted groups (planted share in communities <= 500 below 0.8 for
+small_exact at every gamma), track B stops and the ledger records why.

@@ -1271,6 +1271,357 @@ class V31Constants(unittest.TestCase):
         self.assertEqual(old["VERSION"], 4)
 
 
+@unittest.skipIf(np is None, "numpy not installed")
+class V31(unittest.TestCase):
+    """Design section 19A (Dec 8 2026): v3.1 (nine minute copies, edge-p grid with a decoy-FDR cut, lag plants, 3 x 3
+    robustness grid). sw_run.py (frozen for June) must give the same numbers where the two overlap."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.S, cls.SP, cls.SR, cls.RUN, cls.SSP, cls.SWC, cls.ST1, cls.MIN2, cls.RR = mods()
+        import sw_v31
+        cls.V = sw_v31
+        cls.C = cls.S.load_constants()
+
+    def _days(self, g, t, u):
+        day = t // DAY
+        return [(int(d), g[day == d], t[day == d], u[day == d]) for d in np.unique(day)]
+
+    def _rows(self, seed, n=6000, days=3, n_acc=120, n_sub=4, events=150, busy=False):
+        """Random rows plus same-second co-posting by accounts 0-9 (2-3 per event), some at half-minute and
+        two-minute edges, and (if busy) 45 accounts sharing two seconds in subreddit 0."""
+        rng = np.random.default_rng(seed)
+        t = T0 + rng.integers(0, days * DAY, n)
+        g = rng.choice(n_sub, n)
+        u = 10 + (rng.pareto(1.1, n) * 10).astype(np.int64) % (n_acc - 10)
+        G, T, U = [g], [t], [u]
+        for e in range(events):
+            tt = int(T0 + rng.integers(0, days * DAY))
+            if e % 3 == 0:
+                tt -= tt % 120 - 119 if e % 2 else tt % 30 - 29    # the last second of a 2-minute / 30-s block
+            mem = rng.choice(10, int(rng.integers(2, 4)), replace=False)
+            G.append(np.full(mem.size, int(rng.integers(n_sub)))); T.append(np.full(mem.size, tt)); U.append(mem)
+        if busy:
+            for tt in (T0 + 5000, T0 + 9000):
+                G.append(np.zeros(45, np.int64)); T.append(np.full(45, tt)); U.append(np.arange(20, 65))
+        return tuple(np.concatenate(x).astype(np.int64) for x in (G, T, U))
+
+    def _table(self, g, t, u, n_acc, n_sub, m1_days=4):
+        days = self._days(g, t, u)
+        return self.V.dataset_table(self.C, lambda: iter(days), n_acc, n_sub, T0, T0 + m1_days * DAY,
+                                    np.bincount(u, minlength=n_acc), tempfile.mkdtemp())
+
+    # ------------------------------------------------------------ planted rows
+    def _plant_inputs(self, seed=1):
+        rng = np.random.default_rng(seed)
+        times = {s: np.sort(T0 + rng.integers(0, 30 * DAY, 400)).astype(np.int64) for s in range(6)}
+        return times, np.arange(6), np.array([0, 2, 4])
+
+    def test_plant_rows_byte_identical_to_sw_run(self):
+        """Every existing scenario (v3, v4 and cross) and seed: the same rows, dtypes and random-stream state."""
+        C = self.C
+        times, elig, home = self._plant_inputs()
+        n = 0
+        for scen in tuple(C.V4_SCENARIOS) + tuple(C.CROSS_SUB_SCENARIOS):
+            for seed in C.PLANT_SEEDS:
+                for m1 in (T0 + 30 * DAY, T0 + 20 * DAY):
+                    r1 = np.random.Generator(np.random.PCG64(np.random.SeedSequence([100 + seed, 7])))
+                    r2 = np.random.Generator(np.random.PCG64(np.random.SeedSequence([100 + seed, 7])))
+                    a = self.RUN.plant_rows(C, r1, scen, home, elig, times, 30, 1000, T0, m1)
+                    b = self.V.plant_rows(C, r2, scen, home, elig, times, 30, 1000, T0, m1)
+                    for x, y in zip(a[:3], b[:3]):
+                        self.assertEqual(x.dtype, y.dtype)
+                        self.assertEqual(x.tobytes(), y.tobytes(), scen)
+                    self.assertEqual(a[3], b[3])
+                    self.assertEqual(r1.bit_generator.state, r2.bit_generator.state)
+                    n += 1
+        self.assertEqual(n, 7 * 3 * 2)
+
+    def test_lag_mode(self):
+        C = self.C
+        times, elig, home = self._plant_inputs(2)
+        for scen in C.V31_LAG_SCENARIOS:
+            L = scen[5]
+            rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([101, 0, 0, 0, 1])))
+            G, T, U, n_after, ev_t, ev_k = self.V.plant_rows(C, rng, scen, home, elig, times, 30, 1000,
+                                                             T0 - 10 * DAY, T0 + 60 * DAY)
+            self.assertEqual(n_after, 1030)
+            self.assertEqual(ev_t.size, round(80 * 30 / 7))
+            off, delays = 0, []
+            for t0, k in zip(ev_t.tolist(), ev_k.tolist()):
+                self.assertTrue(2 <= k <= 4)
+                self.assertEqual(int(T[off]), t0)                       # the first member at the event time
+                d = T[off + 1:off + k] - t0
+                self.assertTrue(((d >= 1) & (d <= L)).all(), (L, d))
+                self.assertEqual(len(set(G[off:off + k].tolist())), 1)  # one home subreddit
+                self.assertIn(int(G[off]), home.tolist())
+                self.assertEqual(len(set(U[off:off + k].tolist())), k)  # distinct members
+                delays += d.tolist()
+                off += k
+            self.assertEqual((min(delays), max(delays)), (1, L) if L <= 60 else (min(delays), max(delays)))
+            self.assertLess(abs(np.mean(delays) - (L + 1) / 2), 0.15 * L + 0.5)
+            self.assertEqual(G.size - off, off // 30 * 30)               # solo comments as in plant_rows
+            # office hours, weekdays
+            self.assertTrue(all((x // DAY + 3) % 7 < 5 and 9 <= (x % DAY) // 3600 < 18 for x in ev_t.tolist()))
+
+    def test_plant_runs_v31_reuse_june_runs(self):
+        C = self.C
+        rng = np.random.default_rng(4)
+        cen = {"hashes": np.arange(1, 500, dtype=np.uint64), "subs": np.arange(1, 40, dtype=np.uint64),
+               "sub_n": rng.integers(200, 5000, 39)}
+        runs, elig = self.V.plant_runs_v31(C, cen)
+        base, elig0 = self.RUN.plant_runs_spec(C, cen)
+        base = [r for r in base if r["test"] == "v3"]
+        self.assertTrue(np.array_equal(elig, elig0))
+        self.assertEqual(len(runs), 24)
+        self.assertEqual(len(base), 15)
+        for a, b in zip(runs[:15], base):
+            self.assertEqual((a["scenario"], a["seed"]), (b["scenario"], b["seed"]))
+            self.assertTrue(np.array_equal(a["home"], b["home"]))
+            self.assertEqual(a["rng"].bit_generator.state, b["rng"].bit_generator.state)
+        self.assertEqual([r["scenario"][0] for r in runs[15:]], [s[0] for s in C.V31_LAG_SCENARIOS for _ in range(3)])
+        firsts = [r["rng"].integers(1 << 62) for r in runs]
+        self.assertEqual(len(set(firsts)), 24)                         # every run its own stream
+        for r in runs[15:]:
+            self.assertEqual(r["home"].size, C.PLANT_HOME_SUBS)
+            self.assertTrue(np.isin(r["home"], elig).all())
+
+    # ------------------------------------------------------------ pairs and chance
+    def test_pass1_and_block_sums_by_brute_force(self):
+        C, V, SP = self.C, self.V, self.SP
+        g, t, u = self._rows(1)
+        n_acc, n_sub = 120, 4
+        tab = self._table(g, t, u, n_acc, n_sub)
+        k, c = SP.count_keys(SP.second_pair_keys(g, t, u, 50)[0])
+        m = c >= 2
+        self.assertTrue(np.array_equal(SP.pair_key(tab["lo"], tab["hi"]), k[m]))
+        self.assertTrue(np.array_equal(tab["obs"], c[m]))
+        self.assertEqual(int(tab["meta"][0]), k.size)
+        self.assertGreater(tab["lo"].size, 20)
+        for b in C.V31_GRID_BLOCKS_S:
+            S = tab[f"S0_{b}"]
+            for j in range(tab["lo"].size):
+                a, bb = int(tab["lo"][j]), int(tab["hi"][j])
+                ref = 0
+                for s in range(n_sub):
+                    ba = t[(g == s) & (u == a)] // b
+                    bq = t[(g == s) & (u == bb)] // b
+                    ref += int((ba[:, None] == bq[None, :]).sum())
+                self.assertEqual(int(S[j]), ref, (b, j))
+        # at 60 s, lambda is June's lam_minute, to the last bit
+        P3 = SP._profiles(g, t, u, 60, n_acc, np.unique(np.concatenate([tab["lo"], tab["hi"]])))
+        self.assertTrue(np.array_equal(tab["S0_60"] / 60, SP.lam_minute(P3, tab["lo"], tab["hi"])))
+        self.assertFalse(np.array_equal(tab["S0_30"], tab["S0_60"]))
+        self.assertFalse(np.array_equal(tab["S0_120"], tab["S0_60"]))
+
+    def test_repeated_block_across_day_files_refused(self):
+        g = np.array([0, 0, 0, 0]); u = np.array([0, 1, 0, 1])
+        t = np.array([T0 + 10, T0 + 10, T0 + 20, T0 + 20])
+        days = [(0, g[:2], t[:2], u[:2]), (1, g[2:], t[2:], u[2:])]
+        with self.assertRaises(ValueError):
+            self.V.block_sums(self.C, days, 2, 1, T0, T0 + DAY, np.array([0]), np.array([1]), np.array([2, 2]))
+
+    def test_main_point_equals_june_v3(self):
+        """(60 s, k 3) at edge p 1e-3 flags exactly what June's v3 flags, on real rows and on a minute copy."""
+        C, V = self.C, self.V
+        gi = list(C.V31_EDGE_P_GRID).index(1e-3)
+        for seed in (1, 2):
+            g, t, u = self._rows(seed, events=120)
+            cen = {"hashes": np.arange(1, 121, dtype=np.uint64) * np.uint64(7919),
+                   "subs": np.arange(1, 5, dtype=np.uint64) * np.uint64(104729)}
+            copy = [(d,) + self.RUN.null_rows(a, b, c, cen, "minute", 1) for d, a, b, c in self._days(g, t, u)]
+            G, T, U = (np.concatenate([x[i] for x in copy]) for i in (1, 2, 3))
+            for rows in ((g, t, u), (G, T, U)):
+                sc = V.score_table(C, self._table(*rows, 120, 4), groups=True)
+                nodes, comps, _ = self.SP.v3_flag_cores(*rows, C, 120)
+                self.assertEqual(sc["b60_k3"]["flagged"][gi], nodes.size)
+                self.assertEqual(sc["b60_k3"]["groups"][gi], comps[:10])
+            sc = V.score_table(C, self._table(g, t, u, 120, 4))
+            self.assertGreater(sc["b60_k3"]["flagged"][gi], 0)
+            for pk, r in sc.items():                                 # flags only shrink as t gets stricter
+                self.assertEqual(r["flagged"], sorted(r["flagged"], reverse=True), pk)
+            for b in C.V31_GRID_BLOCKS_S:                            # a 2-core holds a 3-core holds a 4-core
+                for i in range(len(C.V31_EDGE_P_GRID)):
+                    f = [sc[f"b{b}_k{k}"]["flagged"][i] for k in (2, 3, 4)]
+                    self.assertEqual(f, sorted(f, reverse=True))
+
+    def test_fdr_cut_rule_exact(self):
+        C, V = self.C, self.V
+        z = [0] * 11
+
+        def copies(sums):
+            return [list(sums)] + [z] * 8
+        real = [100, 50, 20, 10, 5, 4, 1, 1, 0, 0, 0]
+        rows = V.fdr_rows(C, real, copies([91, 45, 18, 0, 0, 0, 0, 0, 0, 0, 0]))
+        self.assertEqual([r["qualifies"] for r in rows],
+                         [False, True, True, True, True, True, True, True, False, False, False])
+        self.assertEqual(rows[1]["fdr"], 0.1)                        # exactly on the line qualifies
+        self.assertEqual(V.fdr_cut(rows), 2e-2)
+        self.assertIsNone(rows[8]["fdr"])
+        rows = V.fdr_rows(C, real, copies([91, 46, 19, 9, 5, 4, 1, 1, 0, 0, 0]))
+        self.assertEqual([r["qualifies"] for r in rows][:4], [False, False, False, True])
+        self.assertEqual(V.fdr_cut(rows), 5e-3)
+        self.assertIsNone(V.fdr_cut(V.fdr_rows(C, z, copies(z))))   # real 0 everywhere: no cut
+        self.assertIsNone(V.fdr_cut(V.fdr_rows(C, [1] * 11, copies([1] * 11))))
+
+    def test_plant_eval_equals_full_recount(self):
+        """The planted-run shortcut (home subreddits only) equals computing everything again, including real pairs
+        that fall below 2 when planted accounts push a second over the 50-account cap."""
+        C, V, SP = self.C, self.V, self.SP
+        rng = np.random.default_rng(8)
+        g, t, u = self._rows(9, n=9000, n_acc=200, n_sub=5, busy=True)
+        n_real, n_all, n_sub = 200, 215, 5
+        gp, tp, up = [], [], []
+        for e in range(60):
+            tt = int(t[rng.integers(t.size)])
+            sg = int(rng.choice([0, 2]))
+            for m in rng.choice(10, 3, replace=False):
+                gp.append(sg); tp.append(tt + (int(rng.integers(1, 4)) if e % 4 == 0 else 0)); up.append(n_real + int(m))
+        for j in range(10):                                         # 45 + 10 accounts > 50: the busy second drops
+            gp.append(0); tp.append(T0 + 5000); up.append(n_real + 5 + j)
+        gp, tp, up = (np.array(x, np.int64) for x in (gp, tp, up))
+        real = self._table(g, t, u, n_real, n_sub)
+        days = self._days(g, t, u)
+        H = np.isin(np.arange(n_sub), [0, 2])
+        hd = [(d, gg[H[gg]], tt[H[gg]], uu[H[gg]]) for d, gg, tt, uu in days]
+        ev = V.plant_eval(C, hd, (gp, tp, up), n_real, n_all, n_sub, T0, T0 + 4 * DAY, real)
+        G, T, U = np.concatenate([g, gp]), np.concatenate([t, tp]), np.concatenate([u, up])
+        full = self._table(G, T, U, n_all, n_sub)
+        self.assertTrue((full["hi"] >= n_real).any())
+        k1 = SP.pair_key(ev["lo"], ev["hi"])
+        o = np.argsort(k1)
+        self.assertTrue(np.array_equal(k1[o], SP.pair_key(full["lo"], full["hi"])))
+        for f in ["obs"] + [f"S0_{b}" for b in C.V31_GRID_BLOCKS_S]:
+            self.assertTrue(np.array_equal(np.asarray(ev[f])[o], full[f]), f)
+        busy = (real["lo"] >= 20) & (real["hi"] < 65) & (real["lo"] < 65)
+        self.assertGreater(int(busy.sum()), 500)                    # the busy pairs were real candidates ...
+        kf = set(SP.pair_key(full["lo"], full["hi"]).tolist())
+        self.assertLess(sum(int(x) in kf for x in SP.pair_key(real["lo"][busy], real["hi"][busy])), 50)  # ... and fell
+        s1 = V.score_table(C, ev, n_real=n_real)
+        s2 = V.score_table(C, full, n_real=n_real)
+        self.assertEqual(s1, s2)
+        self.assertGreater(s1["b60_k3"]["planted"][0], 0)
+
+    # ------------------------------------------------------------ driver
+    def _write_month(self, d, rng, start, days=6, n_acc=1500, n_sub=12, group=True):
+        os.makedirs(os.path.join(d, "acts"))
+        hashes = rng.integers(1, 2**63, n_acc + 8, dtype=np.int64).astype(np.uint64)
+        subs = rng.integers(1, 2**63, n_sub, dtype=np.int64).astype(np.uint64)
+        for dd in range(days):
+            n = 9000
+            t = start + dd * DAY + rng.integers(0, DAY, n)
+            a = hashes[(rng.pareto(1.0, n) * 40).astype(np.int64) % n_acc]
+            s = subs[rng.choice(n_sub, n, p=np.arange(n_sub, 0, -1) / np.arange(n_sub, 0, -1).sum())]
+            fl = np.where(rng.random(n) < 0.05, 1, 0).astype(np.uint16)
+            a[rng.random(n) < 0.03] = 0
+            if group:                                   # a real group: accounts 1500-1507 co-post in one second
+                ev_t = start + dd * DAY + rng.integers(0, DAY, 8)
+                for tt in ev_t:
+                    mem = hashes[n_acc - 8 + rng.choice(8, 3, replace=False)]
+                    t = np.concatenate([t, np.full(3, tt)]); a = np.concatenate([a, mem])
+                    s = np.concatenate([s, np.full(3, subs[0])]); fl = np.concatenate([fl, np.zeros(3, np.uint16)])
+                n = t.size
+            o = np.lexsort((t, s))
+            np.savez(os.path.join(d, "acts", time_name(start + dd * DAY) + ".npz"),
+                     t=t[o].astype(np.uint32), a=a[o], s=s[o], th=np.zeros(n, np.uint64), fl=fl[o])
+        return hashes, subs
+
+    def test_driver_end_to_end_matches_sw_run(self):
+        C = self.C
+        rng = np.random.default_rng(9)
+        d = tempfile.mkdtemp()
+        try:
+            T9 = 1788220800                                            # 2026-09-01 (development-only month)
+            hashes, subs = self._write_month(d, rng, T9)
+            ref = self.RUN.main([d, os.path.join(d, "work_run"), os.path.join(d, "run.json"), "2026-09"])
+            out = os.path.join(d, "out", "out.json")
+            res = self.V.main([d, os.path.join(d, "work"), out, "2026-09"])
+            self.assertTrue(os.path.exists(os.path.join(d, "out", "STATUS.txt")))
+            self.assertEqual(len(res["datasets"]), 10)
+            self.assertEqual(len(res["planted"]), 24)
+            self.assertEqual(len(res["robustness_points"]), 9)
+            gi = list(C.V31_EDGE_P_GRID).index(1e-3)
+            main = res["robustness_points"]["b60_k3"]["by_edge_p"][gi]
+            # the same numbers as the frozen June driver where they overlap
+            self.assertEqual(main["real_flagged"], ref["v3"]["real"]["accounts_flagged"])
+            self.assertEqual(main["copies_flagged"][0], ref["v3"]["null_minute_1"]["accounts_flagged"])
+            for name in ("real", "null_minute_1"):
+                self.assertEqual(res["datasets"][name]["pairs_kept_min_obs"], ref["v3"][name]["pairs_kept_prefilter"])
+                self.assertEqual(res["datasets"][name]["pairs_with_any_shared_second"],
+                                 ref["v3"][name]["pairs_with_any_shared_second"])
+            old = [p for p in ref["planted"] if p["test"] == "v3"]
+            self.assertEqual(len(old), 15)
+            for p in old:
+                q = [x for x in res["planted"] if (x["scenario"], x["seed"]) == (p["scenario"], p["seed"])]
+                self.assertEqual(len(q), 1)
+                q = q[0]
+                self.assertEqual((q["planted_accounts"], q["planted_comments"]),
+                                 (p["planted_accounts"], p["planted_comments"]))
+                self.assertEqual(q["points"]["b60_k3"]["planted"][gi], p["edge_p"]["planted_flagged"], p["scenario"])
+                self.assertEqual(q["points"]["b60_k3"]["real"][gi], p["edge_p"]["real_flagged"], p["scenario"])
+            se = [x for x in res["planted"] if x["scenario"] == "small_exact"]
+            self.assertTrue(all(x["points"]["b60_k3"]["planted"][gi] > 0 for x in se))
+            self.assertEqual(res["v31"]["june_rule"]["recall"]["small_exact"]["per_seed_flagged"],
+                             [x["points"]["b60_k3"]["planted"][gi] for x in se])
+            lag = [x for x in res["planted"] if x["scenario"].startswith("medium_lag")]
+            self.assertEqual(len(lag), 9)
+            self.assertTrue(all(x["events"] == round(80 * 6 / 7) for x in lag))
+            self.assertEqual(sorted(res["v31"]["recall_by_edge_p"]), sorted(C.V31_U6_SCENARIOS))
+            self.assertIn(res["robustness"]["points_hit"], range(10))
+            self.assertEqual(res["gap_audit"], "not given")
+            # the real group is flagged and the copies are not: a cut exists and the at-cut numbers are filled in
+            self.assertGreaterEqual(main["real_flagged"], 8)
+            self.assertEqual(main["copies_flagged"], [0] * 9)
+            cut = res["v31"]["fdr_cut"]
+            self.assertIn(cut, C.V31_EDGE_P_GRID)
+            self.assertGreaterEqual(cut, 1e-3)
+            pt = res["robustness_points"]["b60_k3"]
+            self.assertEqual(pt["fdr_cut"], cut)
+            ci = list(C.V31_EDGE_P_GRID).index(cut)
+            self.assertTrue(pt["by_edge_p"][ci]["qualifies"])
+            self.assertTrue(all(not r["qualifies"] for r in pt["by_edge_p"][:ci]))
+            self.assertEqual(res["v31"]["U2_real_flagged_at_fdr_cut"], pt["by_edge_p"][ci]["real_flagged"])
+            self.assertEqual(res["v31"]["U6_runs"], 24)
+            from fractions import Fraction
+            u6 = sum(Fraction(x["points"]["b60_k3"]["planted"][ci], x["planted_accounts"]) for x in res["planted"]) / 24
+            self.assertEqual(res["v31"]["U6_mean_recall_exact"], f"{u6.numerator}/{u6.denominator}")
+            rec = pt["at_fdr_cut"]["recall"]
+            for line_set, key in ((C.V31_P1, "P1"), (C.V31_P2, "P2")):
+                want = all(Fraction(rec[s]["mean_recall_exact"]) >= Fraction(str(v)) for s, v in line_set)
+                self.assertEqual(pt[key], want)
+            self.assertEqual(pt["hit"], pt["P1"] and pt["P2"])
+            self.assertEqual(res["robustness"]["points_hit"],
+                             sum(1 for x in res["robustness_points"].values() if x["hit"]))
+            with open(out, encoding="utf-8") as fh:
+                text = fh.read()
+            for h in list(hashes[:200]) + list(subs):
+                self.assertNotIn(str(int(h)), text)
+                self.assertNotIn(format(int(h), "x"), text)
+            # a rerun reuses the cached stages and gives the same numbers
+            res2 = self.V.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out2.json"), "2026-09"])
+            for k in ("datasets", "robustness_points", "robustness", "v31", "planted"):
+                self.assertEqual(json.dumps(res2[k], sort_keys=True), json.dumps(res[k], sort_keys=True))
+            # gap audit given: every hour flagged -> every event hour counted
+            hrs = [{"hour_start_utc": T9 + 3600 * h} for h in range(30 * 24)]
+            gp = os.path.join(d, "gap.json")
+            with open(gp, "w", encoding="utf-8") as fh:
+                json.dump({"month": "2026-09", "flagged_hours": hrs}, fh)
+            res3 = self.V.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out3.json"), "2026-09", gp])
+            ga = res3["gap_audit"]["planted_events_in_flagged_hours"]
+            self.assertEqual(len(ga), 24)
+            self.assertTrue(all(x["event_hours_flagged"] > 0 for x in ga))
+            with open(gp, "w", encoding="utf-8") as fh:
+                json.dump({"month": "2026-08", "flagged_hours": hrs}, fh)
+            with self.assertRaises(SystemExit):                       # an audit of another month
+                self.V.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out4.json"), "2026-09", gp])
+            for m in ("2026-06", "2026-05", "2026-11"):               # not development-only, not frozen
+                with self.assertRaises(SystemExit):
+                    self.V.main([d, os.path.join(d, "work_x"), os.path.join(d, "x.json"), m])
+            self.assertFalse(os.path.exists(os.path.join(d, "work_x")))
+        finally:
+            shutil.rmtree(d)
+
+
 def time_name(t):
     import time
     return time.strftime("%Y-%m-%d", time.gmtime(t))

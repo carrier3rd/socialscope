@@ -1622,6 +1622,188 @@ class V31(unittest.TestCase):
             shutil.rmtree(d)
 
 
+try:
+    import orjson  # noqa: F401
+except ImportError:  # pragma: no cover
+    orjson = None
+
+
+@unittest.skipIf(np is None or zstandard is None or orjson is None, "numpy, zstandard or orjson not installed")
+class GapAudit(unittest.TestCase):
+    """Design section 19A item 5 (Dec 8 2026): sw_gap_audit.py on a fake monthly comments file, checked against a
+    plain-Python count; resume after a killed run; the worker pool gives the same numbers; no author in the output."""
+
+    M0 = 1780272000                                   # 2026-06-01 00:00 UTC (synthetic times only)
+
+    @classmethod
+    def setUpClass(cls):
+        mods()
+        import sw_gap_audit
+        cls.A = sw_gap_audit
+        cls.d = tempfile.mkdtemp()
+        cls.src, cls.rows, cls.extra = cls._write_dump(os.path.join(cls.d, "RC_2026-06.zst"))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d)
+
+    @classmethod
+    def _write_dump(cls, path):
+        """30 days x 24 hours; IDs rise with time from just below a chunk edge. Hour 100 loses 40% of its IDs,
+        hour 200 has 10 comments, hour 300 none, hours 400-401 lose exactly 4% (under the 5% floor); about 1% lost elsewhere.
+        Plus repeated lines, lines from outside the month, bad lines and a nested "id" key."""
+        import zstandard as Z
+        rnd = random.Random(11)
+        nid = (3 << 24) - 700
+        rows, lines = [], []
+        for h in range(720):
+            n = {200: 10, 300: 0, 400: 50, 401: 50}.get(h, 40 + rnd.randrange(20))
+            drop = {100: 0.4}.get(h, 0.01)
+            for j in range(n):
+                t = cls.M0 + 3600 * h + j * 3600 // max(n, 1)
+                if h in (400, 401):
+                    keep = j not in (10, 30)                # exactly 2 of 50 missing: 4%
+                elif h == 100 and 5 <= j < 13:
+                    keep = False                            # the month's longest gap: 8 IDs
+                else:
+                    keep = j == 0 or rnd.random() >= drop   # an hour's first ID is never dropped
+                if keep:
+                    rows.append((nid, t))
+                nid += 1
+        def b36(x):
+            s = ""
+            while x:
+                x, r = divmod(x, 36)
+                s = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + s
+            return s
+        for i, t in rows:
+            d = {"author": "SomeUserName123", "subreddit": "examplesub", "body": 'he said "id":"zz" here',
+                 "created_utc": t, "id": b36(i), "media_metadata": {"abc": {"id": "zzzzzzz", "e": "Image"}}}
+            if i % 7 == 0:
+                d["created_utc"] = str(t)              # string times occur in dumps
+            lines.append(json.dumps(d))
+        for i, t in rows[5000:5005]:                   # repeated lines
+            lines.append(json.dumps({"id": b36(i), "created_utc": t, "author": "SomeUserName123"}))
+        lines.append(json.dumps({"id": b36(10 ** 9), "created_utc": cls.M0 - 5, "author": "SomeUserName123"}))
+        lines.append(json.dumps({"id": b36(1), "created_utc": cls.M0 + 30 * DAY, "author": "SomeUserName123"}))
+        lines += ["not json", json.dumps({"created_utc": cls.M0 + 10}), json.dumps({"id": "a_b", "created_utc": 1})]
+        raw = ("\n".join(lines) + "\n").encode("utf-8")
+        with open(path, "wb") as fh:
+            fh.write(Z.ZstdCompressor(level=3).compress(raw))
+        return path, rows, {"dups": 5, "outside": 2, "bad": 3}
+
+    def _expected(self):
+        """Plain-Python reference for every hourly number and flag."""
+        import datetime
+        import statistics
+        from fractions import Fraction
+        first = {}
+        for i, t in self.rows:
+            first.setdefault(i, t)
+        ids = sorted(first)
+        hour = {i: (first[i] - self.M0) // 3600 for i in ids}
+        present = [0] * 720
+        missing = [0] * 720
+        for i in ids:
+            present[hour[i]] += 1
+        for a, b in zip(ids, ids[1:]):
+            missing[hour[a]] += b - a - 1
+        shares = [Fraction(missing[h], present[h] + missing[h]) if present[h] + missing[h] else None
+                  for h in range(720)]
+        thr = max(Fraction(1, 20), 3 * statistics.median([s for s in shares if s is not None]))
+        how = [datetime.datetime.fromtimestamp(self.M0 + 3600 * h, datetime.timezone.utc) for h in range(720)]
+        how = [x.weekday() * 24 + x.hour for x in how]
+        flags = []
+        for h in range(720):
+            same = [present[k] for k in range(720) if how[k] == how[h]]
+            fm = shares[h] is not None and shares[h] > thr
+            fc = present[h] < Fraction(1, 2) * statistics.median(same)
+            flags.append((fm, fc))
+        return present, missing, flags, how
+
+    def _run(self, name, **kw):
+        out = os.path.join(self.d, name, "out.json")
+        res = self.A.audit(self.src, os.path.join(self.d, name, "work"), out, "2026-06", **kw)
+        with open(out, encoding="utf-8") as fh:
+            return res, fh.read()
+
+    def test_counts_and_flags_equal_plain_count(self):
+        res, text = self._run("plain")
+        present, missing, flags, how = self._expected()
+        self.assertEqual([h["present"] for h in res["hours"]], present)
+        self.assertEqual([h["missing"] for h in res["hours"]], missing)
+        self.assertEqual([(h["flag_missing_share"], h["flag_low_count"]) for h in res["hours"]], flags)
+        self.assertEqual([h["hour_of_week"] for h in res["hours"]], how)
+        self.assertEqual((res["repeated_ids"], res["comments_outside_month"], res["bad_lines"]),
+                         (self.extra["dups"], self.extra["outside"], self.extra["bad"]))
+        self.assertEqual(res["lines"], len(self.rows) + 5 + 2 + 3)
+        by_h = {}
+        for i, t in self.rows:
+            by_h.setdefault((t - self.M0) // 3600, []).append(i)
+        for h in (0, 100, 719):
+            self.assertEqual((res["hours"][h]["id_min"], res["hours"][h]["id_max"]), (min(by_h[h]), max(by_h[h])))
+        self.assertIsNone(res["hours"][300]["id_min"])
+        f = {h["hour_start_utc"] for h in res["flagged_hours"]}
+        self.assertIn(self.M0 + 3600 * 100, f)                     # 40% missing
+        self.assertIn(self.M0 + 3600 * 200, f)                     # 10 comments
+        self.assertIn(self.M0 + 3600 * 300, f)                     # none at all
+        self.assertTrue(res["hours"][100]["flag_missing_share"] and not res["hours"][100]["flag_low_count"])
+        self.assertTrue(res["hours"][200]["flag_low_count"] and not res["hours"][200]["flag_missing_share"])
+        self.assertFalse(res["hours"][400]["flagged"] or res["hours"][401]["flagged"])   # under the 5% floor
+        self.assertEqual(res["flagged_hour_count"], sum(1 for a, b in flags if a or b))
+        inflag = sum(p for p, (a, b) in zip(present, flags) if a or b)
+        self.assertEqual(res["comments_in_flagged_hours"], inflag)
+        self.assertEqual(res["U5_share_exact"], str(__import__("fractions").Fraction(inflag, sum(present))))
+        self.assertAlmostEqual(res["missing_share_overall"], sum(missing) / (sum(missing) + sum(present)), places=6)
+        gl = []                                                    # exact top ten: size desc, lower ID asc
+        srt = sorted({i for i, _ in self.rows})
+        hr = {}
+        for i, t in self.rows:
+            hr.setdefault(i, (t - self.M0) // 3600)
+        for a, b in zip(srt, srt[1:]):
+            if b - a > 1:
+                gl.append((-(b - a - 1), a))
+        gl = sorted(gl)[:10]
+        self.assertEqual([(g["size"], g["after_id"], g["hour_start_utc"]) for g in res["largest_gaps"]],
+                         [(-s, a, self.M0 + 3600 * hr[a]) for s, a in gl])
+        self.assertGreaterEqual(res["largest_gaps"][0]["size"], 8)
+        self.assertEqual(res["largest_gaps"][0]["hour_start_utc"], self.M0 + 3600 * 100)
+        self.assertEqual(res["comments_present"], len({i for i, _ in self.rows}))
+        for s in ("SomeUserName123", "examplesub", "Image", "zzzzzzz"):
+            self.assertNotIn(s, text)
+        self.assertEqual(res["fields_read"], ["id", "created_utc"])
+        self.assertTrue(os.path.exists(os.path.join(self.d, "plain", "STATUS.txt")))
+
+    def test_resume_after_kill_gives_same_numbers(self):
+        ref, _ = self._run("ref", block=1 << 14)
+        with self.assertRaises(self.A._Stop):
+            self._run("kill", block=1 << 14, ckpt=1 << 16, _stop_after=3)
+        work = os.path.join(self.d, "kill", "work")
+        with open(os.path.join(work, "state.json"), encoding="utf-8") as fh:
+            s = json.load(fh)
+        self.assertFalse(s["done"])
+        self.assertGreater(s["consumed"], 0)
+        self.assertEqual([f for f in os.listdir(work) if f.startswith("ckpt_")], [s["dir"]])
+        res, _ = self._run("kill", block=1 << 14, ckpt=1 << 16)
+        for k in ("hours", "flagged_hours", "repeated_ids", "lines", "bad_lines", "comments_outside_month",
+                  "U5_share_exact", "largest_gaps"):
+            self.assertEqual(res[k], ref[k], k)
+        res2, _ = self._run("kill", block=1 << 14)                   # done: only the summary is redone
+        self.assertEqual(res2["hours"], ref["hours"])
+
+    def test_worker_pool_same_numbers(self):
+        ref, _ = self._run("ref2")
+        res, _ = self._run("pool", workers=2, block=1 << 15)
+        for k in ("hours", "repeated_ids", "lines", "bad_lines", "comments_outside_month"):
+            self.assertEqual(res[k], ref[k], k)
+
+    def test_hour_of_week_and_locked_month(self):
+        self.assertEqual(self.A.hour_of_week(0), 3 * 24)            # 1970-01-01 00:00 was a Thursday
+        self.assertEqual(self.A.hour_of_week(1780272000 // 3600), 0)  # 2026-06-01 00:00 was a Monday
+        with self.assertRaises(SystemExit):
+            self.A.audit(self.src, os.path.join(self.d, "x"), os.path.join(self.d, "x.json"), "2026-11")
+
+
 def time_name(t):
     import time
     return time.strftime("%Y-%m-%d", time.gmtime(t))

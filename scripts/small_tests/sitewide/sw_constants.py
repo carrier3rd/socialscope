@@ -15,9 +15,10 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 4                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+VERSION = 5                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
                                           # 3: V4F_/V4G_/V4H_/V4R_ added (design section 17, Dec 7 2026)
                                           # 4: V4I_ added (design section 18, Dec 7 2026)
+                                          # 5: V31_ added (design section 19A, Dec 8 2026)
 DRAFTED_ON = "2026-12-06"
 UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
 DESIGN = "docs/drafts/edison-sitewide-design.md"
@@ -97,6 +98,43 @@ V4I_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("hour", 1), ("hour", 
 V4I_PASS_RECALL = (("small_exact", 0.80), ("medium_jitter5", 0.50))   # mean planted recall over PLANT_SEEDS, >=
 V4I_PASS_SHARE_RATIO = 1.5                # real flags' share <= 1.5 x the share of all accounts in candidate edges
 V4I_MEGA_THREAD = 1000                    # threads with >= this many comments in the month
+# [SW v5, design section 19A, Dec 8 2026] v3.1, the upgrades for the next scoring month, written before any v3.1 code
+# exists or any data is read. v3 itself is unchanged (same second, subreddit scope, V3_MAX_ACCOUNTS_PER_SECOND,
+# CORE_K core); V3_PREFILTER_MIN_OBS (2 shared seconds) is a rule at every grid value (design 19A notes). Nothing
+# here is in the frozen June predictions; a v3.1 predictions file must freeze this version before a scoring month.
+# 1. nine shuffled copies: seconds re-drawn within the minute (sw_run.null_rows), seeds 1-9; minute seed 1 = June's
+V31_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("minute", 4), ("minute", 5), ("minute", 6),
+             ("minute", 7), ("minute", 8), ("minute", 9))
+# 2. per-pair edge p grid (loose to strict); flags at t = the CORE_K-core of edges with p < t. Decoy FDR(t) = mean
+# copy flags / real flags (unique accounts). FDR cut = the loosest grid value with real flags >= 1 and FDR <= line.
+V31_EDGE_P_GRID = (5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10)
+V31_FDR_LINE = 0.10
+V31_FDR_RULE = "loosest value in V31_EDGE_P_GRID with real flags >= 1 and decoy FDR <= V31_FDR_LINE"
+V31_JUNE_EDGE_P = 0.001                   # the June rule (= V3_EDGE_P), also reported for continuity
+# 3. harder planted operations: lag events (first member at the event time, each other member a uniform whole
+# number of seconds later in [1, L]; L in the jitter field). Seeds: SeedSequence([PLANT_SEED_BASE + seed, index in
+# V31_LAG_SCENARIOS, 0, 0, V31_LAG_SEED_TAG]); the other scenarios are June's v3 runs unchanged.
+V31_LAG_SCENARIOS = (
+    ("medium_lag3", 1, 30, 80, "lag", 3),
+    ("medium_lag60", 1, 30, 80, "lag", 60),
+    ("medium_lag300", 1, 30, 80, "lag", 300),
+)
+V31_LAG_SEED_TAG = 1
+V31_U6_SCENARIOS = ("small_exact", "medium_exact", "sparse_exact", "medium_jitter5", "medium_lag3", "medium_lag60",
+                    "medium_lag300", "cross_sub_exact")   # U6: mean recall over these x PLANT_SEEDS at the FDR cut
+# 4. robustness grid: chance block (seconds) x core k, each point at its own FDR cut; (60, 3) is v3.1 itself.
+V31_GRID_BLOCKS_S = (30, 60, 120)
+V31_GRID_CORE_K = (2, 3, 4)
+V31_MAIN_POINT = (60, 3)
+V31_P1 = (("small_exact", 0.80), ("medium_exact", 0.80))   # mean recall over PLANT_SEEDS, >=
+V31_P2 = (("sparse_exact", 0.60),)
+# months a v3.1 run may read besides development-only months: only months frozen by a v3.1 predictions file
+V31_FROZEN_MONTHS = ()
+# 5. dump gap audit: an hour is a flagged outage if missing / (present + missing) > max(floor, mult x the month's
+# median hourly missing share), or if present < ratio x the median present count of the same UTC hour of week.
+V31_GAP_MISSING_FLOOR = 0.05
+V31_GAP_MEDIAN_MULT = 3
+V31_GAP_HOUR_OF_WEEK_RATIO = 0.5
 
 # ---------------------------------------------------------------- ST-13 planted operations
 # (name, operations, accounts, events per 7 days, mode, jitter seconds) [E1]: same_second_pairs.SCENARIOS (v3) and

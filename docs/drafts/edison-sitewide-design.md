@@ -506,3 +506,43 @@ Both recall lines are reachable, unless the copies force the cut below about 1e-
 - giant components (count and sizes);
 - run time and peak memory.
 If v4i passes, it may go into a future scoring month's predictions; if it fails, the ledger records it.
+
+**Implementation notes (Dec 7 2026, ~22:30 EST, written before any v4i code touched real data).** Constants version 4
+(`V4I_*`); driver `scripts/small_tests/sitewide/sw_v4i.py` (refuses any month that is not development-only). Where
+the text above leaves a choice, the code does this:
+- *Comment pairs.* obs_ij is v4c's count (sw_pairs.window_pair_keys: comment pairs of two different accounts in
+  the same subreddit within 10 s; a comment with more than 50 earlier comments of its subreddit within 10 s adds
+  no pair), streamed day by day across midnight as v4c.
+- *lambda_ij in integers.* With S0 = sum over shared (subreddit, minute) of n_i x n_j and S1 = sum over (subreddit,
+  minute) of n_i x (n_j one minute earlier + n_j one minute later), lambda_ij = (1150 x S0 + 55 x S1) / 3600, which
+  is lam_hour's formula with window_probs(10, 60) (p_same = 1150/3600 = 0.319, p_adj = 55/3600). S0 and S1 are
+  exact integers summed day by day (a day's table also holds the neighbouring days' boundary minutes), so the
+  result does not depend on summation order. The edge rule obs >= 2 x lambda is compared exactly in integers:
+  3600 x obs >= 2 x (1150 x S0 + 55 x S1). Lambda_G = (1150 x sum S0 + 55 x sum S1) / 3600 over the group's edges.
+- *G's candidate edges* = the candidate edges left in the 3-core with both ends in G (every candidate edge between
+  two members of the core survives the core).
+- *Giant.* A component with more than 500 accounts (501 or more) is counted and its size reported; its p_G is not
+  computed and its accounts are never flagged, at any cut.
+- *p_G* = swcommon.poisson_sf_vec(X_G, Lambda_G) (values within 1e-9 of a grid cut recomputed with the plain
+  same_second_pairs.poisson_sf). Groups do not depend on the cut: the cut only thresholds p_G.
+- *Flags at a cut* = accounts in non-giant groups with p_G < cut (strict). Loosest cut = largest grid value.
+- *Decoy FDR at a cut* = mean over the nine copies of their flagged accounts / the real data's flagged accounts;
+  reported as undefined where the real data flags 0 (the copies' mean is still reported).
+- *Copies.* As section 17 (sw_run.null_rows hashing: account, subreddit, second, duplicate rank, seed; jitter
+  copies re-draw within the 30-s block). Each copy computes its own obs, lambda (its own minute profiles), edges,
+  core and groups from its own rows.
+- *Planted runs.* sw_run.plant_runs_spec's v4 runs and plant_rows unchanged (21 runs: six scenarios plus
+  cross_sub_exact, reported only), over the 30 day files (small_exact 129 events, medium_* 343). Exact
+  home-subreddit delta as section 8: a real pair's obs = real - real-in-home + (real+planted)-in-home and its
+  lambda is unchanged, so only the real candidate edges can stay edges (obs can only fall); pairs with a planted
+  account are new and their S0/S1 come from the month's minute profiles of the home subreddits (a planted account
+  posts nowhere else). Groups, p_G and flags are then recomputed on the whole post-planting graph. Tested equal to
+  a full recount.
+- *Recall* = planted accounts in flagged groups / planted accounts (a flagged group may also hold real accounts);
+  criterion 2's mean over seeds is an exact fraction. Real accounts flagged in each planted run are reported.
+- *Criterion 3.* Baseline = every account with at least one candidate edge (step 3, before the 3-core) in the real
+  data. Mega-threads = threads with >= 1,000 comments in the month (acts column th). Shares comment-weighted as in
+  section 17 (sw_v4redesign.share_counts), compared exactly in integers against 1.5 x the baseline share. If the
+  cut rule finds no cut, criteria 2 and 3 are not evaluated and v4i fails.
+- *Also reported (sanity, not pass/fail):* per data set the pairs seen, pairs with obs >= 2 and with obs >= 3 (the
+  latter comparable with v4c's candidate pairs), candidate edges, accounts in the 3-core, groups, giants.

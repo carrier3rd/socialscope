@@ -867,7 +867,7 @@ class V4I(unittest.TestCase):
 
     def test_constants_v4(self):
         C = self.C
-        self.assertEqual(C.VERSION, 4)
+        self.assertGreaterEqual(C.VERSION, 4)        # 5 since Dec 8 2026 (V31_ added; V4I_ unchanged)
         self.assertEqual((C.V4I_W, C.V4I_MAX_IN_WINDOW, C.V4I_BLOCK_S, C.V4I_MIN_OBS, C.V4I_LAMBDA_RATIO, C.V4I_GIANT),
                          (10, 50, 60, 2, 2, 500))
         self.assertEqual(len(C.V4I_CUT_GRID), 20)
@@ -1218,6 +1218,58 @@ class V4I(unittest.TestCase):
                 self.V.main([d, os.path.join(d, "work2"), os.path.join(d, "x.json"), "2026-06"])
         finally:
             shutil.rmtree(d)
+
+@unittest.skipIf(np is None, "numpy not installed")
+class V31Constants(unittest.TestCase):
+    """Design section 19A (Dec 8 2026): constants version 5 adds V31_ and changes nothing else."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.S = mods()[0]
+        cls.C = cls.S.load_constants()
+
+    def test_constants_v5(self):
+        C = self.C
+        self.assertEqual(C.VERSION, 5)
+        self.assertEqual(tuple(C.V31_NULLS), tuple(("minute", s) for s in range(1, 10)))
+        self.assertEqual(tuple(C.V31_EDGE_P_GRID), (5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10))
+        self.assertEqual(list(C.V31_EDGE_P_GRID), sorted(C.V31_EDGE_P_GRID, reverse=True))
+        self.assertEqual((C.V31_FDR_LINE, C.V31_JUNE_EDGE_P), (0.10, C.V3_EDGE_P))
+        self.assertEqual(tuple(C.V31_LAG_SCENARIOS), (("medium_lag3", 1, 30, 80, "lag", 3),
+                                                      ("medium_lag60", 1, 30, 80, "lag", 60),
+                                                      ("medium_lag300", 1, 30, 80, "lag", 300)))
+        self.assertEqual(tuple(C.V31_U6_SCENARIOS), ("small_exact", "medium_exact", "sparse_exact", "medium_jitter5",
+                                                     "medium_lag3", "medium_lag60", "medium_lag300", "cross_sub_exact"))
+        named = {s[0] for s in tuple(C.V3_SCENARIOS) + tuple(C.CROSS_SUB_SCENARIOS) + tuple(C.V31_LAG_SCENARIOS)}
+        self.assertEqual(named, set(C.V31_U6_SCENARIOS))
+        self.assertEqual((tuple(C.V31_GRID_BLOCKS_S), tuple(C.V31_GRID_CORE_K), tuple(C.V31_MAIN_POINT)),
+                         ((30, 60, 120), (2, 3, 4), (60, 3)))
+        self.assertEqual((tuple(C.V31_P1), tuple(C.V31_P2)),
+                         ((("small_exact", 0.80), ("medium_exact", 0.80)), (("sparse_exact", 0.60),)))
+        self.assertEqual(tuple(C.V31_FROZEN_MONTHS), ())
+        self.assertEqual((C.V31_GAP_MISSING_FLOOR, C.V31_GAP_MEDIAN_MULT, C.V31_GAP_HOUR_OF_WEEK_RATIO), (0.05, 3, 0.5))
+        for b in C.V31_GRID_BLOCKS_S:
+            self.assertEqual(DAY % b, 0)                    # no chance block crosses a day file
+
+    def test_earlier_constants_unchanged(self):
+        """Every name of constants version 4 (commit d4edc2f) keeps its value; only VERSION and V31_* are new."""
+        import subprocess
+        try:
+            old_src = subprocess.run(["git", "show", "d4edc2f:scripts/small_tests/sitewide/sw_constants.py"],
+                                     cwd=ROOT, capture_output=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("git history not available")
+        old = {}
+        exec(compile(old_src, "old_constants", "exec"), old)
+        new = {k: v for k, v in vars(self.C).items() if not k.startswith("__")}
+        for k, v in old.items():
+            if k.startswith("__") or k == "VERSION":
+                continue
+            self.assertEqual(new[k], v, k)
+        added = set(new) - set(old) - {"SHA256", "STAMP"}
+        self.assertTrue(added and all(k.startswith("V31_") for k in added), added)
+        self.assertEqual(old["VERSION"], 4)
+
 
 def time_name(t):
     import time

@@ -15,8 +15,9 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 3                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+VERSION = 4                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
                                           # 3: V4F_/V4G_/V4H_/V4R_ added (design section 17, Dec 7 2026)
+                                          # 4: V4I_ added (design section 18, Dec 7 2026)
 DRAFTED_ON = "2026-12-06"
 UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
 DESIGN = "docs/drafts/edison-sitewide-design.md"
@@ -76,6 +77,26 @@ V4R_CUT_RULE = "loosest cut in the variant's grid at which every one of its null
 V4R_PASS_RECALL = (("small_exact", 0.80), ("medium_jitter5", 0.50))   # mean planted recall over PLANT_SEEDS, >=
 V4R_PASS_SHARE_RATIO = 1.5                # real flags' share <= 1.5 x the share of all accounts in candidate pairs
 V4R_MEGA_THREAD = 1000                    # threads with >= this many comments in the period
+# [SW v4, design section 18, Dec 7 2026] v4i, a DEVELOPMENT-ONLY group-level 10-second test on a full month,
+# written before it runs. Pairs as v4c (subreddit scope, W = 10 s, busy cap 50); chance per pair from (subreddit,
+# minute) profiles (lam_hour's formula, window_probs(V4I_W, V4I_BLOCK_S)), each data set from its own rows; an edge
+# needs obs >= V4I_MIN_OBS and obs >= V4I_LAMBDA_RATIO x lambda; groups = connected components of the CORE_K-core;
+# a component of more than V4I_GIANT accounts is reported and never flagged; p_G = Poisson upper tail of
+# X_G = sum obs given Lambda_G = sum lambda over the group's edges; flagged = members of groups with p_G < cut.
+V4I_W = 10
+V4I_MAX_IN_WINDOW = 50
+V4I_BLOCK_S = 60
+V4I_MIN_OBS = 2
+V4I_LAMBDA_RATIO = 2
+V4I_GIANT = 500
+V4I_CUT_GRID = tuple(10.0 ** -k for k in range(3, 61, 3))   # 1e-3, 1e-6, ..., 1e-60
+V4I_CUT_RULE = "loosest cut in V4I_CUT_GRID at which every one of the nine null runs flags 0 accounts"
+V4I_JITTER_BLOCK_S = 30
+V4I_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("hour", 1), ("hour", 2), ("hour", 3),
+             ("jitter", 1), ("jitter", 2), ("jitter", 3))   # jitter: seconds re-drawn within V4I_JITTER_BLOCK_S
+V4I_PASS_RECALL = (("small_exact", 0.80), ("medium_jitter5", 0.50))   # mean planted recall over PLANT_SEEDS, >=
+V4I_PASS_SHARE_RATIO = 1.5                # real flags' share <= 1.5 x the share of all accounts in candidate edges
+V4I_MEGA_THREAD = 1000                    # threads with >= this many comments in the month
 
 # ---------------------------------------------------------------- ST-13 planted operations
 # (name, operations, accounts, events per 7 days, mode, jitter seconds) [E1]: same_second_pairs.SCENARIOS (v3) and

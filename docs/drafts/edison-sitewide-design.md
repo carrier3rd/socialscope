@@ -546,3 +546,22 @@ the text above leaves a choice, the code does this:
   cut rule finds no cut, criteria 2 and 3 are not evaluated and v4i fails.
 - *Also reported (sanity, not pass/fail):* per data set the pairs seen, pairs with obs >= 2 and with obs >= 3 (the
   latter comparable with v4c's candidate pairs), candidate edges, accounts in the 3-core, groups, giants.
+
+**Development observation, Dec 7 2026 (~22:45 EST); the month run was NOT launched.**
+- A one-week measurement run of v4i (Sep 8-14, sitewide/dev_week4_v4i; 2,791 s, peak 3.1 GB; obs >= 3 sanity counts
+  identical to dev_week3) showed a structural flaw in step 4 of the design.
+- The 3-core of candidate edges (obs >= 2 and obs >= 2 x lambda) is **one giant component of 224,378 accounts** in
+  the real week; the copies' cores are giants too (229k-304k).
+- Every in-core planted account of small_exact and medium_jitter5 (all seeds) sits inside the giant, which section
+  18 does not flag. Recall is therefore 0 at every cut; the only planted run flagged at all was medium_jitter10 seed
+  1 (9 accounts).
+- The week's cut rule gave 1e-24 (the jitter copies flag 14-44 accounts down to 1e-21).
+- A month has denser edges, so the giant would be the same or larger. The owner was told; the month run would only
+  confirm a known failure, so it was stopped.
+- **The flaw is the design's** (author: the main session): connected components of a k-core do not separate groups
+  in a busy, densely linked platform. A reachability check on real data's component sizes (not only on planted
+  arithmetic) would have caught it.
+- **Next if this track continues:** split candidate structure with community detection (as Nizzoli et al. 2021 did
+  after backbone filtering; Pacheco et al. 2021 second-hand). Real operations form small per-operator clusters
+  (Keller et al. 2020). Check real component and community sizes on a week before fixing any criteria.
+- Forecast U9 (docs/edison-upgrades-predictions.md) stays unscored: the frozen month test was not run.

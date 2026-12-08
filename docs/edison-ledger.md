@@ -76,6 +76,8 @@ two rhythm checks near chance, planted operations found at least as well as in d
 rule these three tests are now **kept**: they held on a month they never touched. What that does and does not
 mean is in `docs/edison-1-implications.md`. Next: a sitewide version, and checks against confirmed real cases.
 
+**Dec 7 2026: three more 10-second designs fail on the development week (design section 17).** v4f (30-s jitter), v4g (DeBot-style alignment) and v4h (disparity backbone) all have planted recall 0 at every cut. Cause: a planted pair co-posts ~2.2 (small) / ~0.6 (medium) times a week, under the variants' minimum of 3 per pair. The 10-second test stays out. A next design must count at group level or develop on a month, and must check that every pass line is reachable before fixing it. Forecast U1 missed (docs/edison-upgrades-results.md).
+
 ## Edison sitewide (June 2026, all of Reddit), scored Dec 7 2026
 Predictions frozen Dec 7 2026 (`docs/edison-sitewide-predictions.md`, fc775c6); results in `docs/edison-sitewide-results.md`. **6 of 6 HIT.**
 - ST-13 v3: planted recall small/medium/sparse exact 1.00 each; real flags 4 (one group) vs 0 in the copy.

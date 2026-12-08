@@ -458,3 +458,51 @@ v4f, v4g and v4h all FAIL; none is carried forward.**
 - **Lesson for any next 10-second design:** count at the group level (an account's co-postings with any member of
   a candidate group), not per pair. Or develop on a month, not a week. Check reachability of every pass line
   against the planted scenarios' arithmetic before fixing criteria.
+
+## 18. Addendum, Dec 7 2026 (~22:00 EST): v4i, a group-level 10-second test on a full month, written before it runs
+**Why.** Section 17's variants judged pairs one by one and needed >= 3 co-postings per pair. Rotating planted
+operations give a pair only ~2.2 / ~0.6 co-postings a week. A group's members together co-post hundreds of times. The
+owner (Dec 7): "try a group-level version on a full month". Development only, on **September 2026** (the
+development-only month), all comments sitewide. Nothing here touches June 2026 (scored) or any scoring month.
+
+**v4i definition.**
+1. Comment pairs within W = 10 s in the same subreddit. A comment with more than 50 earlier comments of its
+   subreddit within W adds no pair (v4c's busy cap).
+2. Chance per account pair: lambda_ij = sum over shared (subreddit, minute) cells of n_i x n_j x p_same, plus the
+   adjacent-minute term (lam_hour's formula with 60-s blocks, window_probs(10, 60): p_same = 0.319). Computed from
+   each data set's own rows (each copy its own profiles).
+3. Candidate edges: obs_ij >= 2 and obs_ij >= 2 x lambda_ij.
+4. Candidate groups: connected components of the 3-core of candidate edges. A component of more than 500 accounts is
+   reported ("giant") and not flagged (a stated blind spot).
+5. Group statistic: X_G = sum of obs over G's candidate edges; Lambda_G = sum of lambda over the same edges;
+   p_G = Poisson upper tail P(N >= X_G | Lambda_G). Using edges only biases chance upwards for any group; the copies
+   go through the same procedure and calibrate this.
+6. Flagged accounts = members of groups with p_G < cut. Cut grid 10^-k for k = 3, 6, ..., 60. Cut rule: the
+   loosest cut at which every copy flags 0 accounts.
+7. Copies (nine): seconds re-drawn within the minute (seeds 1-3), within the hour (seeds 1-3), within the 30-s
+   block (seeds 1-3), all with section 17's null_rows hashing.
+
+Planted operations: the same scenarios, seeds and planting code as v4c (sw_run.plant_rows), over 30 days.
+
+**Reachability, checked before fixing the criteria** (expected values; k uniform in {2,3,4}):
+- small_exact: 129 events, X_G ~ 429 co-postings vs Lambda_G ~ 137; log10 p_G ~ -88. Per pair ~9.5, so every pair
+  reaches obs >= 2; obs/lambda ~ 3.1 > 2.
+- medium_jitter5: 343 events (a +-5 s jitter keeps every pair within 10 s), X_G ~ 1,143 vs ~365; log10 p_G ~ -231.
+  Per pair ~2.6, so P(obs >= 2) ~ 0.74; each member keeps ~21 candidate edges, far above the 3-core's 3.
+Both recall lines are reachable, unless the copies force the cut below about 1e-80 (then they are not; reported).
+
+**Pass criteria (fixed before any v4i number is computed):**
+1. The cut rule finds a cut in the grid (all nine copies flag 0 accounts there).
+2. At that cut, mean planted recall over three seeds is at least 0.80 for small_exact and at least 0.50 for
+   medium_jitter5.
+3. Real flagged accounts at that cut are not like v4c's false alarms: their comment shares in threads with >= 1,000
+   comments in the month, and in their own top subreddit, are each at most 1.5 times the shares for all accounts
+   in v4i's candidate edges. No real flags satisfies this trivially (reported).
+
+**Reported, not pass/fail:**
+- every scenario's recall at every cut;
+- copies' and real flags at every cut;
+- the decoy FDR at every cut (mean copy flags / real flags, unique accounts);
+- giant components (count and sizes);
+- run time and peak memory.
+If v4i passes, it may go into a future scoring month's predictions; if it fails, the ledger records it.

@@ -68,3 +68,18 @@ the scoring rules require.
   - v3 sees only exact-second, same-subreddit co-posting; any delay or a cross-subreddit operation is invisible to it.
   - The 10-second test remains failed. Three redesigns are being tested on the development week (design section 17).
   - Planted operations are synthetic. Real operations may look different.
+
+## Addendum, Dec 7 2026: what the 4 real v3 flags are (private review, aggregate)
+The owner asked for a look at the one flagged group. Its four accounts were re-derived from the frozen run's own work
+files with the frozen code. Each of the group's 6 pairs shared exactly 3 seconds; chance expected 0.07-0.18 per pair.
+- **All 9 shared seconds fall in one thread**: a pinned daily check-in thread in a community about keeping Reddit
+  activity streaks. In it the accounts comment at 14:00:01-14:00:03 UTC on most days. The gaps between their comments
+  there are 86,399-86,401 s (one day, give or take a second); all four hit the same second once.
+- Outside that thread the four look ordinary: 38-66+ comments each in June, spread over 112 subreddits and 211
+  threads, active on all 30 days.
+- **Reading:** each account runs a daily scheduled comment at the same clock time (likely the same streak-keeping
+  tool or setting). That is automation, which the test is built to catch, but it is not an influence operation.
+  Scheduled "keep my streak" posting is therefore a known innocent source of same-second co-posting.
+- When leads are reported, daily check-in and streak threads should be shown as their own category.
+- No account, subreddit or thread is named here: naming them would identify flagged accounts, which stay unpublished.
+  This does not change any scored line (P3 counted flags, not their nature).

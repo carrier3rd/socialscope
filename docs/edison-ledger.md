@@ -76,6 +76,12 @@ two rhythm checks near chance, planted operations found at least as well as in d
 rule these three tests are now **kept**: they held on a month they never touched. What that does and does not
 mean is in `docs/edison-1-implications.md`. Next: a sitewide version, and checks against confirmed real cases.
 
+## Edison sitewide (June 2026, all of Reddit), scored Dec 7 2026
+Predictions frozen Dec 7 2026 (`docs/edison-sitewide-predictions.md`, fc775c6); results in `docs/edison-sitewide-results.md`. **6 of 6 HIT.**
+- ST-13 v3: planted recall small/medium/sparse exact 1.00 each; real flags 4 (one group) vs 0 in the copy.
+- ST-01: SEC 1.13x and MIN2 2.06x of their copies (lines 2x and 3x); MIN2 quarter-hour recall 0.88.
+- v4c (10 s) fails sitewide, as on the development week (no cut). Expected misses held: jitter5 and cross-subreddit 0.
+
 ## Sitewide development (not scored), Dec 6-7 2026
 On one September 2026 week sitewide (79.3M comments, 8.9M accounts; development-only month), per subreddit:
 **v4c fails as built**. Its minute shuffled copies flag accounts down to 1e-12, so its cut rule lands at 1e-13,

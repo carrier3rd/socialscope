@@ -738,7 +738,7 @@ The owner (Dec 8): "1 yes / 2 park it / 3 yes".
    download_links.md). The gap audit runs on it before the file is deleted. Nothing from May is analysed before the
    v3.1 predictions are frozen. The audit's output file is not opened before then.
 
-### 19E. Addendum, Dec 9 2026 (~10:45 EST): May 2026 named for v3.1; U5 dropped from the v3.1 predictions
+### 19E. Addendum, Dec 9 2026 (~10:15 EST): May 2026 named for v3.1; U5 dropped from the v3.1 predictions
 - **May acts built.** run_may.py finished Dec 9 02:40: 349,577,451 comments in 31 UTC day files, 0 unreadable lines,
   0 outside the month, salt check matched (`acts_2026-05/manifest.json`); gap audit written; dump deleted. These
   converter counts are the only May numbers produced for analysis.

@@ -15,10 +15,12 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 6                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+VERSION = 7                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
                                           # 3: V4F_/V4G_/V4H_/V4R_ added (design section 17, Dec 7 2026)
                                           # 4: V4I_ added (design section 18, Dec 7 2026)
                                           # 5: V31_ added (design section 19A, Dec 8 2026)
+                                          # 6: V31_FALLBACK_RULE (design 19D, Dec 8 2026)
+                                          # 7: V31_FROZEN_MONTHS = ("2026-05",) (design 19E, Dec 9 2026)
 DRAFTED_ON = "2026-12-06"
 UNIT = "comments"                         # posts (acts rows with FLAGS post bit) are dropped; so are rows with a == 0
 DESIGN = "docs/drafts/edison-sitewide-design.md"
@@ -131,7 +133,7 @@ V31_MAIN_POINT = (60, 3)
 V31_P1 = (("small_exact", 0.80), ("medium_exact", 0.80))   # mean recall over PLANT_SEEDS, >=
 V31_P2 = (("sparse_exact", 0.60),)
 # months a v3.1 run may read besides development-only months: only months frozen by a v3.1 predictions file
-V31_FROZEN_MONTHS = ()
+V31_FROZEN_MONTHS = ("2026-05",)          # [version 7, design 19E, Dec 9 2026] May 2026, frozen by the v3.1 predictions file
 # 5. dump gap audit: an hour is a flagged outage if missing / (present + missing) > max(floor, mult x the month's
 # median hourly missing share), or if present < ratio x the median present count of the same UTC hour of week.
 V31_GAP_MISSING_FLOOR = 0.05

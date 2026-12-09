@@ -1,6 +1,6 @@
-# Edison sitewide v3.1 predictions, May 2026 (DRAFT 1)
+# Edison sitewide v3.1 predictions, May 2026 (DRAFT 2)
 
-**Status: DRAFT 1, Dec 9 2026. Not registered.** Nothing here counts until this text is copied unchanged (apart
+**Status: DRAFT 2, Dec 9 2026 (draft 1: 9c46e79). Not registered.** Nothing here counts until this text is copied unchanged (apart
 from the title, this status line and the checklist) to `docs/edison-v31-predictions.md`, committed and pushed
 **before sw_v31.py reads May 2026**. Once frozen it is never edited; additions only as dated addenda at the end.
 Results, misses included, go in `docs/edison-v31-results.md`.
@@ -15,6 +15,23 @@ Design: `docs/drafts/edison-sitewide-design.md`, sections 19A (v3.1), 19C (devel
 19E (May named, U5 dropped). Forecasts this run scores: `docs/edison-upgrades-predictions.md` (U2, U4, U6, U7, U8;
 registered Dec 7 2026, before v3.1 was built). Earlier run: June 2026, `docs/edison-sitewide-predictions.md` and
 `docs/edison-sitewide-results.md` (6 of 6).
+
+## What changed after the review of draft 1
+Fresh-clone review (Antigravity, Gemini 4 Neon High, read-only, of 9c46e79, Dec 9 2026). Each point checked against
+the code before it was used. No crash, memory, data, leakage or privacy problem found. Changes:
+- **Hash table:** `scripts/small_tests/same_second_pairs.py` was missing. swcommon.py imports its `poisson_sf`
+  (used near each grid value). Added. (June's frozen table also left it and `rhythm_reference.py` out; neither file
+  has changed since.)
+- **U6 cannot reasonably hit, and U8(b) cannot miss** (stated, not changed: both forecasts were registered Dec 7 and
+  are never edited). U6 is the mean over eight scenarios; the three exact ones can give at most 3/8 = 0.375, below
+  U6's lower bound of 0.40. Reaching 0.40 needs the five delayed or cross-subreddit scenarios to add 0.20 between
+  them, which a same-second test is not built to do. So U6 is expected to miss and U8(b) (mean < 0.60) to hold
+  whatever happens. The eight-scenario mix was fixed on Dec 8 (design 19A), after U6; the forecast was not checked
+  against it then. U8 in practice turns on part (a).
+- **No cut and fallback, spelled out:** U8 added to the no-cut rule; exact fields named for U8 (a)-(c); U7 can count
+  points whose cut came from the fallback.
+- **Known limits:** two properties of the fixed grid added (the 120-second point underprices chance in the minute
+  copies; the 30-second point never accepts a pair with only 2 shared seconds at 1e-3).
 
 ## What is tested
 **v3.1** = v3 unchanged (same second, same subreddit, chance from shared subreddit-minutes, at least 2 shared
@@ -59,8 +76,12 @@ which the code picks by the rule above.**
 - **Recall** for a scenario = `robustness_points.b60_k3.at_fdr_cut.recall.<scenario>.mean_recall_exact` (exact mean
   over seeds 1-3 of planted_flagged / planted_accounts). Each scenario named on a line must meet the bar on its own.
 - **Real flags** come from the real data set only, never from real accounts flagged inside a planted run.
-- **No cut** (`v31.fdr_cut` null, `cut_rule_used` "none"): every line evaluated at the cut (V1, V2, U2, U6) is a
-  miss, not "not scorable". A run that crashes, runs out of memory or disk, or stops makes the lines it did not reach
+- **No cut** (`v31.fdr_cut` null, `cut_rule_used` "none"): every line evaluated at the cut (V1, V2, U2, U6, U8) is
+  a miss, not "not scorable". In that case the code writes the string "no cut" in `v31.U2_real_flagged_at_fdr_cut`,
+  `v31.U6_mean_recall_at_fdr_cut` and `robustness_points.b60_k3.at_fdr_cut`, and does not write
+  `v31.U6_mean_recall_exact`.
+- **Fallback cut** (`cut_rule_used` "fallback_all_copies_0"): this only happens when real flags are 0 at that cut
+  (otherwise the FDR rule would have qualified there). V1, V2 and U6 are evaluated at it; V3 and U2 miss. A run that crashes, runs out of memory or disk, or stops makes the lines it did not reach
   "not scorable"; fixes follow the failed-run rule (only changes that make the code run, a dated addendum here
   before any May result is seen, then a rerun).
 - No line is changed, dropped or reinterpreted after May is read.
@@ -80,15 +101,17 @@ Field names fixed here; the forecasts' wording governs, and their results go in 
 - **U2** (10 <= real flagged <= 300 at the loosest cut with FDR <= 0.10): `v31.U2_real_flagged_at_fdr_cut`, scored
   only if `v31.cut_rule_used` = "fdr". If the cut came from the fallback, there was no FDR cut, and U2 misses.
 - **U4** (v4c stays noisy): **not scorable on May.** sw_v31.py does not compute v4c. Stated, not run.
-- **U6** (mean recall over the eight scenarios between 0.40 and 0.60): `v31.U6_mean_recall_exact`, at the cut
-  (FDR or fallback). No cut: miss.
+- **U6** (mean recall over the eight scenarios between 0.40 and 0.60): `v31.U6_mean_recall_exact` (exact fraction),
+  at the cut (FDR or fallback). No cut: miss. Expected to miss: see "What changed" (at most 0.375 from the exact
+  scenarios).
 - **U7** (at least 80% of grid points hit): `robustness.share_hit` >= 0.80 (at least 8 of 9 points with P1 and P2
-  both holding at that point's own cut).
+  both holding at that point's own cut). A point whose cut came from the fallback (real flags 0 there) counts as a
+  hit if P1 and P2 hold at it; a point with no cut is a miss and stays in the nine.
 - **U8** (compared with June: more flagged leads, lower mean planted recall, FDR at every reported cut): all three
-  of (a) `v31.U2_real_flagged_at_fdr_cut` > 4 (June's real flags); (b) U6's mean < 0.60 (June's mean over its five v3
-  scenarios at 1e-3: 1, 1, 1, 0, 0); (c) `v31.fdr_by_edge_p` has a non-null FDR at every grid value where
-  `real_flagged` >= 1 at the main point. Part (c) holds by construction of the code; it is stated so U8 can be
-  scored as written.
+  of (a) `v31.cut_rule_used` = "fdr" and `v31.U2_real_flagged_at_fdr_cut` > 4 (June's real flags); (b)
+  `v31.U6_mean_recall_exact` < 3/5 (June's mean over its five v3 scenarios at 1e-3: 1, 1, 1, 0, 0); (c) for every
+  entry of `robustness_points.b60_k3.by_edge_p` with `real_flagged` >= 1, the same grid value in
+  `v31.fdr_by_edge_p` has a non-null `fdr`. Parts (b) and (c) cannot miss (see "What changed"); U8 turns on (a).
 - **U3** (at least half of the reviewed flagged groups are scheduled or tool-driven): scored after a person reviews
   the flagged groups privately; the result is published as an aggregate share only. No account or subreddit named.
 - **U5**: not here (see above).
@@ -110,6 +133,11 @@ Field names fixed here; the forecasts' wording governs, and their results go in 
   re-draw only the second, so they price chance within the minute, nothing coarser.
 - **Real flags are leads, not false alarms and not findings.** What they are (U3) needs a person's review and stays
   private apart from an aggregate share.
+- **Two properties of the fixed robustness grid** (design 19A; not bugs). All nine points share the same minute
+  copies. At the 120-second point the chance rate is S0_120 / 120, half the within-minute rate the copies actually
+  have when a pair shares only one minute of the block, so copies can flag more there and force a stricter cut or
+  none. At the 30-second point a pair with 2 shared seconds has lambda >= 1/15 and P >= 2.1e-3, so it is never an
+  edge at 2e-3 or stricter. Both expose U7, mainly at `b120_k2`.
 - **The gap audit is context only**, and its May result was seen before this file (design 19E).
 
 ## What a result would mean
@@ -120,12 +148,16 @@ Field names fixed here; the forecasts' wording governs, and their results go in 
   They say nothing about how real operations look.
 
 ## Freeze checklist
-- [ ] Independent fresh-clone review of this draft and the code (every finding checked against the code).
+- [x] Independent fresh-clone review of draft 1 (9c46e79; Gemini 4 Neon High, Dec 9): no blocking bug; hash table
+      gap fixed; U6/U8 arithmetic and the no-cut/fallback rules written into draft 2; every finding checked against
+      the code. Minor notes left as they are: sw_v31.py's docstring still says V31_FROZEN_MONTHS is empty; STATUS.txt
+      repeats the cut at the end of the run; `planted_events_in_flagged_hours` counts distinct hours; work-folder
+      caches are not stamped with the month (the run uses a fresh folder).
 - [ ] Owner's OK.
 - [ ] SHA-256 of every file below recomputed from `git show <commit>:<path>` at the freeze commit.
 - [ ] `docs/edison-v31-predictions.md` committed and pushed before sw_v31.py reads May.
 
-SHA-256 of each file as committed at 4033e7b (constants VERSION 7):
+SHA-256 of each file as committed at 4033e7b (constants VERSION 7; recomputed at the freeze commit):
 
 | File | SHA-256 |
 |---|---|
@@ -141,6 +173,7 @@ SHA-256 of each file as committed at 4033e7b (constants VERSION 7):
 | scripts/kwstudy/waves/wvcommon.py | fa6178447cd30b5061c6065cf760791d175aea65af8a0b3a62fc3a497b68dabd |
 | scripts/small_tests/st01_rhythm.py (imported by sw_run) | c65aae1a77612bd5aa2111e063c8b7dd32725205587dfdf0b74dc92328a9d58a |
 | scripts/small_tests/st01_min_session.py (imported by sw_run) | 6c2625136b27901800053ae4fef8f8ee74a0798289eb50a2bfd1271d8bd17b0c |
+| scripts/small_tests/same_second_pairs.py (imported by swcommon) | ccdf0f91709965b37edc4cb36dc4c999bd596ad6548603dd17a17b77380ec097 |
 | scripts/small_tests/same_second_baseline.py (imported) | 6bd71d59f9a922183ad7edb67cee32fb56a028753d5c38a7e8d336ccd876d9e8 |
 | scripts/small_tests/rhythm_reference.py (imported) | 9831ef366d5d8799bd45c11366d6d394458616b91a30c4ae3c03263cb4c32943 |
 | scripts/small_tests/sitewide/sw_acts_from_dump.py (already run) | c7b796d5b657dec2cf18ffe9af4ad2da7f878b4273b5044041cd52385f82b894 |

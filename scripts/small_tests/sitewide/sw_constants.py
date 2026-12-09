@@ -15,7 +15,7 @@ Values marked [E1] are the Edison 1 values (frozen at commit c1decf9), copied so
 with the plain-Python scripts in scripts/small_tests/. Values marked [SW] are new for the sitewide scale.
 """
 
-VERSION = 5                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
+VERSION = 6                               # 2: V4E_BLOCK_S added (design section 15, Dec 6 2026)
                                           # 3: V4F_/V4G_/V4H_/V4R_ added (design section 17, Dec 7 2026)
                                           # 4: V4I_ added (design section 18, Dec 7 2026)
                                           # 5: V31_ added (design section 19A, Dec 8 2026)
@@ -110,6 +110,8 @@ V31_NULLS = (("minute", 1), ("minute", 2), ("minute", 3), ("minute", 4), ("minut
 V31_EDGE_P_GRID = (5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10)
 V31_FDR_LINE = 0.10
 V31_FDR_RULE = "loosest value in V31_EDGE_P_GRID with real flags >= 1 and decoy FDR <= V31_FDR_LINE"
+# [version 6, design 19D, Dec 8 2026] if no grid value meets V31_FDR_RULE, the cut falls back to this rule (else no cut)
+V31_FALLBACK_RULE = "loosest value in V31_EDGE_P_GRID at which every one of the nine copies flags 0 accounts"
 V31_JUNE_EDGE_P = 0.001                   # the June rule (= V3_EDGE_P), also reported for continuity
 # 3. harder planted operations: lag events (first member at the event time, each other member a uniform whole
 # number of seconds later in [1, L]; L in the jitter field). Seeds: SeedSequence([PLANT_SEED_BASE + seed, index in

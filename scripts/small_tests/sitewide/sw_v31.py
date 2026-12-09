@@ -188,6 +188,16 @@ def fdr_cut(rows):
     return max(ok) if ok else None
 
 
+def cut_rule(rows):
+    """Design 19D: the FDR cut; if none, the loosest grid value at which every copy flags 0 (V31_FALLBACK_RULE);
+    else no cut. -> (cut or None, "fdr" | "fallback_all_copies_0" | "none")."""
+    c = fdr_cut(rows)
+    if c is not None:
+        return c, "fdr"
+    ok = [r["edge_p"] for r in rows if all(x == 0 for x in r["copies_flagged"])]
+    return (max(ok), "fallback_all_copies_0") if ok else (None, "none")
+
+
 def mean_recall(runs, scen, pk, gi):
     """Exact mean over seeds of planted_flagged / planted_accounts at point pk, grid index gi."""
     rs = [r for r in runs if r["scenario"] == scen]
@@ -432,8 +442,8 @@ def main(argv):
         if "groups" in scores["real"][pk]:
             for r, gsz in zip(rows, scores["real"][pk]["groups"]):
                 r["real_group_sizes_top"] = gsz
-        cuts[pk] = fdr_cut(rows)
-        pres[pk] = {"chance_block_s": b, "core_k": k, "by_edge_p": rows, "fdr_cut": cuts[pk]}
+        cuts[pk], how = cut_rule(rows)           # design 19D: FDR cut, else the all-copies-0 fallback
+        pres[pk] = {"chance_block_s": b, "core_k": k, "by_edge_p": rows, "fdr_cut": cuts[pk], "cut_rule_used": how}
     # planted runs
     t0 = time.time()
     runs, elig = plant_runs_v31(C, cen)
@@ -491,7 +501,7 @@ def main(argv):
     mk = point_key(*C.V31_MAIN_POINT)
     mc = cuts[mk]
     jgi = grid.index(C.V31_JUNE_EDGE_P)
-    v31 = {"fdr_cut": mc, "fdr_by_edge_p": [{"edge_p": r["edge_p"], "fdr": r["fdr"]} for r in pres[mk]["by_edge_p"]],
+    v31 = {"fdr_cut": mc, "cut_rule_used": pres[mk]["cut_rule_used"], "fallback_rule": C.V31_FALLBACK_RULE, "fdr_by_edge_p": [{"edge_p": r["edge_p"], "fdr": r["fdr"]} for r in pres[mk]["by_edge_p"]],
            "recall_by_edge_p": {s: [recall_block(C, planted, mk, i)[s]["mean_recall"] for i in range(len(grid))]
                                 for s in C.V31_U6_SCENARIOS}}
     jrow = pres[mk]["by_edge_p"][jgi]

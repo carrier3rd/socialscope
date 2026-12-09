@@ -1230,7 +1230,7 @@ class V31Constants(unittest.TestCase):
 
     def test_constants_v5(self):
         C = self.C
-        self.assertEqual(C.VERSION, 5)
+        self.assertEqual(C.VERSION, 6)   # 6: V31_FALLBACK_RULE (design 19D)
         self.assertEqual(tuple(C.V31_NULLS), tuple(("minute", s) for s in range(1, 10)))
         self.assertEqual(tuple(C.V31_EDGE_P_GRID), (5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10))
         self.assertEqual(list(C.V31_EDGE_P_GRID), sorted(C.V31_EDGE_P_GRID, reverse=True))
@@ -1463,6 +1463,10 @@ class V31(unittest.TestCase):
         self.assertEqual(V.fdr_cut(rows), 5e-3)
         self.assertIsNone(V.fdr_cut(V.fdr_rows(C, z, copies(z))))   # real 0 everywhere: no cut
         self.assertIsNone(V.fdr_cut(V.fdr_rows(C, [1] * 11, copies([1] * 11))))
+        # design 19D fallback: no FDR cut -> loosest value where every copy flags 0; else none
+        self.assertEqual(V.cut_rule(V.fdr_rows(C, z, copies([3, 1, 0] + [0] * 8))), (1e-2, "fallback_all_copies_0"))
+        self.assertEqual(V.cut_rule(V.fdr_rows(C, real, copies([91, 45, 18] + [0] * 8))), (2e-2, "fdr"))
+        self.assertEqual(V.cut_rule(V.fdr_rows(C, [1] * 11, copies([1] * 11))), (None, "none"))
 
     def test_plant_eval_equals_full_recount(self):
         """The planted-run shortcut (home subreddits only) equals computing everything again, including real pairs

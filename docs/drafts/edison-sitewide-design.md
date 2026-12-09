@@ -724,3 +724,16 @@ small_exact at every gamma), track B stops and the ledger records why.
   are few, even when the copies are clean. A dated addendum before the v3.1 predictions are frozen should add a
   fallback: if no grid value meets the FDR rule, use June's rule (the loosest value at which all nine copies flag
   0). The owner decides; nothing is changed yet.
+
+### 19D. Addendum, Dec 8 2026 (~20:40 EST): the owner's decisions on 19C
+The owner (Dec 8): "1 yes / 2 park it / 3 yes".
+1. **v3.1 cut fallback, adopted before any scoring month is read.** If no grid value meets the FDR rule, the cut is
+   the loosest grid value at which all nine copies flag 0 accounts (June's rule, now applied over nine copies). If
+   that does not exist either, there is no cut. Output says which rule chose the cut. Constants version 6 adds
+   V31_FALLBACK_RULE; nothing earlier changes.
+2. **Track B (v4j) parked.** Its 19C diagnosis stays on record: the communities are right, the community score is
+   biased. It may be resumed later with an unbiased score on a full month.
+3. **May 2026 download approved.** May 2026 becomes the candidate scoring month for v3.1. RC_2026-05.zst is
+   47,844,685,635 bytes (Academic Torrents 55199eff9368cde1f5c1262dd7c1af09f7503ea5, from Arctic Shift's
+   download_links.md). The gap audit runs on it before the file is deleted. Nothing from May is analysed before the
+   v3.1 predictions are frozen. The audit's output file is not opened before then.

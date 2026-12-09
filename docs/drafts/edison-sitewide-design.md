@@ -689,3 +689,38 @@ Aggregate numbers only. Output: sitewide/dev_week5_v4j_measure.
 against both the planting arithmetic and B1's real community sizes) and the run (a September month). Then the
 run. If B1 shows that no gamma separates planted groups (planted share in communities <= 500 below 0.8 for
 small_exact at every gamma), track B stops and the ledger records why.
+
+### 19C. Development observations, Dec 8 2026 (~20:15 EST); September week Sep 8-14 only
+**B1 (v4j community measurement; sitewide/dev_week5_v4j_measure, 6,140 s, peak 1.7 GB).**
+- The split works: on the real week the 224k-account core splits into small communities. At gamma 0.5 the largest
+  is 49 accounts; at gamma 1 it is 24; there are no giants at any gamma. Copies look alike.
+- Planted groups come out pure. At gamma 1, small_exact lands in 2 communities per seed (sizes 8+2, 7+4, 9+2), with
+  purity 1.0 apart from one mixed community of 4. At gamma >= 4 they shatter into singletons, because a planted pair
+  co-posts only about 2-3 times in a week and gamma is in co-postings per pair.
+- The shuffled copies are the barrier. Their communities reach very small p:
+  - at gamma 1, the copies still flag 97 accounts at 1e-24 and no cut exists down to 1e-60;
+  - at gamma 2 the cut is 1e-33;
+  - at gamma 4, 1e-12;
+  - at gamma 8, 1e-9.
+
+  Planted p values are 1e-11 to 1e-16 at gamma 1, so recall at the copies' cut is 0 at every gamma. Cause: the
+  community p sums only edges that were already selected for high obs (obs >= 2 x lambda), and Leiden then picks
+  the densest sets. That double selection makes the Poisson tail far too optimistic, for copies as well as real
+  data. The stop rule in 19B (planted share in communities <= 500 below 0.8) is not triggered: the share is 1.0
+  for small_exact. But that measure turned out to be too weak a test.
+- **What B2 would need** (not decided; for the owner):
+  - a month, where planted pairs co-post about 4x as often (section 18's arithmetic);
+  - a community score that does not reuse the selected edges, for example calibrated directly against the copies'
+    community scores at the same size, or held-out days (find communities on half the days, score them on the
+    other half).
+
+**v3.1 on the week (sitewide/dev_week6_v31, 2,014 s, peak 1.9 GB).** The code ran end to end.
+- The real week flags 0 accounts at every edge p from 1e-2 down (June's month flagged 4 at 1e-3). The copies flag
+  only at 5e-2 and 2e-2 (FDR 0.93 and 0.88). So no grid value has real flags >= 1 with FDR <= 0.10, and the FDR cut
+  is "none" on this week. Every robustness point is a miss for the same reason (0/9).
+- Planted recall at 1e-3 on the week: small_exact 0.97, medium_exact 0.47, sparse_exact 0. The lag, jitter5 and
+  cross-subreddit scenarios are 0 at every cut, as expected for a same-second test.
+- **Rule gap found before any scoring month was read:** as written, the FDR cut gives "no cut" whenever real flags
+  are few, even when the copies are clean. A dated addendum before the v3.1 predictions are frozen should add a
+  fallback: if no grid value meets the FDR rule, use June's rule (the loosest value at which all nine copies flag
+  0). The owner decides; nothing is changed yet.

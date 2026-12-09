@@ -737,3 +737,16 @@ The owner (Dec 8): "1 yes / 2 park it / 3 yes".
    47,844,685,635 bytes (Academic Torrents 55199eff9368cde1f5c1262dd7c1af09f7503ea5, from Arctic Shift's
    download_links.md). The gap audit runs on it before the file is deleted. Nothing from May is analysed before the
    v3.1 predictions are frozen. The audit's output file is not opened before then.
+
+### 19E. Addendum, Dec 9 2026 (~10:45 EST): May 2026 named for v3.1; U5 dropped from the v3.1 predictions
+- **May acts built.** run_may.py finished Dec 9 02:40: 349,577,451 comments in 31 UTC day files, 0 unreadable lines,
+  0 outside the month, salt check matched (`acts_2026-05/manifest.json`); gap audit written; dump deleted. These
+  converter counts are the only May numbers produced for analysis.
+- **Slip, recorded before the predictions are drafted.** While checking that the gap audit had finished, the working
+  session printed `gap_audit_2026-05/STATUS.txt`, which carries the audit's headline (flagged hours and the share of
+  comments in them). Its `out.json` was not opened. So the May gap-audit result is no longer blind. The owner
+  (Dec 9): drop it. The v3.1 predictions file has no gap-audit line. The Dec 7 forecast U5
+  (`docs/edison-upgrades-predictions.md`) was registered before the audit ran and is scored in that file's results
+  as registered. Lesson: a job's STATUS file shows progress only; results go only in its output file.
+- **Constants version 7:** `V31_FROZEN_MONTHS = ("2026-05",)`, so sw_v31.py may read May once its predictions file
+  is frozen. Nothing else changes. The month-gate test now uses April 2026 as its refused example. 65 tests OK.

@@ -1230,7 +1230,7 @@ class V31Constants(unittest.TestCase):
 
     def test_constants_v5(self):
         C = self.C
-        self.assertEqual(C.VERSION, 6)   # 6: V31_FALLBACK_RULE (design 19D)
+        self.assertGreaterEqual(C.VERSION, 6)   # 6: V31_FALLBACK_RULE (design 19D); 7 (Dec 9 2026): V31_FROZEN_MONTHS
         self.assertEqual(tuple(C.V31_NULLS), tuple(("minute", s) for s in range(1, 10)))
         self.assertEqual(tuple(C.V31_EDGE_P_GRID), (5e-2, 2e-2, 1e-2, 5e-3, 2e-3, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8, 1e-10))
         self.assertEqual(list(C.V31_EDGE_P_GRID), sorted(C.V31_EDGE_P_GRID, reverse=True))
@@ -1246,7 +1246,7 @@ class V31Constants(unittest.TestCase):
                          ((30, 60, 120), (2, 3, 4), (60, 3)))
         self.assertEqual((tuple(C.V31_P1), tuple(C.V31_P2)),
                          ((("small_exact", 0.80), ("medium_exact", 0.80)), (("sparse_exact", 0.60),)))
-        self.assertEqual(tuple(C.V31_FROZEN_MONTHS), ())
+        self.assertEqual(tuple(C.V31_FROZEN_MONTHS), ("2026-05",))   # design 19E, Dec 9 2026 (was ())
         self.assertEqual((C.V31_GAP_MISSING_FLOOR, C.V31_GAP_MEDIAN_MULT, C.V31_GAP_HOUR_OF_WEEK_RATIO), (0.05, 3, 0.5))
         for b in C.V31_GRID_BLOCKS_S:
             self.assertEqual(DAY % b, 0)                    # no chance block crosses a day file
@@ -1618,7 +1618,7 @@ class V31(unittest.TestCase):
                 json.dump({"month": "2026-08", "flagged_hours": hrs}, fh)
             with self.assertRaises(SystemExit):                       # an audit of another month
                 self.V.main([d, os.path.join(d, "work"), os.path.join(d, "out", "out4.json"), "2026-09", gp])
-            for m in ("2026-06", "2026-05", "2026-11"):               # not development-only, not frozen
+            for m in ("2026-06", "2026-04", "2026-11"):               # not development-only, not frozen (Dec 9: 2026-05 -> 2026-04, May is frozen in v7)
                 with self.assertRaises(SystemExit):
                     self.V.main([d, os.path.join(d, "work_x"), os.path.join(d, "x.json"), m])
             self.assertFalse(os.path.exists(os.path.join(d, "work_x")))

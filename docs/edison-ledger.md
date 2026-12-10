@@ -84,6 +84,14 @@ Predictions frozen Dec 7 2026 (`docs/edison-sitewide-predictions.md`, fc775c6); 
 - ST-01: SEC 1.13x and MIN2 2.06x of their copies (lines 2x and 3x); MIN2 quarter-hour recall 0.88.
 - v4c (10 s) fails sitewide, as on the development week (no cut). Expected misses held: jitter5 and cross-subreddit 0.
 
+## Edison sitewide v3.1 (May 2026, all of Reddit), scored Dec 9 2026
+Predictions frozen Dec 9 2026 (`docs/edison-v31-predictions.md`, f89b8e1); results in `docs/edison-v31-results.md`.
+**3 of 4** (V1, V2, V4 hit; V3 missed). The same-second test again finds every exact planted operation (sparse 29/30)
+with nine copies at 0. The new FDR cut found nothing to loosen to: real and copy flags match wherever anything is
+flagged (FDR 0.70-0.95), and 0 real accounts are flagged at 2e-3 and stricter, so the cut came from the fallback.
+Forecasts: U5, U6 (narrow), U7 hit; U2, U8 missed; U3, U4 not scorable (`docs/edison-upgrades-results.md`).
+Kept: v3 (same second), now on two unseen months. Not shown to help: the FDR cut.
+
 ## Sitewide development (not scored), Dec 6-7 2026
 On one September 2026 week sitewide (79.3M comments, 8.9M accounts; development-only month), per subreddit:
 **v4c fails as built**. Its minute shuffled copies flag accounts down to 1e-12, so its cut rule lands at 1e-13,

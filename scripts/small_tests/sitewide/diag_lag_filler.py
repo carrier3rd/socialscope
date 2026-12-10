@@ -1,14 +1,15 @@
 """Diagnosis (Dec 9 2026, after May was scored): why medium_lag300 seed 2 and medium_lag60 seed 1 flag planted accounts.
-Replays plant_rows from the fixed seeds; aggregates only (no ids, no names)."""
+Replays plant_rows from the fixed seeds; aggregates only (no ids, no names).
+usage: python -I diag_lag_filler.py ACTS_DIR CENSUS_NPZ MONTH   (CENSUS_NPZ = the run's work/census.npz)"""
 import sys, os, itertools
 import numpy as np
-sys.path.insert(0, r"C:\Users\carri\projects\socialscope-work\scripts\small_tests\sitewide")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from swcommon import load_constants, month_bounds
 import sw_run as R, sw_v31 as V
 from sw_v4i import _load
-C = load_constants(); m0, m1 = month_bounds("2026-05")
-acts = r"C:\Users\carri\socialscope_data\sitewide\acts_2026-05"
-cen = _load(r"C:\Users\carri\socialscope_data\sitewide\may_v31\work\census.npz")
+acts, census_path, month = sys.argv[1:4]
+C = load_constants(); m0, m1 = month_bounds(month)
+cen = _load(census_path)
 files = R.day_files(acts, m0, m1)
 runs, elig = V.plant_runs_v31(C, cen)
 allsubs = np.unique(np.concatenate([r["home"] for r in runs]))

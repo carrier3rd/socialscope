@@ -68,3 +68,26 @@ flagged groups to review).
 - **The fallback did all the work** at six of nine robustness points. Those points hit with 0 real flags, so U7's 9/9
   shows recall survives the alternative settings; it does not show the FDR rule works at them.
 - **U6 is a narrow and partly lucky hit** (see above).
+
+## Addendum, Dec 9 2026 (~21:00 EST): why medium_lag300 seed 2 and medium_lag60 seed 1 were flagged
+Diagnosis run after scoring, at the owner's request; no verdict above changes. Script:
+`scripts/small_tests/sitewide/diag_lag_filler.py` (replays every planted run from its fixed seed on May; aggregates
+only).
+- **Cause: a planting artefact, not the lag.** Besides its events, each planted account gets "filler" comments
+  whose times are drawn with replacement from the real comment times of its home subreddits (`plant_rows`, the
+  `per` loop, unchanged since Edison 1). When a home subreddit is small, fillers of different planted accounts land
+  on the same real timestamp far more often than the minute chance model (1 in 60 within a minute) expects.
+- **Evidence.** Planted-planted same-second pairs, by source:
+  - lag300 seed 2: 34 event-event, 48 event-filler, 60 filler-filler; 20 planted pairs with 2 or more.
+  - lag60 seed 1: 27, 30, 57; 15 pairs.
+
+  Both runs have a small home subreddit (its top 100 seconds hold 7.6% and 7.7% of its comments). Runs whose home
+  subreddits are all large have 0-1 such pairs and flag nothing (lag300 seed 1, lag60 seed 2). Real flags rose by 9
+  and 5 in those two runs, consistent with fillers landing on real comments' timestamps.
+- **Consequences.**
+  - **U6's hit is an artefact.** It stays scored as HIT, but it does not show that v3 sees any delayed operation.
+    Without the artefact U6 would be at most 0.375, a miss.
+  - The exact scenarios' recall rests on event-event pairs (small_exact and sparse_exact: 0-3 filler pairs), so
+    V1, V2 and June's P1/P2 are not affected in substance.
+  - Any blind-spot scenario can be lifted the same way, so future planted harnesses must fix the filler draw
+    (design 19F).

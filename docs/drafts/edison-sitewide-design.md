@@ -750,3 +750,21 @@ The owner (Dec 8): "1 yes / 2 park it / 3 yes".
   as registered. Lesson: a job's STATUS file shows progress only; results go only in its output file.
 - **Constants version 7:** `V31_FROZEN_MONTHS = ("2026-05",)`, so sw_v31.py may read May once its predictions file
   is frozen. Nothing else changes. The month-gate test now uses April 2026 as its refused example. 65 tests OK.
+
+### 19F. Addendum, Dec 9 2026 (~21:00 EST): after May; the owner's decisions
+May 2026 scored (`docs/edison-v31-results.md`): V1, V2, V4 hit; V3 missed. The owner (Dec 9): "1 cut it / 2 check
+it / 3 do it".
+1. **The FDR cut is dropped.** On May it found nothing: the copies flag 70-95% as many accounts as the real data
+   wherever anything is flagged, and the cut came from the fallback. Future same-second runs use June's rule over the
+   nine copies (the loosest grid value at which every copy flags 0; that is V31_FALLBACK_RULE) as the rule itself.
+   Nothing frozen changes. The code change waits for the next predictions file, and that file states it.
+2. **Lag check done; the cause is a planting artefact** (results addendum). Filler comments are drawn with
+   replacement from the real timestamps of the home subreddits, so in a small home subreddit planted accounts share
+   seconds by construction. Any future planted harness must fix this before it is used for a prediction. Two
+   options, to be decided with the next design:
+   - draw each filler's minute from the real times and its second uniformly within that minute;
+   - or require home subreddits above a minimum size.
+
+   Either fix also needs a test that blind-spot scenarios stay at 0 on synthetic data. June and May verdicts stand
+   as scored.
+3. **edison-sitewide-2 is merged into main.**

@@ -40,7 +40,9 @@ study that reruns anything on gap-filled data says so in a dated addendum to its
 
 - July 2026 (Edison 1 input): done Dec 6 2026 by comparing with the July monthly dumps rather than the API
   (see below).
-- Edison development weeks: next.
+- Edison development weeks (Aug 18-24, Sep 8-14, Sep 22-28): done Dec 6 2026 from the monthly dumps; counts below.
+- The five weekly pulls of Oct 27 - Nov 30: API gap-fill started Dec 11 2026 (the November dump is not out yet, and
+  the API may close on Jan 12 2027); counts will be added here when it ends.
 - Other pulls: not gap-filled.
 
 ## July 2026, counted (added Dec 6 2026, evening)
@@ -50,3 +52,16 @@ comment and 2 fall on the first second of a week (558, 0.046%: the page-edge los
 signature (mostly in the two busiest subreddits; likely items that reached the archive after the pull, not
 verified). Posts: 10 of 29,323, none with the signature. Nothing in the files is missing from the dump.
 Details: docs/edison-1-results.md (branch edison), last addendum.
+
+## Edison development weeks, counted (added Dec 11 2026; the comparison ran Dec 6 2026)
+The August and September 2026 monthly dumps, filtered to the 18 subreddits, were compared with the weekly files of
+the three development weeks. The unit is items (comments and posts together). Items in the dump but not in the
+files, and how many of them carry the page-edge signature (same second as a saved item, or the week's first second):
+
+| Week | Items in the files | In dump, not in files | Page-edge signature |
+|---|---:|---:|---:|
+| Aug 18-24 | 291,858 | 154 | 105 |
+| Sep 8-14 | 301,860 | 165 | 115 |
+| Sep 22-28 | 269,186 | 140 | 101 |
+
+Nothing in the files is missing from the dump. Same picture as July.

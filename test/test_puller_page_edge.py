@@ -138,5 +138,48 @@ class TestPageEdge(unittest.TestCase):
         self.check()
 
 
+    def _sliced_run(self, refuse):
+        """Run reddit_pull.pull against a server that answers 422 (after back-off) whenever refuse(after, before)."""
+        import urllib.error
+        wide = [dict(r, created_utc=T0 + (r["created_utc"] - T0) * 40) for r in self.recs]   # spans several hours
+        server, calls = Exclusive(wide), []
+
+        def fetch(kind, sub, after, before, fields, tries=6):
+            calls.append((after, before))
+            if refuse(after, before):
+                raise urllib.error.HTTPError("u", 422, "Timeout. Maybe slow down a bit", None, None)
+            return server.fetch(kind, sub, after, before, fields, tries)
+        end = wide[-1]["created_utc"] + 1
+        with mock.patch.object(reddit_pull, "fetch", fetch), mock.patch("builtins.print"):
+            n = reddit_pull.pull("comments", "test", T0, end, self.path, None, 0)
+        return n, end, calls
+
+    def test_reddit_pull_422_slices_near_end(self):
+        # the Dec 16 failure: requests running to the end of the window time out once the pull is near it
+        near = T0 + (self.recs[-1]["created_utc"] - T0) * 40 - 3600
+        n, end, calls = self._sliced_run(lambda a, b: a >= near and b - a > 600)
+        self.assertEqual(n, len(self.recs))
+        self.check()
+        self.assertTrue(any(b < end for _, b in calls), "never sliced")
+
+    def test_reddit_pull_422_slices_everywhere(self):
+        n, _, _ = self._sliced_run(lambda a, b: b - a > 900)
+        self.assertEqual(n, len(self.recs))
+        self.check()
+
+    def test_reddit_pull_422_gives_up_below_min_slice(self):
+        import urllib.error
+        with self.assertRaises(urllib.error.HTTPError):
+            self._sliced_run(lambda a, b: True)
+
+    def test_reddit_pull_other_http_error_not_sliced(self):
+        import urllib.error
+
+        def fetch(*a, **k):
+            raise urllib.error.HTTPError("u", 500, "boom", None, None)
+        with mock.patch.object(reddit_pull, "fetch", fetch), mock.patch("builtins.print"), \
+                self.assertRaises(urllib.error.HTTPError):
+            reddit_pull.pull("comments", "test", T0, self.end, self.path, None, 0)
+
 if __name__ == "__main__":
     unittest.main()

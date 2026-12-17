@@ -65,3 +65,11 @@ files, and how many of them carry the page-edge signature (same second as a save
 | Sep 22-28 | 269,186 | 140 | 101 |
 
 Nothing in the files is missing from the dump. Same picture as July.
+
+**Addendum, Dec 16 2026: 422 time slicing in scripts/reddit_pull.py.** In the autumn gap-fill (the Oct 27 - Nov 30
+weekly pulls), 25 comment listings of busy subreddits failed every retry on Arctic Shift's 422 "Timeout. Maybe slow
+down a bit", most of them on the same request in the last hour of the window; pausing longer between requests (1, 2.5,
+then 5 s) did not help. `pull()` now treats a 422 that survives the back-off by asking for a shorter time span (half
+the remaining span each time, down to 60 s) and walking the rest of the window slice by slice. A run that never sees
+such a 422 makes exactly the same requests as before. socialscope/arctic.py already fell back to time slices.
+Tests: test/test_puller_page_edge.py (`test_reddit_pull_422_*`).

@@ -161,17 +161,39 @@ def pull(kind, sub, start, end, path, fields, pause):
         if last_t is not None:
             after, seen_at_edge = last_t, edge
             print(f"  resuming {os.path.basename(path)} at {datetime.fromtimestamp(after, ET):%Y-%m-%d %H:%M} ({count} so far)")
+    # Fixed Dec 16 2026: in the autumn gap-fill, 25 weekly comment listings of busy subreddits failed every retry on
+    # 422 "Timeout. Maybe slow down a bit", most of them on the same request in the last hour of the window; a longer
+    # pause (1 -> 2.5 -> 5 s) did not help. socialscope/arctic.py already falls back to time slices; this did not. Now a 422 that survives _get's back-off shrinks the
+    # request's `before` to a slice (halving, down to MIN_SLICE seconds) and the pull walks the rest slice by slice,
+    # doubling the slice again after each finished one. With cut == end this is the old loop exactly.
+    MIN_SLICE = 60
+    cut, width = end, None
     with open(path, "a", encoding="utf-8") as out:
         while after < end:
             # Fixed Dec 6 2026: the API's `after` is exclusive (created_utc > after; checked live). `after` here
             # is the first second still wanted, so asking from it lost the first second of the pull and, at each
             # page edge, the items sharing the page's last second (~0.05% of comments). Ask from after - 1;
             # seen_at_edge drops the repeats.
-            page = fetch(kind, sub, after - 1, end, fields)
+            try:
+                page = fetch(kind, sub, after - 1, cut, fields)
+            except urllib.error.HTTPError as e:
+                if e.code != 422 or cut - after <= MIN_SLICE:
+                    raise
+                width = max(MIN_SLICE, (cut - after) // 2)
+                cut = after + width
+                print(f"\n    422 after back-off: slicing, next request ends {datetime.fromtimestamp(cut, ET):%Y-%m-%d %H:%M:%S}"
+                      f" ({width} s slice)", flush=True)
+                continue
             fresh = [r for r in page if r.get("id") not in seen_at_edge]
             if not fresh:
                 if len(page) < 100:
-                    break
+                    if cut >= end:
+                        break
+                    # slice finished with nothing new; move to the next slice
+                    after, seen_at_edge = cut, set()
+                    width = width * 2
+                    cut = min(end, after + width)
+                    continue
                 after += 1  # a full page all in one second: step past it
                 seen_at_edge = set()
                 continue
@@ -185,7 +207,14 @@ def pull(kind, sub, start, end, path, fields, pause):
             after = newest
             print(f"  r/{sub} {kind}: {count:,} through {datetime.fromtimestamp(newest, ET):%Y-%m-%d %H:%M}", end="\r", flush=True)
             if len(page) < 100:
-                break
+                if cut >= end:
+                    break
+                # slice finished. `before` is treated as exclusive; if the API ever returns created_utc == cut,
+                # keep those ids in seen_at_edge so the next slice (which asks from cut - 1) drops the repeats.
+                seen_at_edge = edge if newest >= cut else set()
+                after = max(after, cut)
+                width = width * 2
+                cut = min(end, after + width)
             time.sleep(pause)
     print(f"  r/{sub} {kind}: {count:,} items" + " " * 30)
     return count

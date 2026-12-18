@@ -33,7 +33,7 @@ No alarm run and no deep dive may read locked data. US Eastern days, end exclusi
 
 | Lock | Window | Why |
 |---|---|---|
-| brigade v2 test week | Nov 3-9 2026 | registered v2 test week, unscored |
+| brigade v2 test week | Nov 3-9 2026 | registered v2 test week; **unlocked Dec 17 2026** by the owner for the score of record |
 | sealed reserve | Oct 6-19 2026 | sealed, never read |
 | keyword study | Nov 17 2026 onward | until the keyword study's test windows are scored |
 | Bot Bouncer rules | Dec 1-31 2026 | forward test 2 window, rules unchanged (also inside the lock above) |
@@ -42,7 +42,7 @@ No alarm run and no deep dive may read locked data. US Eastern days, end exclusi
 the week's name, e.g. `nov03`, AND the time range in its `*_meta.json`; a week with neither is refused) and a locked
 `--test-week`. Every week in the dir counts, excluded ones too, because the script opens them all. A lock opens only
 when the owner sets `unlocked=True` on it in `locks.py`, in a commit of its own; nothing opens by date. So the v2
-score-of-record run on Nov 3-9 needs that commit first.
+score-of-record run on Nov 3-9 needed that commit first (made Dec 17 2026; docs/brigade-alarm-v2-addendum-2026-12-17.md).
 
 ## Brigade deep dive (`deepdive.py`, Nov 30 2026)
 Owner's request: when something looks super brigaded, pull the post into a separate file and dig into whether outside

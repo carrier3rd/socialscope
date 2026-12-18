@@ -165,22 +165,26 @@ class Locks(unittest.TestCase):
         self.assertIsNone(LK.week_window("w4"))
 
     def test_locked_weeks(self):
-        for w in ("nov03", "oct13", "oct06", "nov17", "nov24", "dec01", "dec08", "oct05"):   # oct05 runs into Oct 6
+        # nov03 moved to the open list Dec 17 2026: the owner unlocked the brigade v2 test week for its score of record.
+        for w in ("oct13", "oct06", "nov17", "nov24", "dec01", "dec08", "oct05"):   # oct05 runs into Oct 6
             with self.assertRaises(LK.Locked, msg=w):
                 LK.require_open(*LK.week_window(w), w)
-        for w in ("aug18", "sep08", "sep22", "oct20", "oct27", "nov10"):
+        for w in ("aug18", "sep08", "sep22", "oct20", "oct27", "nov03", "nov10"):
             LK.require_open(*LK.week_window(w), w)
 
     def test_clip(self):
-        parts, hit = LK.clip(LK.to_ts("2026-11-01"), LK.to_ts("2026-11-04"))
-        self.assertEqual(parts, [(LK.to_ts("2026-11-01"), LK.to_ts("2026-11-03"))])
-        self.assertEqual([l.name for l in hit], ["brigade v2 test week"])
+        # was Nov 1-4 against the brigade v2 test week; that lock was opened Dec 17 2026, so the sealed reserve is used
+        parts, hit = LK.clip(LK.to_ts("2026-10-04"), LK.to_ts("2026-10-08"))
+        self.assertEqual(parts, [(LK.to_ts("2026-10-04"), LK.to_ts("2026-10-06"))])
+        self.assertEqual([l.name for l in hit], ["sealed reserve"])
+        self.assertEqual(LK.clip(LK.to_ts("2026-11-01"), LK.to_ts("2026-11-04"))[1], [])   # unlocked Dec 17 2026
         parts, _ = LK.clip(LK.to_ts("2026-10-05"), LK.to_ts("2026-10-21"))
         self.assertEqual(parts, [(LK.to_ts("2026-10-05"), LK.to_ts("2026-10-06")), (LK.to_ts("2026-10-20"), LK.to_ts("2026-10-21"))])
 
     def test_file_ok(self):
         self.assertTrue(LK.file_ok("r_Destiny_comments_2026-10-27_to_2026-11-02.zip"))
-        self.assertFalse(LK.file_ok("r_Destiny_comments_2026-11-03_to_2026-11-09.zip"))
+        self.assertTrue(LK.file_ok("r_Destiny_comments_2026-11-03_to_2026-11-09.zip"))    # unlocked Dec 17 2026
+        self.assertFalse(LK.file_ok("r_Destiny_comments_2026-10-13_to_2026-10-19.zip"))
         self.assertFalse(LK.file_ok("r_Destiny_comments_2026-11-10_to_2026-11-17.zip"))   # last day locked
         self.assertFalse(LK.file_ok("r_Destiny_comments.zip"))                              # no dates
 
@@ -205,7 +209,7 @@ class AlarmGuard(unittest.TestCase):
 
     def test_locked_week_name(self):
         with self.assertRaises(LK.Locked):
-            self.run_alarm({"nov03": {"week": "nov03", "coverage": {}}})
+            self.run_alarm({"oct13": {"week": "oct13", "coverage": {}}})   # was nov03 (unlocked Dec 17 2026)
 
     def test_locked_time_range_under_neutral_name(self):
         t = int(LK.to_ts("2026-10-08"))
@@ -218,7 +222,7 @@ class AlarmGuard(unittest.TestCase):
 
     def test_locked_test_week_flag(self):
         with self.assertRaises(LK.Locked):
-            self.run_alarm({}, test_week="nov03")
+            self.run_alarm({}, test_week="oct13")   # was nov03 (unlocked Dec 17 2026)
 
 
 def write_zip(path, rows):
@@ -295,7 +299,7 @@ class EndToEnd(unittest.TestCase):
 
     # --- guard on the queue ---
     def test_enqueue_locked_week_refused_before_opening(self):
-        missing = os.path.join(self.tmp.name, "results_nov03_baseline_total_exaug25.json")   # does not exist
+        missing = os.path.join(self.tmp.name, "results_oct13_baseline_total_exaug25.json")   # does not exist; was nov03 (unlocked Dec 17 2026)
         with self.assertRaises(LK.Locked):
             DD.enqueue(missing, os.path.join(self.tmp.name, "q3.jsonl"))
 
@@ -304,8 +308,8 @@ class EndToEnd(unittest.TestCase):
             DD.enqueue(self.results, os.path.join(self.tmp.name, "q4.jsonl"))
 
     def test_as_locked_and_run_refuses(self):
-        R = dict(self.R, test_week="nov03")
-        p = os.path.join(self.tmp.name, "results_nov03_baseline_total_exaug25.json")
+        R = dict(self.R, test_week="oct13")   # was nov03 (unlocked Dec 17 2026)
+        p = os.path.join(self.tmp.name, "results_oct13_baseline_total_exaug25.json")
         json.dump(R, open(p, "w"))
         q = os.path.join(self.tmp.name, "q5.jsonl")
         info = DD.enqueue(p, q, as_locked=True)

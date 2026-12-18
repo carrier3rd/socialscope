@@ -41,7 +41,9 @@ class Lock:
 
 
 LOCKS = (
-    Lock("brigade v2 test week", "2026-11-03", "2026-11-10", "registered v2 test week, unscored"),
+    # Unlocked Dec 17 2026 by the owner ("unlock nov03") for the v2 score of record; see
+    # docs/brigade-alarm-v2-addendum-2026-12-17.md. The sealed reserve stays closed.
+    Lock("brigade v2 test week", "2026-11-03", "2026-11-10", "registered v2 test week, unscored", unlocked=True),
     Lock("sealed reserve", "2026-10-06", "2026-10-20", "sealed window, never read"),
     Lock("keyword study", "2026-11-17", None, "locked until the keyword study's test windows are scored"),
     Lock("Bot Bouncer rules", "2026-12-01", "2027-01-01", "Bot Bouncer forward test 2 window; rules unchanged"),

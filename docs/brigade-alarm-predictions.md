@@ -21,3 +21,7 @@ weeks. Flag hours whose count exceeds the 99.9th percentile of that distribution
 
 ## Scoring
 Each prediction gets scored hit / miss / partial, with the number, in brigade-alarm-results.md. Misses stay in.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** This file says it was written on Nov 5 2026. Its first commit in this repository is d6e40aa (Nov 9 2026; 003d07e before the Dec 15 2026 history rewrite), one second before `brigade-alarm-results.md` was added, so git does not show that the predictions came before the results. Before Nov 9 the file was kept in the cloud session's project files (`scripts/brigade_alarm/README.md`: "Results and predictions live in the claude.ai project"); no dated copy from before Nov 9 has been found. The order is as stated by the authors, not proven by the commit history.

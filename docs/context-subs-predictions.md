@@ -12,3 +12,6 @@ Predictions:
    KotakuInAction among Asmongold/Conservative regulars.
 4. Fauxmoi or a drama sub (SubredditDrama, HobbyDrama) appears among h3/LSF regulars.
 
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** Commit 8a3e3ab (632b74b before the Dec 15 2026 history rewrite) removed a Results section from this file and moved it to `context-subs-results.md`. The predictions were not changed. Recorded here because the file was edited rather than appended to.

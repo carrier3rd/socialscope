@@ -16,3 +16,7 @@ Predictions:
 4. v7.1's primary tier catches 40–60% of the later-listed bots (mostly young accounts) and 3–5% of random controls,
    the first round where controls are truly random.
 5. Combining primary OR aged_drift adds under 10 points of catch over primary alone.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are written up in `docs/bot-calibration-study.md`; there is no separate results file.

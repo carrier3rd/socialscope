@@ -41,3 +41,7 @@ Accuracy against adjudicated codes: my codes 134/150 (89%), old Gemini 125 (83%)
 - Sarcasm proper is rare in this comment sample (about 3%). It is not the main error source for comment stance.
 - Context is. The parent comment plus quote-block structure decide most hard cases.
 - Future comment coding uses this prompt. Add one rule: text after ">" is quoted from someone else and is never the commenter's view.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** Commit 5a88e2c changed this file's Status line in place and added the results below the predictions; there is no separate results file. The prediction text itself was not changed. Under the current rule the Status line would have been left alone and the results put in their own file.

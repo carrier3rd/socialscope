@@ -59,3 +59,7 @@ counts above mostly measure idiom overlap, and predictions 5 and 6 are unscored.
 5 politics-to-drama steps against 6 drama-to-politics, too few to say anything. "Nothing here looks like a coordinated
 push" is withdrawn as unsupported. Redo: embedding clustering (e5-base-v2, as in Hanley & Durumeric), with a single-source
 cap and idiom, quote and meme filters, evaluated against Gemini's 150 labels (work/tp/gem_tp*.csv).
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

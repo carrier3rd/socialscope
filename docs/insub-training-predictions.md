@@ -60,3 +60,7 @@ Caveats:
 - **Hidden bots:** controls may contain unlisted bots, which would make these numbers conservative.
 - **Timing:** positives were mostly listed in Jul-Aug, while controls are October-active.
 - **Next test:** a forward test on accounts listed after Nov 2.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

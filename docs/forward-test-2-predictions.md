@@ -120,3 +120,7 @@ called too few to judge.
   (`socialscope_data/forward_test_2/`, `rclone check`: 0 differences, Dec 1 7:45 PM ET). Not in this repo: the
   cohort file holds hashed account ids of real accounts.
 - Predictions 1, 3, 4 and 5 are scored on or after Jan 1, 2027; prediction 6 on or after Mar 1, 2027.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** Status on Dec 17 2026: running. Bot Bouncer listings from December 2026 stay unread until Jan 1 2027 and the longer window's until Mar 1 2027 (`scripts/weekly_botcheck/wbc.py`, LOCKS); results will go in `forward-test-2-results.md`.

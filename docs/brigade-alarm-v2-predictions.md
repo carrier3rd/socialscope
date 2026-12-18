@@ -33,3 +33,7 @@ Comment-only flags were mostly 1-3 accounts in long arguments (e.g. 22 comments 
 
 ## Scoring
 In brigade-alarm-v2-results.md, hit / miss / partial with numbers. Misses stay in.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** Scored Dec 17 2026 on the Nov 3-9 week: `brigade-alarm-v2-results.md` (4 hit, 1 miss, 1 not scored pending a blind read). See also `brigade-alarm-v2-addendum-2026-12-17.md` (baseline week oct13 dropped).

@@ -19,3 +19,7 @@ Predictions:
    least once.
 4. Among caught bots, most (over half) are first flagged at the last checkpoint before their ban.
 5. The v7.1 primary tier at the Aug 25 checkpoint catches 15-30% of the bots and 3-5% of controls.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are written up in `docs/bot-calibration-study.md`; there is no separate results file.

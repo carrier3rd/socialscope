@@ -1,4 +1,6 @@
-# Draft addenda for older predictions files (Dec 6 2026 repo audit): NOT APPLIED
+# Draft addenda for older predictions files (Dec 6 2026 repo audit): APPLIED Dec 17 2026
+
+Applied Dec 17 2026 (owner yes Dec 6, repeated Dec 17) as dated addenda at the end of 20 predictions files; commit ids updated for the Dec 15 history rewrite; the [owner] blanks filled from what is on record (brigade-alarm v1: cloud project files per scripts/brigade_alarm/README.md; repull: not recorded); section D replaced by current status (v8 not run, brigade-alarm-v2 scored, forward-test-2 running).
 
 The Dec 6 2026 audit found that some predictions files do not say where their results are, and that for three
 studies git cannot show the predictions were committed before the data was read. Nothing below has been added to

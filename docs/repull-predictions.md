@@ -27,3 +27,7 @@ size-matched controls; ~40% precision at a 1% bot rate.
 
 ## Scoring
 Scored in repull-results.md, hit / miss / partial with numbers. Misses stay in.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** This file and `repull-results.md` were first committed three seconds apart (d6e40aa and de0e69e, Nov 9 2026), so git does not show that the predictions came before the results. Where the file was kept before that commit is not recorded, and no dated earlier copy has been found. The order is as stated by the authors, not proven by the commit history.

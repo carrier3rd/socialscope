@@ -13,3 +13,7 @@ Predictions:
 2. Random cards read B: under 5%. H: over 80%.
 3. Among banned cards coded B, the most common reason is a break in the history (topic, language or style change,
    or a burst after a long silence), not the content of any single item.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results are in `docs/label-audit.md`; there is no separate results file.

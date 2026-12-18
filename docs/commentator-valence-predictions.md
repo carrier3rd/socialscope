@@ -90,3 +90,7 @@ Next:
 - Code r/Destiny comments about America with the same S/C/P/N scheme, to complete the stream-to-sub comparison.
 - Add Pakman and Bulwark once their transcripts finish.
 - Run the 20-row target agreement check.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

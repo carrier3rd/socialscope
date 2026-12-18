@@ -27,3 +27,6 @@ Groups to pull: shortlist 300, control 300, known bots 17.
 | downvoted | 29 | 1 of 17 |
 | detector | 300 | 2 of 17 |
 
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are written up in `docs/bot-calibration-study.md`; there is no separate results file.

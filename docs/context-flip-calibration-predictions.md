@@ -81,3 +81,7 @@ prediction:
 - G6 is scored on labels only (whether Gemini's C1 label is P), not on p(P).
 - G4 (P-CXMI) is not scorable: it needs C1 label probabilities.
 - 8 C1 items were coded with logprobs before the cutoff; only their labels are used, same as the rest.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** This file and its results file entered the repository in the same commit (f727ec2; 6b6bfe8 before the Dec 15 2026 history rewrite), so git does not show that the predictions came before the results. The order is as stated in the files, not proven by the commit history.

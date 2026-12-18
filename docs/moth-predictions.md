@@ -36,3 +36,7 @@ Scored once with constants v4 (sha256 af9af19b..., checked at run start), units 
 
 **Hit: 0.86 is inside [0.75, 1.35] and the interval includes 1. No search effect.** Without hashtag posts: 0.87
 (0.63-1.22). Within the 64 posters who used both spellings: 1.11 (0.57-2.36). Data from tiago.zip/datasets.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates (or rather departs from) the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

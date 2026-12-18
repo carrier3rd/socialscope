@@ -15,3 +15,7 @@ excluded). Compared against Oct 20–26, the week the Ethan story broke. Same co
 5. The four strongest pair links from the Oct run (anti_trump + anti_ice, gaza_genocide + anti_tankie, hasan_neg +
    anti_tankie, gaza_genocide + anti_zionist) all stay above z = 2 on each September week combined with the histories.
 6. Position comments carried across subs stay a small share (under 6% of all position comments), as on Oct 13–26 (4%).
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results are in `docs/opinion-bundles.md`; there is no separate results file.

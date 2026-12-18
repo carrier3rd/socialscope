@@ -15,3 +15,7 @@ Predictions, scored on the test split (October listings) and random accounts:
 3. solicit_broad fires for 65-85% of aged banned accounts and 5-12% of random accounts.
 4. The v7.1 primary tier (account age) catches 45-65% of banned accounts (mostly the young ones) and 3-5% of random.
 5. primary OR solicit_handle catches 60-80% of banned accounts at under 7% of random.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are written up in `docs/bot-calibration-study.md`; there is no separate results file.

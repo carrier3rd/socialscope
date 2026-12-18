@@ -88,3 +88,7 @@ are wide. A difference under about 25 points between two cells is not a finding.
   sentiment in comments that mention the subject. They are not a poll of each sub.
 - A second coder on a 150-item subset would firm up the middle cells: Hasan in dsa, pakman and bulwark; Israel in Destiny,
   samharris, PCM and IsraelPalestine; Ukraine in dsa, Conservative and Hasan_Piker.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

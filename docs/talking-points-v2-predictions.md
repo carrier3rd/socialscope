@@ -50,3 +50,7 @@ Argon (high thinking) labeled the 150-cluster 0.85 sample in three fresh chats. 
 At 0.85 the quiet weeks nearly vanish (4-12 clusters each, 6 of the 150 sampled).
 
 Decision: 0.85 for talking-point lists and examples; 0.80 for spread-direction and first-seen counts, which need volume. A part 3 rerun is optional.
+
+---
+
+**Addendum, Dec 17 2026 (from the Dec 6 2026 repo audit).** The results of this study are recorded in this file, below the predictions, and there is no separate results file. This predates the rule that results go in their own `*-results.md`. The predictions section above was not changed when the results were added (checked commit by commit on Dec 6 2026).

@@ -1,0 +1,3 @@
+scripts/kwstudy/*.py text eol=lf
+docs/keyword-hunt-predictions.md text eol=lf
+docs/drafts/keyword-hunt-predictions-DRAFT.md text eol=lf

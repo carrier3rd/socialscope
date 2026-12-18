@@ -218,7 +218,9 @@ class Finding4Exposure(M1Base):
         res, _ = self.run_world(w, StubIndex(lambda *a: True))
         arms = res["tables"]["comment|hasan|s1"]["arms"]
         self.assertEqual(arms["vis_on_comment_only"]["threads"], 1)
-        self.assertEqual(arms["vis_on_comment_only"]["label"], "comment search unconfirmed (step zero part 4)")
+        # [review3 B-3, Dec 4 2026] the label said "comment search unconfirmed (step zero part 4)" until part 4 was done
+        self.assertEqual(arms["vis_on_comment_only"]["label"],
+                         "rests on comment search (step zero part 4, confirmed Dec 4 2026)")
         self.assertEqual(arms["vis_on"]["threads"], 0)
 
     def test_reply_after_a_visible_comment_leaves_the_invisible_arm(self):
@@ -413,15 +415,18 @@ class MonthAndSeal(M1Base):
         self.assertTrue(m.month_has_items("2026-09"))
         self.assertTrue(m.month_has_items("2026-11"))      # items from Nov 17 on
 
-    def test_october_is_not_read(self):
+    def test_october_is_look_back_only(self):
+        # [review lamp-1] October holds no item, but its trigger rows are read for the mention look-back
         w = World()
         oct1 = int(datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc).timestamp())
         w.post("s", "Hasan Piker clip", ["hasan.A_name"], oct1 + 20 * D)
+        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
+        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"], {"threads": 0})
+        self.assertIn("look-back only", res["months_read"]["2026-10"])
         w.s["posts/trig"].append(dict(id="sealed", subreddit="s", author="z", created_utc=self.m.SEALED[0] + 5,
                                       title="Hasan Piker", selftext="", kw=["hasan.A_name"]))
-        res, _ = self.run_world(w, StubIndex(lambda *a: False), month="2026-10")   # would raise if read
-        self.assertEqual(res["tables"]["post|hasan|s1"]["arms"]["vis_on"], {"threads": 0})
-        self.assertIn("not read", res["months_read"]["2026-10"])
+        with self.assertRaises(self.m.SealedRowError):                     # a sealed row still stops the run
+            self.run_world(w, StubIndex(lambda *a: False), month="2026-10")
 
     def test_a_sealed_row_stops_the_run(self):
         w = World()
@@ -442,7 +447,8 @@ class MonthAndSeal(M1Base):
             self.assertFalse(self.m.test_lock_status(d)[0])                              # no file
             os.makedirs(os.path.join(d, "docs")); os.makedirs(os.path.join(d, "scripts", "kwstudy"))
             f = os.path.join(d, self.m.PREDICTIONS_FILE)
-            open(f, "w").write("x")
+            # [review3 S-3, Dec 4 2026] the file must name the running script by its sha256 (it was just "x")
+            open(f, "w").write("x " + self.m.script_sha256() + "\n")
             run = lambda *c: subprocess.run(["git", "-C", d, *c], capture_output=True, check=True)
             run("init", "-q"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "0")
             self.assertFalse(self.m.test_lock_status(d)[0])                              # not committed

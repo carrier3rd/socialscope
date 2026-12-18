@@ -1,5 +1,7 @@
-"""M1 literal-string contrast on one month of the sitewide keyword filter output: DEVELOPMENT look, not a
-registered test. (The file keeps its first name; the month is now a parameter, --month YYYY-MM.)
+"""M1 literal-string contrast on the sitewide keyword filter output. (The file keeps its first name; the months are
+parameters, --month YYYY-MM or --months.) [review2 S9, Dec 3-4 2026] This line used to say "DEVELOPMENT look, not a
+registered test". The same script makes the development looks and the registered M1b ("Lamp") run; whether a
+results file is the registered run is decided by score_m1b.py, not here.
 
 Reads the kwfilter output for the month (read-only):
     ~/socialscope_data/dumps/kwstudy/<month>/          (or --base / $KW_BASE)
@@ -51,11 +53,15 @@ What it does, per name (8 targets, 4 placebo names):
     non-alphanumeric character splits words (possessives, `_` and `-` split), no fuzzy, no substring. Forms step
     zero did not test (plural name+s, camelCase glue) are AMBIGUOUS and left out of every arm.
   * Exposure is judged per reply, at reply time, on the thread [review 4]: exposed by the post (the thread's post
-    names the token; post search, confirmed by step zero), exposed by an earlier comment only (comment search,
-    UNCONFIRMED until step zero part 4), or unexposed.
+    names the token; post search, confirmed by step zero), exposed by an earlier comment only (comment search;
+    confirmed by step zero part 4 on Dec 4 2026, until then marked UNCONFIRMED here), or unexposed.
   * Arms (design 8.2), on-topic = tier A or C (C includes a bare form under a tier A post or parent):
       vis_on               own text visible, thread post visible (post-exposed; the confirmed version)
-      vis_on_comment_only  own text visible, post not visible (UNCONFIRMED: rests on comment search)
+      vis_on_comment_only  own text visible, post not visible (rests on comment search: step zero part 4). Since Dec 4
+                           2026 [review2 B3] under the same cut as the invisible arms (CUT_RULE): not counted when
+                           the thread already carried the token, and its replies stop counting once another
+                           comment carries it. Since the third review (B-1, Dec 4 2026) also not counted
+                           when the item or its post is visible for another listed name, as inv_on [review 6].
       vis_X / vis_D        wrong-person (lookalike flag) / bare form alone, same exposure split
       inv_on               HEADLINE invisible arm: glued handles, misspellings, dodge spellings (and the split
                            form "loner box") only [review 3]; post not visible; not visible for any other name in
@@ -82,6 +88,60 @@ What it does, per name (8 targets, 4 placebo names):
   * One development headline, declared here before this version's output was read [review 9]: the matched MH
     ratio, post unit, Hasan, S1 exclusions, vis_on over inv_on. Everything else is exploratory.
 
+Lamp freeze review (Dec 3 2026; independent review of the M1b test before the freeze). Marked "[review lamp-N]":
+  1. A month that can hold no item (October 2026) is read for the 28-day mention look-back only: its trigger rows
+     go into the mention counts, no item is made, every guard stays. A look-back day that touches the sealed window
+     stays unknown. Owner decision Dec 3 2026 (evening): the design window that starts Nov 17 2026, and only that
+     one, looks back 27 days (Oct 21 - Nov 16 UTC), because its 28th day (Oct 20 UTC) touches the seal; its
+     activity and mention counts are scaled by 28/27 before binning (window_lookback).
+  2. Comment items in a month's last 7 days are used when the next month's replies to them are supplied
+     (--next-replies MONTH+comments=FOLDER). A reply dated in a later month is flagged by THAT month's index; an
+     item whose follow window runs into a month with no index is dropped, never counted on part of its replies.
+  8. The script's own sha256 (CRLF read as LF) is checked at the start against --expect-script-sha256.
+  9. The test lock also refuses a predictions file that still carries the DRAFT box.
+  11. The one-sided p counts a 0/0 resample as "at or below 1" and is stored unrounded; --items-from/--items-to
+      take an exact time with its offset.
+
+Lamp freeze review 2 (Dec 3-4 2026; second independent review, fresh clone). Marked "[review2 Bn]" / "[review2 Sn]":
+  B1. The run's UTC start time is written to results["run"]; score_m1b.py refuses a fallback window started before
+      its no-data date. The commit, Python and numpy versions are recorded beside it.
+  B3. Replies to an unfindable-arm item stop counting once a findable token appears in a later comment of the
+      thread (thread_records), and an unfindable item under an earlier findable comment is dropped (arm_members).
+      Until Dec 4 2026 the findable arm had no such cut, so with no real effect the outsider ratio was above 1
+      (the review's synthetic world: 1.96; regulars 2.01). First answer (Dec 3-4): the scored hit also needs
+      outsiders RELATIVE TO regulars: outsider_rr_over_regular_rr gets its own one-sided p (ne2_block). That
+      holds only if outsiders and regulars reply at the same times, so it is kept as a second guard and is no
+      longer the fix.
+      THE FIX (owner decision Dec 4 2026: "apply the same cut to both arms"; see CUT_RULE): in the comment unit
+      the findable arms in threads whose post does not carry the name (vis_*_comment_only, the M1b findable arm
+      vis_A_comment_only among them) now follow the same two rules as the unfindable arms. An item is left out
+      when its thread already carried the findable name before it, and replies to a counted item stop counting
+      once ANOTHER comment in the thread carries the findable name. The counted findable item never triggers its
+      own cut. What the cut removes (items, replies, threads) and how soon it falls are counted per arm as
+      description. Not changed: findable arms whose thread post carries the name (every post-unit findable arm,
+      and comments under a post that names the target) and inv_on_post_version have no cut; a ratio of an uncut
+      findable arm over an unfindable arm is still cut on one side only and is labelled so.
+  B5. The --index module file is hashed (sha256, CRLF read as LF) before it is loaded, and the hash is written to
+      results["frozen"]; score_m1b.py checks it.
+  S1. A --next-replies folder with no reply row stops the run. results["data_coverage"] records, per next-month
+      folder, the rows read and their first and last time, and per month read the days of the item window and of
+      the look-back that have no trigger row; score_m1b.py refuses an empty reply source or an empty item day.
+  S9. The label and the log no longer call every run a development look.
+  S10. NBOOT, the default of --nboot, is 10,000 (it was 2,000; the registered run needs 10,000).
+
+Lamp freeze review 3 (Dec 4 2026; third independent review, fresh clones). Marked "[review3 X-n]":
+  B-1. The other-name rule ([review 6]: an item is left out when it, or its thread's post, carries the findable
+       token of a listed name outside its group) was applied to the unfindable arms only. It now applies to the
+       findable comment-only arms (vis_*_comment_only, vis_A_comment_only among them) in the same way
+       (arm_members). What it leaves out is counted per arm (items_left_out_names_another_listed_name). Not
+       changed: findable arms whose thread post carries the name (description only) have no such rule; dodge
+       spellings are left out of the accidental unfindable arms only, on purpose: a dodge is one of the ways a
+       comment is unfindable, and a findable comment is findable whatever else it holds.
+  B-3. Step zero part 4 (comment search) was done by hand on Dec 4 2026: the comment-only arms are no longer
+       labelled "unconfirmed".
+  S-3. The test lock also needs the committed predictions file to contain this script's own sha256
+       (test_lock_status).
+
 Sealed window: Oct 6-19 2026 (US Eastern) is never read. The script refuses a base path inside a sealed/ or
 _stage/ folder, stops if any input row falls in the window, and leaves out items whose 7-day follow window
 touches it. Usernames exist only in memory, hashed, and are never written.
@@ -91,7 +151,7 @@ import time, zlib
 import numpy as np
 
 SEED = 20260930
-NBOOT = 2000
+NBOOT = 10000                       # [review2 S10] was 2000 until Dec 3-4 2026; the registered run uses 10,000
 FOLLOW_H = 168                      # replies counted within 7 days of the item
 LOOKBACK_DAYS = 28                  # design 7.1 "new to sub"
 # sealed reserve window (owner decision Nov 30 2026): 2026-10-06 00:00 to 2026-10-20 00:00 US Eastern (EDT, UTC-4),
@@ -140,6 +200,33 @@ SIZE_PROXY_NOTE = ("PROXY, sensitivity only: the thread post's num_comments as s
                    "some time after posting, lag unknown), not the size at item time; it can include replies to the "
                    "counted item itself, so it is partly an outcome")
 
+# [review2 B3, Dec 4 2026] The cut, one rule for both arms (owner decision Dec 4 2026). Before this date only the
+# unfindable arms had it: the findable arm kept every reply, so a world with no effect gave an outsider ratio near
+# 2. Written into every results file as results["cut_rule"].
+CUT_RULE = {
+    "rule": "A thread becomes findable when a comment in it carries the findable name. (1) An item is left out "
+            "when, before it was written, its thread already carried the findable name of a name in its group: in "
+            "the thread's post, or in another comment. (2) Replies to a counted item stop counting once another "
+            "comment in the thread, not the counted item itself, carries that name: a reply is left out when such "
+            "a comment is dated before it.",
+    "arms_with_the_cut": "every unfindable arm (inv_*) but inv_on_post_version; and, in the comment unit, the "
+                         "findable arms in threads whose post does not carry the name (vis_on_comment_only, "
+                         "vis_X_comment_only, vis_D_comment_only, vis_A_comment_only)",
+    "arms_without_the_cut": "findable arms whose thread post carries the name (vis_on, vis_A, vis_N, vis_X, vis_D: "
+                            "every post-unit findable arm, and comments under a post that names the target): the "
+                            "thread is findable from its start; inv_on_post_version (counts every reply, valid "
+                            "only if comment search does not match); the excluded_sub_* arms (description)",
+    "contrast_cut_on_both_sides": "comment unit, tier_a_only.comment_only_thread (vis_A_comment_only over "
+                                  "inv_A_accidental): M1b and its regulars comparison",
+    "contrasts_cut_on_one_side": "every other ratio of a findable over an unfindable arm (all post-unit tables, "
+                                 "NE1, NE2 on posts, name_checked, the comment unit's vis_on over inv_on and "
+                                 "tier_a_only.post_named_thread). With no real effect such a ratio is above 1, for "
+                                 "outsiders and for regulars: description only, never the size of an effect",
+    "seen_from": "comments in the filter's trigger stream (comments/trig); a findable comment that stream does "
+                 "not hold is not known",
+}
+CUT_BOTH, CUT_ONE = "both arms", "unfindable arm only: above 1 with no real effect (see cut_rule)"
+
 # [review 8] anchors = the filter's tier-A patterns (runpod/kwstudy/kwfilter.py, private repo, tags NAME.A*),
 # minus private nicknames, used to ask whether a REPLY names the target unambiguously. No anchor contains its
 # name's bare token (the first version's Hasan entry did); bare-token mentions are recorded in a separate bit.
@@ -182,7 +269,7 @@ NE2_HEADLINE = {"table": "post|hasan|s1", "arm": "inv_accidental",
                 "note": "declared Dec 2 2026 before any regular-commenter number was computed; the outsider half is "
                         "M1b's development contrast and has been read; description only, counts in no scorecard"}
 
-# NE1 (owner go Dec 2 2026, "ne1 on victoire"; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
+# NE1 (owner go Dec 2 2026; design 9.5 "NE1"): before and after FIRST PUBLICITY of the S1 string,
 # Jul 5 2026. DESCRIPTION, no verdict. Post unit, Hasan outside the eight feud subs, vis_on against NE2's accidental
 # arm, matched within the same sub (the similar-sub groups need May mention counts, which were never filtered).
 # Estimate: (outsider RR after / before) / (regular RR after / before), MH within sub, subs resampled jointly over
@@ -204,6 +291,18 @@ NE1_HEADLINE = {"table": "post|hasan|feud8", "arm": "inv_accidental",
 WINDOW0 = 1780358400                # 2026-06-02 00:00 UTC, start of window E1; windows are 14 days (design calendar)
 WINDOW_S = 14 * 86400
 TOPICS = ("politics_news", "streamers_creators_drama", "games", "entertainment_sports_culture", "other")
+
+
+# Owner decision Dec 3 2026 (evening): the window that starts 2026-11-17 00:00 UTC looks back 27 days, not 28. Its
+# 28th day back, Oct 20 UTC, holds the last four hours of the sealed window (which ends Oct 20 04:00 UTC, midnight
+# US Eastern) and is never known. Every other window keeps 28 days.
+SHORT_LOOKBACK = {1794873600: 27}   # window start (UTC epoch) -> look-back days
+
+
+def window_lookback(ws):
+    """-> (first look-back UTC day index, day index of the window start, factor that scales the counts to 28 days)."""
+    days = SHORT_LOOKBACK.get(ws, 28)
+    return ws // 86400 - days, ws // 86400, 28 / days
 
 
 def window_start(t):
@@ -555,11 +654,65 @@ def touches_seal(t):
     return t - LOOKBACK_DAYS * 86400 < SEALED[1] and t + FOLLOW_H * 3600 >= SEALED[0]
 
 
+def day_clear_of_seal(d):
+    """UTC day index d has no second in the sealed window."""
+    return (d + 1) * 86400 <= SEALED[0] or d * 86400 >= SEALED[1]
+
+
+def next_month(ym):
+    y, m = (int(x) for x in ym.split("-"))
+    return f"{y + (m == 12)}-{m % 12 + 1:02d}"
+
+
+def month_of(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m")
+
+
+def parse_when(x):
+    """--items-from / --items-to: YYYY-MM-DD is 00:00 UTC of that day (as before); [review lamp-11] an exact time
+    with its UTC offset is also taken, e.g. 2026-11-17T00:00:00-05:00 (= TEST_FROM, midnight US Eastern)."""
+    dt = datetime.datetime.fromisoformat(x)
+    if dt.tzinfo is None:
+        if len(x) != 10:
+            sys.exit("--items-from/--items-to: give YYYY-MM-DD (UTC) or a time with its UTC offset")
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return int(dt.timestamp())
+
+
+def script_sha256(path=None):
+    """[review lamp-8] sha256 of this file with CRLF read as LF, so a Windows checkout gives the same hash."""
+    with open(path or __file__, "rb") as fh:
+        return sha256_bytes(fh.read().replace(b"\r\n", b"\n"))
+
+
+def git_commit(repo=None):
+    """[review2, Dec 3-4 2026] the commit the script runs from, for the record in results["run"]; None if unknown."""
+    import subprocess
+    repo = repo or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and re.fullmatch(r"[0-9a-f]{40,64}", r.stdout.strip()) else None
+
+
 def month_has_items(month):
     """False when every item time of the month touches the seal (October 2026 until the seal opens)."""
     t0, item_end, _ = month_bounds(month)
     lo, hi = SEALED[0] - FOLLOW_H * 3600, SEALED[1] + LOOKBACK_DAYS * 86400   # touches_seal(t) <=> lo <= t < hi
     return t0 < min(item_end, lo) or max(t0, hi) < item_end
+
+
+def item_window_days(lo, hi):
+    """[review2 S1] UTC day indexes that hold at least one second of [lo, hi) at which an item is clear of the seal
+    rule (touches_seal). Used only to record which days of a run's item window have no trigger row."""
+    s_lo, s_hi = SEALED[0] - FOLLOW_H * 3600, SEALED[1] + LOOKBACK_DAYS * 86400     # touches_seal(t) <=> s_lo <= t < s_hi
+    out = []
+    for d in range(lo // 86400, (hi - 1) // 86400 + 1) if hi > lo else ():
+        a, b = max(lo, d * 86400), min(hi, (d + 1) * 86400)
+        if a < b and not (s_lo <= a and b <= s_hi):
+            out.append(d)
+    return out
 
 
 def check_base(base):
@@ -592,7 +745,7 @@ class TestRowError(RuntimeError):
 
 def test_lock_status(repo=None):
     """(open?, why). Open only when the predictions file is tracked by git and neither it nor scripts/kwstudy has an
-    uncommitted change (design 14: "committed clean")."""
+    uncommitted change (design 14: "committed clean"), it is not the draft, and it names this script by its hash."""
     import subprocess
     repo = repo or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if not os.path.isfile(os.path.join(repo, PREDICTIONS_FILE)):
@@ -608,6 +761,18 @@ def test_lock_status(repo=None):
         return False, f"{PREDICTIONS_FILE} is not committed"
     if dirty.returncode != 0 or dirty.stdout.strip():
         return False, "uncommitted changes in the predictions file or scripts/kwstudy"
+    # [review lamp-9] the committed file must be the frozen text, not the draft with its status box
+    with open(os.path.join(repo, PREDICTIONS_FILE), encoding="utf-8", errors="replace") as fh:
+        if any("DRAFT" in line for _, line in zip(range(15), fh)):
+            return False, f"{PREDICTIONS_FILE} still carries a DRAFT box in its first 15 lines"
+        # [review3 S-3, Dec 4 2026] and it must be the predictions for THIS code: the file has to contain this
+        # script's own sha256 (CRLF read as LF, the hash its pinned table gives). Before this the lock opened for
+        # any committed file at that path without the word DRAFT, a placeholder included.
+        fh.seek(0)
+        own = script_sha256()
+        if own not in fh.read():
+            return False, (f"{PREDICTIONS_FILE} does not contain this script's sha256 ({own}): it is not the "
+                           "predictions file for this code")
     return True, "predictions committed clean"
 
 
@@ -625,6 +790,53 @@ def guarded(src, stream):
             raise TestRowError(f"a row in {stream} is dated 2026-11-17 or later and the test lock is closed "
                                f"({test_lock_status()[1]}); stopped without counting.")
         yield d
+
+
+def read_lookback_mentions(src, month, cfg, mentions, trig_days=None):
+    """[review lamp-1] A month that can hold no item (every item time touches the seal: October 2026) still feeds
+    the 28-day mention look-back of the next month's windows. Reads the two trigger streams through the same guards
+    as any month (a row in the sealed window stops the run; the test lock applies) and counts tier A-C mentions per
+    sub, name and UTC day by the item rule (a bare form under a tier A/B post or parent of this month counts as C).
+    Nothing else is kept: no item, post, reply, word form or account.
+    -> (rows read, the month's UTC days whose counts are known = days with no second in the sealed window).
+    [review2 S1] trig_days, when given, counts the trigger rows read per UTC day (for results["data_coverage"])."""
+    T0, _, MONTH_END = month_bounds(month)
+    post_ctx, com_ctx, bare = {}, {}, []
+
+    def tiers(tags, text):
+        pre = name_prefixes(tags)
+        return {nm: tier(nm, tags) for nm in cfg if nm in pre and classify(cfg[nm], text)[0] is not None}
+
+    n = 0
+    for d in guarded(src, "posts/trig"):
+        n += 1
+        tags = d.get("kw") or []
+        text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
+        post_ctx["t3_" + d["id"]] = context_names(tags)
+        sub, day = (d.get("subreddit") or "").lower(), int(d.get("created_utc") or 0) // 86400
+        if trig_days is not None:
+            trig_days[day] += 1
+        for nm, tr in tiers(tags, text).items():
+            if tr in ("A", "B", "C"):
+                mentions[(sub, nm, day)] += 1
+    for d in guarded(src, "comments/trig"):
+        n += 1
+        tags = d.get("kw") or []
+        an = context_names(tags)
+        if an:
+            com_ctx["t1_" + d["id"]] = an
+        sub, day = (d.get("subreddit") or "").lower(), int(d.get("created_utc") or 0) // 86400
+        if trig_days is not None:
+            trig_days[day] += 1
+        for nm, tr in tiers(tags, URL.sub(" ", d.get("body") or "")).items():
+            if tr in ("A", "B", "C"):
+                mentions[(sub, nm, day)] += 1
+            elif tr == "D":
+                bare.append((sub, nm, day, d.get("link_id") or "", d.get("parent_id")))
+    for sub, nm, day, thread, parent in bare:            # design 6.2: bare form under a tier A/B post or parent
+        if nm in post_ctx.get(thread, ()) or nm in post_ctx.get(parent, ()) or nm in com_ctx.get(parent, ()):
+            mentions[(sub, nm, day)] += 1
+    return n, {d for d in range(T0 // 86400, MONTH_END // 86400) if day_clear_of_seal(d)}
 
 
 # ---------------------------------------------------------------- the analysis
@@ -648,13 +860,17 @@ def run(src, month, cfg, anchors, index, botlist=None, nboot=NBOOT, log=print, *
 
 
 def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activity=None, topics=None,
-               items_range=None, next_replies=None, name_check=None):
+               items_range=None, next_replies=None, name_check=None, next_comments=(), late_index=None):
     """activity: object with account_days(sub, lo, hi) -> int | None and label (or a callable months -> such an
     object, called after all months are read); topics: (groups dict, sha256, status) from load_topics; items_range:
     (lo, hi) epoch limits on item times (e.g. the design's pooled E3-W3); next_replies: {month: src} where src(stream)
     yields the NEXT month's direct replies to this month's posts (NE1: the July pass for June). For such a month,
-    POSTS up to the month's end are eligible; comment items keep the 7-day month-end rule."""
+    POSTS up to the month's end are eligible; comment items keep the 7-day month-end rule unless the month is in
+    next_comments [review lamp-2]: months whose next_replies source also holds the replies to the month's COMMENT
+    items (the NE1 July pass holds replies to posts only). late_index: callable month -> index, for replies dated in
+    a month that is not among parts (January replies to December items); without it such items are dropped."""
     next_replies = next_replies or {}
+    next_comments = set(next_comments or ())
     name_check = name_check or {}        # "t3_<id>" -> person key the name check assigned (posts only; Dec 3 2026)
     """Several months pooled. parts: iterable of (month, src, index), consumed one month at a time (a caller can
     open each month's index lazily and let it go after). All months' items, threads and replies go into one set of
@@ -670,22 +886,65 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
     items = {}
     a_names_all = {}                               # comment key -> A-tag names (parents of later items)
     s1_check = collections.Counter()
-    first_vis_comment = collections.defaultdict(dict)   # thread -> name -> earliest time of a visible comment
+    # thread -> name -> the two earliest comments that carry the name's findable token, [(time, key), ...].
+    # [review2 B3, Dec 4 2026] This held the earliest time only (first_vis_comment). Two are kept so that the cut can
+    # ask for the first findable comment OTHER than the counted item: a findable counted item is itself in this
+    # list, and must not cut its own replies.
+    vis_comments = collections.defaultdict(dict)
     reply_drops = collections.defaultdict(collections.Counter)
     bit = {nm: 1 << i for i, nm in enumerate(names)}
     reps = {}
     mentions = collections.Counter()               # (sub, name, UTC day index) -> tier A-C items (posts + comments)
     mention_days = set()                           # UTC day indexes whose filter rows were read
+    late = collections.defaultdict(list)           # [review lamp-2] item key -> replies dated after the item's month
+    late_seen = set()                              # (parent, reply id) of replies to items near a month's end
+    settled = set()                                # months whose replies have been flagged by their own index
+    # [review2 S1, Dec 3-4 2026] what was actually read, for results["data_coverage"]. Nothing was recorded before:
+    # an empty next-month reply folder, or a month with days missing, gave a results file that looked complete.
+    trig_days = collections.Counter()              # UTC day index -> trigger rows read (posts + comments, any name)
+    trig_item_days = collections.Counter()         # the same, only rows dated when a comment can be a counted item
+    item_span = {}                                 # month -> (first, end) time at which a comment can be an item
+    next_rows = {}                                 # month -> rows read from its next-month reply source
+
+    def flagged(ix, rows):
+        """outsider flag per reply: True / False / None (index has no answer)"""
+        base = getattr(ix, "baseline_outsider_share", None)
+        return [(ah, ix.new_to_sub(ah, sub, t), t, am, bm, hb, sub,
+                 base(sub, datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"))
+                 if base else None)
+                for ah, sub, t, am, bm, hb in rows]
+
+    def settle(ix, ym):
+        """[review lamp-2] replies dated in month ym to an earlier month's items, flagged by ym's own index (the
+        item month's index does not cover them: its answer would be "unknown" for every one)."""
+        for key in list(late):
+            now = [r for r in late[key] if month_of(r[2]) == ym]
+            if now:
+                reps.setdefault(key, []).extend(flagged(ix, now))
+                late[key] = [r for r in late[key] if month_of(r[2]) != ym]
+            if not late[key]:
+                del late[key]
+        settled.add(ym)
 
     for month, src, index in parts:
         months.append(month)
         labels.append(f"{month}: {getattr(index, 'label', type(index).__name__)}")
         biased = biased or bool(getattr(index, "coverage_biased", False))
         if not month_has_items(month):
-            month_log[month] = "not read: every item time touches the sealed window (follow window or 28-day look-back)"
-            log(f"{month}: every item touches the sealed window; month not read")
+            if src is None:
+                month_log[month] = "not read: every item time touches the sealed window (follow window or 28-day look-back)"
+                log(f"{month}: every item touches the sealed window; month not read")
+                continue
+            # [review lamp-1] no item can come from this month, but its trigger rows are the mention look-back of
+            # the next month's windows
+            n_rows, known = read_lookback_mentions(src, month, cfg, mentions, trig_days)
+            mention_days.update(known)
+            month_log[month] = (f"look-back only: {n_rows:,} trigger rows read into the mention counts, no items "
+                                f"(every item time touches the sealed window); {len(known)} days known")
+            log(f"{month}: {month_log[month]}")
             continue
         T0, ITEM_END, MONTH_END = month_bounds(month)
+        defer = not getattr(index, "coverage_biased", False)   # the labelled fallback keeps its old one-index path
         observe = getattr(index, "observe", None)
         thread_size_at = getattr(index, "thread_size_at", None)
         has_size.append(bool(thread_size_at))
@@ -695,15 +954,24 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         n_items_before = len(items)
 
         def eligible_time(t, unit="comment", T0=T0, ITEM_END=ITEM_END, MONTH_END=MONTH_END,
-                          ext=month in next_replies):
-            # items in the month whose 7-day follow window fits in the month (or, for posts of a month with the
-            # next month's replies supplied, in the month) and that are clear of the sealed window
+                          ext=month in next_replies, ext_c=month in next_replies and month in next_comments):
+            # items in the month whose 7-day follow window fits in the month (or, when the next month's replies to
+            # that kind of item are supplied, in the month) and that are clear of the sealed window.
+            # [review lamp-2] comments too, when the month is in next_comments
             if items_range and not (items_range[0] <= t < items_range[1]):
                 return False
-            end = MONTH_END if (ext and unit == "post") else ITEM_END
+            end = MONTH_END if (ext if unit == "post" else ext_c) else ITEM_END
             return T0 <= t < end and not touches_seal(t)
 
         mention_days.update(range(T0 // 86400, MONTH_END // 86400))
+        # [review2 S1] the month's item window for comments (the unit M1b counts), before the seal rule
+        end_c = MONTH_END if (month in next_replies and month in next_comments) else ITEM_END
+        item_span[month] = (max(T0, items_range[0]), min(end_c, items_range[1])) if items_range else (T0, end_c)
+
+        def seen_trigger(t_):                        # [review2 S1] one trigger row dated t_
+            trig_days[t_ // 86400] += 1
+            if eligible_time(t_):
+                trig_item_days[t_ // 86400] += 1
 
         # ------------------------------------------------ 1. thread posts and items
 
@@ -740,6 +1008,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             items[key] = dict(unit=unit, sub=sr, t=t_item, a=index.author_hash(a), thread=thread, month=month,
                               parent=parent, depth="post" if unit == "post" else ("top" if (parent or "").startswith("t3_") else "deep"),
                               per=per, vis=visible_names(cfg, text), elig=eligible_time(t_item, unit),
+                              late=defer and t_item >= ITEM_END,   # some of its follow window is in the next month
                               size=(0 if unit == "post" else thread_size_at(thread, t_item)) if thread_size_at else None)
             if an:
                 a_names_all[key] = an
@@ -748,6 +1017,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for d in guarded(src, "posts/trig"):
             n += 1
             if observe: observe(d, "t3_")
+            seen_trigger(int(d.get("created_utc") or 0))
             tags = d.get("kw") or []
             text = URL.sub(" ", (d.get("title") or "") + "\n" + (d.get("selftext") or ""))
             key = "t3_" + d["id"]
@@ -774,9 +1044,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             text = URL.sub(" ", d.get("body") or "")
             th = d.get("link_id") or ""
             t = int(d.get("created_utc") or 0)
+            seen_trigger(t)
+            ckey = "t1_" + d["id"]
             for nm in visible_names(cfg, text):
-                if t < first_vis_comment[th].get(nm, NEVER):
-                    first_vis_comment[th][nm] = t
+                two = vis_comments[th].setdefault(nm, [])
+                if all(k_ != ckey for _, k_ in two):     # a row read twice is one comment
+                    two.append((t, ckey)); two.sort(); del two[2:]
             add_item(d, "comment", tags, text, "t1_" + d["id"], th, d.get("parent_id"))
         log(f"{month} comments/trig: {n:,} rows; {len(items):,} items in all")
         for d in guarded(src, "comments/parents"):
@@ -809,7 +1082,17 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         replies = collections.defaultdict(list)      # item key -> [(author hash, sub, t, anchor mask, bare mask, has body)]
         n = 0
         nxt = next_replies.get(month)
-        streams = [guarded(src, "comments/replies")] + ([guarded(nxt, "comments/replies")] if nxt else [])
+        nstat = {"rows": 0, "lo": None, "hi": None, "used": 0}     # [review2 S1] the next-month source, as read
+
+        def from_next(rows):
+            for d_ in rows:
+                t_ = int(d_.get("created_utc") or 0)
+                nstat["rows"] += 1
+                nstat["lo"] = t_ if nstat["lo"] is None else min(nstat["lo"], t_)
+                nstat["hi"] = t_ if nstat["hi"] is None else max(nstat["hi"], t_)
+                yield dict(d_, _next=True)
+
+        streams = [guarded(src, "comments/replies")] + ([from_next(guarded(nxt, "comments/replies"))] if nxt else [])
         for d in (row for s_ in streams for row in s_):
             n += 1
             if observe: observe(d, "t1_")
@@ -819,6 +1102,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
             t = int(d.get("created_utc") or 0)
             if not (0 <= t - it["t"] <= FOLLOW_H * 3600):
                 continue
+            if d.get("_next"):
+                nstat["used"] += 1                   # a direct reply to a kept item, inside its 7 days
+            if it["late"]:                           # [review lamp-2] a reply found in two streams counts once
+                rid = (d.get("parent_id"), d.get("id"))
+                if rid in late_seen:
+                    continue
+                late_seen.add(rid)
             a = d.get("author") or ""
             why = bot_reason(a, botlist)
             if why is None and d.get("distinguished") == "moderator":
@@ -841,24 +1131,72 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                         bm |= bit[nm]
             replies[d["parent_id"]].append((ah, (d.get("subreddit") or it["sub"]).lower(), t, am, bm, body is not None))
         log(f"{month} comments/replies: {n:,} rows; {sum(len(v) for v in replies.values()):,} eligible replies to items")
+        if nxt:
+            iso = lambda x: None if x is None else datetime.datetime.fromtimestamp(x, datetime.timezone.utc).isoformat()
+            next_rows[month] = {"rows": nstat["rows"], "created_utc_min": iso(nstat["lo"]),
+                                "created_utc_max": iso(nstat["hi"]),
+                                "rows_replying_to_a_kept_item_within_7_days": nstat["used"],
+                                "holds_replies_to": "posts and comments" if month in next_comments else "posts"}
+            log(f"{month} next-month replies: {nstat['rows']:,} rows, {nstat['used']:,} to kept items within 7 days")
 
-        # outsider flag per reply: True / False / None (index has no answer)
+        # outsider flag per reply. [review lamp-2] a reply dated after this month waits for that month's index;
+        # lists are extended, never replaced (an item near the month's end has replies in two months)
         for key, lst in replies.items():
-            reps[key] = [(ah, index.new_to_sub(ah, sub, t), t, am, bm, hb, sub,
-                          baseline(sub, datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%d"))
-                          if baseline else None)
-                         for ah, sub, t, am, bm, hb in lst]
+            here = [r for r in lst if not (defer and r[2] >= MONTH_END)]
+            if len(here) < len(lst):
+                late[key].extend(r for r in lst if defer and r[2] >= MONTH_END)
+            if here:
+                reps.setdefault(key, []).extend(flagged(index, here))
         del replies
+        if defer:
+            settle(index, month)
+
+    # [review lamp-2] replies dated in a month that was not read as a part (January, for December items)
+    for ym in sorted({month_of(r[2]) for lst in late.values() for r in lst}):
+        if late_index is None:
+            break
+        ix = late_index(ym)
+        labels.append(f"{ym} (replies only): {getattr(ix, 'label', type(ix).__name__)}")
+        biased = biased or bool(getattr(ix, "coverage_biased", False))
+        settle(ix, ym)
+        del ix
+    if late_index is not None:                       # a month with no late reply at all still counts as covered
+        settled.update(next_month(m) for m in months if m in next_replies)
+    # an item whose follow window runs into a month that no index flagged is dropped: its outcome would rest on
+    # part of its replies
+    no_index = collections.Counter()
+    for key in [k for k, it in items.items() if it["late"] and next_month(it["month"]) not in settled]:
+        no_index[items[key]["month"]] += 1
+        reps.pop(key, None)
+        del items[key]
+    for m, c in no_index.items():
+        month_log[m]["items_kept"] -= c
+        month_log[m]["items_dropped_follow_month_has_no_index"] = c
 
     # ------------------------------------------------ 3. arms
-    def exposure(nm, thread, t):
-        """'post' | 'comment' | 'none' for a reply at time t, for name nm."""
+    def first_findable(nm, thread, skip=None):
+        """[review2 B3, Dec 4 2026] Time of the earliest comment in the thread that carries nm's findable token and
+        is not the item `skip`; NEVER when there is none."""
+        for t_, k_ in vis_comments.get(thread, {}).get(nm, ()):
+            if k_ != skip:
+                return t_
+        return NEVER
+
+    def exposure(nm, thread, t, skip=None):
+        """'post' | 'comment' | 'none' for a reply at time t, for name nm. [review2 B3, Dec 4 2026] skip = the
+        counted item: a findable counted comment is not an "earlier comment" for its own replies. (For an unfindable
+        item skip changes nothing: the item does not carry the token.)"""
         p = posts.get(thread)
         if p is not None and nm in p["vis"]:
             return "post"
-        if first_vis_comment.get(thread, {}).get(nm, NEVER) < t:
+        if first_findable(nm, thread, skip) < t:
             return "comment"
         return "none"
+
+    def cut_arm(arm):
+        """[review2 B3, Dec 4 2026] Does this arm follow CUT_RULE? Until this date: the unfindable arms only."""
+        return (arm.startswith("inv") and not arm.endswith("_post_version")) or \
+               (arm.startswith("vis") and arm.endswith("_comment_only"))
 
     def visible_other(it, group):
         """[review 6] the item or its thread post is visible for a name outside the group."""
@@ -869,8 +1207,12 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         return sub in (S1_EXCL if mode == "s1" else FEUD)
 
     def arm_members(group, unit, mode):
-        """group: list of names (one target, or the placebo pool). -> (arms: arm -> [keys], drops Counter)."""
+        """group: list of names (one target, or the placebo pool).
+        -> (arms: arm -> [keys], drops Counter, cut_items: arm -> [thread of each item the cut's item rule left out],
+            other_items: arm -> number of items left out because they or their post name another listed name)."""
         arms, drops = collections.defaultdict(list), collections.Counter()
+        cut_items = collections.defaultdict(list)    # [review2 B3, Dec 4 2026] counted per arm, description only
+        other_items = collections.Counter()          # [review3 B-1, Dec 4 2026] counted per arm, description only
         for key, it in items.items():
             if it["unit"] != unit or not it["elig"]:
                 continue
@@ -896,11 +1238,45 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     arm = "vis_D"
                 if ex:
                     arm = "excluded_sub_" + arm
+                if not pv and not ex:
+                    # [review2 B3, Dec 4 2026] The item rule of the cut, now for the findable comment-only arms as
+                    # well (it was: every such item is kept, whatever the thread held before it). Wrong because the
+                    # unfindable arm dropped items in threads that were already findable and this arm did not, and
+                    # because replies in this arm are now cut by the same rule as there (thread_records): an item
+                    # in an already-findable thread would be counted with every reply removed.
+                    mine = [arm + "_comment_only"]
+                    if arm == "vis_on" and it["unit"] == "comment" and any(it["per"][nm][2] == "A" for nm in vis_on):
+                        mine.append("vis_A_comment_only")    # Dec 3 2026: strict comment, thread post does not name
+                    if any(nm in post["vis"] for nm in group):
+                        # the post carries another name of the group (the placebo pool only; never a one-name group)
+                        drops["visible_comment_only_item_in_post_exposed_thread"] += 1
+                        for a in mine:
+                            cut_items[a].append(it["thread"])
+                        continue
+                    # [review3 B-1, Dec 4 2026] The other-name rule, now for the findable comment-only arms as well.
+                    # It was: only an unfindable item was left out when it, or its thread's post, carried the
+                    # findable token of a listed name outside the group ([review 6], below); a findable item was
+                    # kept. Wrong because comments that also name another listed person stayed in one arm of the
+                    # contrast and not in the other: in a world with no effect of the spelling, where such comments
+                    # draw more outsiders, the outsider ratio came out near 1.3-1.5 and scored as a hit (third
+                    # review). Same test, same place in the order (after the post test, before the item rule of
+                    # the cut) as in the unfindable arms.
+                    if visible_other(it, group):
+                        drops["visible_comment_only_item_visible_for_another_name"] += 1
+                        for a in mine:
+                            other_items[a] += 1
+                        continue
+                    if any(first_findable(nm, it["thread"], key) < it["t"] for nm in group):
+                        drops["visible_item_in_comment_exposed_thread"] += 1
+                        for a in mine:
+                            cut_items[a].append(it["thread"])
+                        continue
+                    for a in mine:
+                        arms[a].append(key)
+                    continue
                 arms[arm if pv else arm + "_comment_only"].append(key)
                 if arm == "vis_on" and pv and any(it["per"][nm][2] == "A" for nm in vis_on):
                     arms["vis_A"].append(key)
-                if arm == "vis_on" and not pv and it["unit"] == "comment" and any(it["per"][nm][2] == "A" for nm in vis_on):
-                    arms["vis_A_comment_only"].append(key)   # Dec 3 2026: strict comment, thread post does not name
                 if arm == "vis_on" and pv and (any(it["per"][nm][2] == "A" for nm in vis_on)
                                                or name_check.get(key) in vis_on):
                     arms["vis_N"].append(key)           # tier A, or tier B/C that the name check says is the person
@@ -911,31 +1287,46 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 arms["excluded_sub_inv_on"].append(key); continue
             if any(nm in post["vis"] for nm in group):
                 drops["invisible_item_in_post_exposed_thread"] += 1; continue
-            if visible_other(it, group):
-                drops["invisible_item_visible_for_another_name"] += 1; continue
             kinds = set().union(*(set(k) for _, k in inv_on))
+            # [review2 B3, Dec 4 2026] the strict arms this item belongs to are listed first and filled after the
+            # item rule, so that what the rule leaves out can be counted per arm. Which item is in which arm did not
+            # change. [review3 B-1, Dec 4 2026] The list is now made before the other-name test (it was made after
+            # it), only so that what that test leaves out can be counted per arm too; the test itself, its place in
+            # the order and inv_on_post_version are as they were.
+            mine = []
             if kinds & HEADLINE_KINDS:
-                arms["inv_on_post_version"].append(key)
-            # an earlier comment in the thread already showed the token: exposed by comment search (unconfirmed);
-            # out of the strict arms, kept in the post-only version
-            if any(first_vis_comment.get(it["thread"], {}).get(nm, NEVER) < it["t"] for nm in group):
-                drops["invisible_item_in_comment_exposed_thread"] += 1; continue
-            if kinds & HEADLINE_KINDS:
-                arms["inv_on"].append(key)
+                mine.append("inv_on")
                 if "dodge" not in kinds:
-                    arms["inv_accidental"].append(key)      # NE2: accidental spellings only
+                    mine.append("inv_accidental")           # NE2: accidental spellings only
                 if any(it["per"][nm][2] == "A" for nm, _ in inv_on):
-                    arms["inv_A"].append(key)
+                    mine.append("inv_A")
                     if "dodge" not in kinds:
-                        arms["inv_A_accidental"].append(key)   # strict: tier A and an accidental spelling
+                        mine.append("inv_A_accidental")     # strict: tier A and an accidental spelling
                 if "dodge" not in kinds and (any(it["per"][nm][2] == "A" for nm, _ in inv_on)
                                              or name_check.get(key) in {nm for nm, _ in inv_on}):
-                    arms["inv_N_accidental"].append(key)       # tier A, or tier B/C the name check assigns
+                    mine.append("inv_N_accidental")         # tier A, or tier B/C the name check assigns
             else:
-                arms["inv_other"].append(key)
-            for k in kinds:
-                arms["inv_on:" + k].append(key)
-        return arms, drops
+                mine.append("inv_other")
+            mine += ["inv_on:" + k for k in kinds]
+            if visible_other(it, group):
+                drops["invisible_item_visible_for_another_name"] += 1
+                for a in mine:
+                    other_items[a] += 1
+                continue
+            if kinds & HEADLINE_KINDS:
+                arms["inv_on_post_version"].append(key)
+            # an earlier comment in the thread already showed the token: exposed by comment search (confirmed by
+            # step zero part 4 on Dec 4 2026; this comment said "unconfirmed" until then);
+            # out of the strict arms, kept in the post-only version. [review2 B3] This is the item rule of the cut
+            # (CUT_RULE 1). Since Dec 4 2026 the findable comment-only arms have the same rule (above).
+            if any(first_findable(nm, it["thread"]) < it["t"] for nm in group):
+                drops["invisible_item_in_comment_exposed_thread"] += 1
+                for a in mine:
+                    cut_items[a].append(it["thread"])
+                continue
+            for a in mine:
+                arms[a].append(key)
+        return arms, drops, cut_items, other_items
 
     def thread_records(keys, group, arm):
         """Per thread: outcome and description.
@@ -946,8 +1337,14 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         as the unit (design 16), gives both arms one exposure each, and the age stratum belongs to the counted item.
         Posts are unchanged (one item per thread). The other trigger items are reported as description only.
         Invisible arms count only replies unexposed by any route; replies exposed by an earlier comment are counted
-        apart (comment search unconfirmed). inv_on_post_version counts every reply (exposure by post only)."""
-        inv = arm.startswith("inv") and not arm.endswith("_post_version")
+        apart (comment search: confirmed Dec 4 2026, step zero part 4). inv_on_post_version counts every reply
+        (exposure by post only).
+        [review2 B3, Dec 4 2026] The findable comment-only arms (cut_arm) now stop counting replies by the same
+        rule: once ANOTHER comment in the thread carries the findable name. See CUT_RULE and the comment below."""
+        cut = cut_arm(arm)
+        # the counted item is skipped only where it can carry the token itself (a findable arm). In an unfindable
+        # arm nothing is skipped, exactly as before Dec 4 2026.
+        own = arm.startswith("vis")
         gbits = sum(bit[nm] for nm in group)
         first = {}
         for key in keys:
@@ -970,12 +1367,32 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                   stratum=(it["sub"], it["depth"], age, size_bin(it["size"])),
                                   stratum_size_proxy=(it["sub"], it["depth"], age, proxy), size_proxy=proxy,
                                   items=n_items, rep=0, out=0, reg=0, unknown=0, comment_exposed_out=0,
+                                  comment_exposed_reg=0, cut_after=None,
                                   out_body=0, out_anchor=0, out_bare_only=0, accounts=collections.Counter(),
                                   base=[], drops=collections.Counter(reply_drops.get(key, {})))
+            skip = key if own else None
+            if cut:
+                # [review2 B3, Dec 4 2026] description: when the cut falls in this thread, if it falls inside the
+                # item's 7 days (seconds after the item; replies dated later than that are left out)
+                ct = min(first_findable(nm, thread, skip) for nm in group)
+                if ct - it["t"] < FOLLOW_H * 3600:
+                    r["cut_after"] = max(0, ct - it["t"])
             for ah, out, t, am, bm, hb, sub, b in reps.get(key, ()):
-                if inv and any(exposure(nm, thread, t) != "none" for nm in group):
+                # [review2 B3] THE CUT (CUT_RULE 2). A reply stops counting once the thread holds a findable token
+                # in an earlier comment (a post-exposed thread never reaches a cut arm).
+                # Dec 3-4 2026: only the unfindable arms had it. The findable arm kept every reply, so with no real
+                # effect its threads kept more replies and the outsider ratio was above 1 (synthetic world: 1.96).
+                # Dec 4 2026 (owner: "apply the same cut to both arms"): the findable comment-only arms are cut by
+                # the same event. There the counted item carries the token itself, so it is skipped: the cut falls
+                # when a DIFFERENT comment carries the findable name, never because of the counted item. A reply
+                # that itself writes the name is still counted; the replies dated after it are not. score_m1b.py
+                # still asks for outsiders relative to regulars as a second guard. What the cut removes is counted
+                # (description only).
+                if cut and any(exposure(nm, thread, t, skip) != "none" for nm in group):
                     if out:
                         r["comment_exposed_out"] += 1
+                    elif out is False:
+                        r["comment_exposed_reg"] += 1
                     continue
                 r["rep"] += 1
                 if r["first_rep_t"] is None or t < r["first_rep_t"]:
@@ -1022,6 +1439,20 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
              "replies": sum(r["rep"] for r in th.values()), "outsider_replies": tot_out,
              "replies_outsider_unknown": sum(r["unknown"] for r in th.values()),
              "outsider_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_out"] for r in th.values()),
+             # [review2 B3] the cut, counted: replies from regulars it removes, and the threads whose outcome it
+             # could have changed (no counted reply of that kind, at least one removed). Description only.
+             # [Dec 4 2026] also whether this arm has the cut at all, in how many threads it falls inside the 7
+             # days, and how soon: the two arms of a contrast are cut by one rule, but not at the same moments.
+             "reply_cut": "on (cut_rule)" if cut_arm(tag.rsplit("|", 1)[-1]) else "off (cut_rule: arms_without_the_cut)",
+             "threads_where_the_cut_falls_within_7_days": sum(1 for r in th.values() if r["cut_after"] is not None),
+             "median_hours_from_item_to_the_cut": (round(float(np.median([r["cut_after"] for r in th.values()
+                                                                          if r["cut_after"] is not None])) / 3600, 2)
+                                                   if any(r["cut_after"] is not None for r in th.values()) else None),
+             "regular_replies_exposed_by_earlier_comment_left_out": sum(r["comment_exposed_reg"] for r in th.values()),
+             "threads_with_outsider_reply_only_after_the_cut": sum(1 for r in th.values()
+                                                                   if r["out"] == 0 and r["comment_exposed_out"] > 0),
+             "threads_with_regular_reply_only_after_the_cut": sum(1 for r in th.values()
+                                                                  if r["reg"] == 0 and r["comment_exposed_reg"] > 0),
              "outsider_replies_with_body": sum(r["out_body"] for r in th.values()),
              "outsider_replies_naming_target_unambiguous": sum(r["out_anchor"] for r in th.values()),
              "outsider_replies_bare_token_only": sum(r["out_bare_only"] for r in th.values()),
@@ -1070,7 +1501,13 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         arr = np.array(list(per_sub.values()))
         rng = rng_for("mh|" + tag)
         idx = rng.integers(0, len(arr), (nboot, len(arr)))
-        draws = ratio_draws(arr[idx, 0].sum(axis=1), arr[idx, 1].sum(axis=1))
+        num_d, den_d = arr[idx, 0].sum(axis=1), arr[idx, 1].sum(axis=1)
+        draws = ratio_draws(num_d, den_d)
+        # [review lamp-11] one-sided p for "the ratio is above 1" (design 15, M1b): the share of sub-resampling
+        # draws at or below 1, i.e. with numerator <= denominator. A 0/0 draw (no event in either arm) is no
+        # evidence of a ratio above 1 and counts as at or below 1; x/0 with x > 0 counts as above. Kept unrounded
+        # for the comparison with 0.05; the rounded copy is for display.
+        p_above = float(np.mean(num_d <= den_d))
         S = np.array(list(both.values()))
         nv, nu = int(S[:, 1].sum()), int(S[:, 3].sum())
         out = {"strata": len(both), "subs": len(per_sub), "vis_threads": nv, "inv_threads": nu,
@@ -1079,9 +1516,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                "inv_threads_outside_matched_strata": len(thu) - nu,
                "threads_not_placed": unplaced,
                "rr_mh": None if est is None else round(float(est), 4), "ci_subcluster": ci_ratio(draws),
-               # one-sided p for "the ratio is above 1" (design 15, M1b): the share of sub-resampling draws at or
-               # below 1; non-finite draws count as above 1 only when the invisible arm had no event in that draw
-               "p_one_sided_above_1": round(float(np.mean(np.where(np.isfinite(draws), draws, np.inf) <= 1.0)), 5),
+               "p_one_sided_above_1": p_above, "p_one_sided_above_1_shown": round(p_above, 5),
                "minimum": {"vis": min_vis, "inv": min_inv},
                "meets_design_minimum": bool(nv >= min_vis and nu >= min_inv),
                "thread_size_matching": (SIZE_PROXY_NOTE if key == "stratum_size_proxy" else
@@ -1121,9 +1556,11 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         k = (sub, tuple(group), ws)
         if k in sg_cache:
             return sg_cache[k]
-        lo_d, hi_d = (ws - 28 * 86400) // 86400, ws // 86400
+        lo_d, hi_d, scale = window_lookback(ws)      # 28 days; 27 for the window that starts Nov 17 2026
         g = None
-        if not all(d in mention_days for d in range(lo_d, hi_d)):
+        if not all(day_clear_of_seal(d) for d in range(lo_d, hi_d)):
+            sg_why["look-back touches the sealed window"] += 1    # [review lamp-1] stays unknown, whatever was read
+        elif not all(d in mention_days for d in range(lo_d, hi_d)):
             sg_why["mention look-back outside the read months"] += 1
         else:
             n_act = act.account_days(sub, lo_d * 86400, hi_d * 86400)
@@ -1134,7 +1571,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                 topic = tgroups.get(sub)
                 if topic is None:
                     topic_missing.add(sub); topic = "other"
-                g = (mention_bin(m, n_act), activity_band(n_act), topic)
+                # both counts are scaled to 28 days before they meet the 28-day thresholds (scale is 1 but for
+                # the 27-day window)
+                g = (mention_bin(m * scale, n_act * scale), activity_band(n_act * scale), topic)
         sg_cache[k] = g
         return g
 
@@ -1185,7 +1624,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
     def ne2_block(ths, tag, group, vis="vis_on", inv_arms=NE2_ARMS, declared=True):
         """NE2 (design 9.5): outsiders against regulars, per arm and matching level; description only. With vis and
         inv_arms given, the same table for other arms (the tier-A-only version of Dec 3 2026)."""
-        res = {"declared": NE2_HEADLINE if (declared and tag == NE2_HEADLINE["table"]) else None, "arms": {}}
+        res = {"declared": NE2_HEADLINE if (declared and tag == NE2_HEADLINE["table"]) else None, "arms": {},
+               # [review2 B3, Dec 4 2026] which side of this contrast the cut is on (the unfindable arms always are)
+               "cut": CUT_BOTH if cut_arm(vis) else CUT_ONE}
         for arm in inv_arms:
             if arm not in ths or vis not in ths:
                 res["arms"][arm] = {"note": "an arm is empty"}; continue
@@ -1211,9 +1652,20 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                                    "vis_threads_with": row_.get("vis_threads_with_outsider"),
                                    "inv_threads_with": row_.get("inv_threads_with_outsider")}
                     ro, rg = o.get("rr_mh"), g.get("rr_mh")
-                    lv["outsider_rr_over_regular_rr"] = {
+                    oor = lv["outsider_rr_over_regular_rr"] = {
                         "est": round(ro / rg, 4) if (ro is not None and rg) else None,
                         "ci": ci_ratio(ratio_draws(do, dg)) if (do is not None and dg is not None) else None}
+                    if do is not None and dg is not None:
+                        # [review2 B3, Dec 3-4 2026] one-sided p for "the outsider ratio is above the regular
+                        # ratio": the share of resamples (the same sub draws for both ratios) in which outsider
+                        # ratio / regular ratio is at or below 1. A resample in which that ratio of ratios is not
+                        # a finite number (either ratio is x/0 or 0/0, or the regular ratio is 0) is no evidence
+                        # and counts as at or below 1. This is stricter than the outsider p above, which counts
+                        # x/0 with x > 0 as above 1. Kept unrounded for the comparison with 0.05.
+                        rd = ratio_draws(do, dg)
+                        p_rel = float(np.mean(~(np.isfinite(rd) & (rd > 1))))
+                        oor["p_one_sided_above_1"] = p_rel
+                        oor["p_one_sided_above_1_shown"] = round(p_rel, 5)
                 levels[lvl] = lv
             head = next((l for l in ("same_sub", "similar_sub") if levels[l]["matched_inv_threads"] >= NE2_MIN_INV),
                         None)
@@ -1333,7 +1785,7 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         for label, group, modes in groups:
             for mode in modes:
                 tag = "|".join((unit, label, mode))
-                arms, drops = arm_members(group, unit, mode)
+                arms, drops, cut_items, other_items = arm_members(group, unit, mode)
                 arm_drops[tag] = dict(drops)
                 row = {"arms": {}, "item_drops": dict(drops)}
                 ths, boots = {}, {}
@@ -1341,12 +1793,23 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                     ths[arm] = thread_records(arms[arm], group, arm)
                     row["arms"][arm], boots[arm] = summarize(ths[arm], tag + "|" + arm, nboot)
                     if arm.endswith("_comment_only"):
-                        row["arms"][arm]["label"] = "comment search unconfirmed (step zero part 4)"
+                        # [review3 B-3, Dec 4 2026] it was "comment search unconfirmed (step zero part 4)"; part 4
+                        # was done by hand on Dec 4 2026 and comment search matched as post search does
+                        row["arms"][arm]["label"] = "rests on comment search (step zero part 4, confirmed Dec 4 2026)"
                     if arm.endswith("_post_version"):
                         row["arms"][arm]["label"] = ("exposure by post only; counts comment-exposed items and replies "
                                                      "as unexposed (valid only if comment search does not match)")
                 for arm in ("vis_on", "inv_on"):
                     row["arms"].setdefault(arm, {"threads": 0})   # [review 11] an empty arm is reported, not a crash
+                # [review2 B3, Dec 4 2026] what the cut's item rule left out, per arm (description only): items in a
+                # thread that was already findable before them, and the threads left with no counted item
+                row["items_left_out_thread_already_findable"] = {
+                    arm: {"items": len(v), "threads_with_no_counted_item": len(set(v) - set(ths.get(arm, ())))}
+                    for arm, v in sorted(cut_items.items())}
+                # [review3 B-1, Dec 4 2026] what the other-name rule left out, per arm (description only): items
+                # that carry, or whose thread post carries, the findable token of a listed name outside the group.
+                # An arm it left nothing out of is not listed.
+                row["items_left_out_names_another_listed_name"] = dict(sorted(other_items.items()))
                 row["crude_ratio_vis_on_over_inv_on"] = ratio_row(row["arms"]["vis_on"], row["arms"]["inv_on"],
                                                                   boots.get("vis_on"), boots.get("inv_on"))
                 if "inv_other" in ths:
@@ -1455,12 +1918,45 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
         a, b, _ = month_bounds(m)
         windows.append([m, datetime.datetime.fromtimestamp(a, datetime.timezone.utc).isoformat(),
                         datetime.datetime.fromtimestamp(b, datetime.timezone.utc).isoformat()])
+    # [review2 S1, Dec 3-4 2026] days with no trigger row. Item-window days: UTC days holding a time at which a
+    # comment can be a counted item in this run; a day counts as empty when no trigger row (post or comment, any
+    # name) is dated in that part of it. Look-back days: the days the similar-sub look-backs of this run's design
+    # windows use (window of the item or of a reply up to 7 days later); empty = no trigger row that whole day.
+    day_str = lambda d: datetime.datetime.fromtimestamp(d * 86400, datetime.timezone.utc).strftime("%Y-%m-%d")
+    lb_days = set()
+    spans = [sp for sp in item_span.values() if sp[1] > sp[0]]
+    if spans:
+        ws = window_start(min(sp[0] for sp in spans))
+        while ws <= max(sp[1] for sp in spans) - 1 + FOLLOW_H * 3600:
+            lo_d, hi_d, _ = window_lookback(ws)
+            lb_days.update(range(lo_d, hi_d))
+            ws += WINDOW_S
+    coverage_months, lb_inside = {}, set()
+    for m in months:
+        a, _, b = month_bounds(m)
+        it_days = item_window_days(*item_span[m]) if m in item_span else []
+        lb = [d for d in range(a // 86400, b // 86400) if d in lb_days]
+        lb_inside.update(lb)
+        coverage_months[m] = {"item_window_days": len(it_days),
+                              "item_window_days_with_no_trigger_row": [day_str(d) for d in it_days
+                                                                       if not trig_item_days[d]],
+                              "lookback_days": len(lb),
+                              "lookback_days_with_no_trigger_row": [day_str(d) for d in lb if not trig_days[d]]}
+    data_coverage = {"months": coverage_months, "next_replies": next_rows,
+                     "lookback_days_outside_the_months_read": len(lb_days - lb_inside),
+                     "note": "item-window days: UTC days holding a time at which a comment can be a counted item; "
+                             "look-back days: the days the similar-sub look-backs of this run's design windows "
+                             "use; trigger rows: posts/trig and comments/trig, any name"}
     results = {
-        "label": "DEVELOPMENT DATA - not a test of any registered prediction",
+        # [review2 S9, Dec 3-4 2026] was "DEVELOPMENT DATA - not a test of any registered prediction", which would
+        # have been false on the registered run's own output
+        "label": "M1 run; whether it is the registered M1b run is decided by score_m1b.py, not by this file",
         "month": months[0] if len(months) == 1 else "pooled " + ",".join(months),
         "months": months,
         "months_read": month_log,
+        "data_coverage": data_coverage,              # [review2 S1]
         "unit_rule": "one counted item per thread (the earliest in the arm); see thread_records",
+        "cut_rule": CUT_RULE,                        # [review2 B3, Dec 4 2026]
         "outsider_flag": {"source": "; ".join(labels), "coverage_biased": biased,
                           "status": "COVERAGE-BIASED, DO NOT READ any outsider number, ratio or avoidance figure"
                                     if biased else "first-seen index"},
@@ -1475,8 +1971,9 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                      "topic_table": {"sha256": tsha, "status": tstatus,
                                      "subs_not_in_table_counted_as_other": len(topic_missing)},
                      "threads_not_placed_reasons": dict(sg_why),
+                     # an open end (only one of --items-from/--items-to given) is written as "open"
                      "items_range_utc": [datetime.datetime.fromtimestamp(x, datetime.timezone.utc).isoformat()
-                                         for x in items_range] if items_range else None},
+                                         if 0 < x < NEVER else "open" for x in items_range] if items_range else None},
         "params": {"follow_hours": FOLLOW_H, "lookback_days": LOOKBACK_DAYS,
                    "items_created_utc_by_month": windows,
                    "seal_rule": "items out if [t - 28 d, t + 7 d) touches the sealed window",
@@ -1484,6 +1981,10 @@ def run_months(parts, cfg, anchors, botlist=None, nboot=NBOOT, log=print, activi
                    "sealed_window_utc": list(SEALED), "nboot": nboot, "seed": SEED,
                    "headline_invisible_kinds": sorted(HEADLINE_KINDS),
                    "name_check_posts_assigned": len(name_check),
+                   "short_lookback_windows": {datetime.datetime.fromtimestamp(w, datetime.timezone.utc).isoformat():
+                                              f"{d} days, counts scaled by 28/{d}" for w, d in SHORT_LOOKBACK.items()},
+                   "next_replies_months": {"posts": sorted(next_replies),
+                                           "comments": sorted(m for m in next_comments if m in next_replies)},
                    "s1_excluded": sorted(S1_EXCL), "feud_subs": sorted(FEUD),
                    "dates": "items and replies dated in UTC; the design's US Eastern week edges are not applied here"},
         "s1_crosscheck": {"|".join(k): v for k, v in s1_check.items()},
@@ -1510,7 +2011,7 @@ def forms_table(forms):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="M1 literal-string contrast (development look)")
+    ap = argparse.ArgumentParser(description="M1 literal-string contrast")   # [review2 S9] no "development look"
     ap.add_argument("--month", default=os.environ.get("KW_MONTH", "2026-09"), help="YYYY-MM")
     ap.add_argument("--months", default=os.environ.get("KW_MONTHS"),
                     help="YYYY-MM,YYYY-MM,... pools several months in one run (overrides --month; uses --base-root)")
@@ -1529,16 +2030,35 @@ def main(argv=None):
     ap.add_argument("--topic-groups", default=os.environ.get("KW_TOPIC_GROUPS"),
                     help="topic-group table for similar-sub matching (JSON {status, groups: {sub: topic}})")
     ap.add_argument("--expect-topics-sha256", default=os.environ.get("KW_EXPECT_TOPICS_SHA256"))
-    ap.add_argument("--items-from", default=None, help="YYYY-MM-DD (UTC): first item day, e.g. 2026-06-30 for E3")
-    ap.add_argument("--items-to", default=None, help="YYYY-MM-DD (UTC): items before this day, e.g. 2026-10-06")
+    ap.add_argument("--items-from", default=None,
+                    help="YYYY-MM-DD (00:00 UTC), e.g. 2026-06-30 for E3, or an exact time with its offset, "
+                         "e.g. 2026-11-17T00:00:00-05:00: first item time")
+    ap.add_argument("--items-to", default=None, help="same forms: items before this time, e.g. 2026-10-06")
+    ap.add_argument("--expect-script-sha256", default=os.environ.get("KW_EXPECT_SCRIPT_SHA256"),
+                    help="frozen sha256 of this script (CRLF read as LF); a different script stops the run")
     ap.add_argument("--nboot", type=int, default=NBOOT)
     ap.add_argument("--name-check", default=None,
                     help="name-check answers for posts (JSONL of id/about/why); needs --expect-name-check-sha256")
     ap.add_argument("--expect-name-check-sha256", default=None)
     ap.add_argument("--next-replies", action="append", default=[],
                     help="MONTH=FOLDER: the next month's direct replies to MONTH's posts (NE1: "
-                         "2026-06=...dumps/kwstudy/2026-06_julreplies); checked against its SHA256SUMS")
+                         "2026-06=...dumps/kwstudy/2026-06_julreplies); checked against its SHA256SUMS. "
+                         "MONTH+comments=FOLDER when the folder also holds the replies to MONTH's comment items")
     a = ap.parse_args(argv)
+    # [review2 B1, Dec 3-4 2026] when the run started, by this machine's clock, in UTC. score_m1b.py refuses a
+    # fallback window that was started before its no-data date. Nothing was recorded before.
+    run_started = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    script_sha = script_sha256()                     # [review lamp-8] before anything is read
+    if a.expect_script_sha256 and a.expect_script_sha256 != script_sha:
+        sys.exit(f"script sha256 {script_sha} does not match the frozen {a.expect_script_sha256}; stopping")
+    # [review2 B5, Dec 3-4 2026] the index module decides every outsider flag and was pinned by nothing. Its file is
+    # hashed here, before it is first loaded (CRLF read as LF, like this script), and the hash goes into
+    # results["frozen"]; score_m1b.py holds the value the registered run must show.
+    index_sha = None
+    if a.index and a.index != "keyword-rows":
+        if not os.path.isfile(os.path.expanduser(a.index)):
+            sys.exit(f"--index {a.index}: no such file")
+        index_sha = script_sha256(os.path.expanduser(a.index))
     months = [m.strip() for m in a.months.split(",") if m.strip()] if a.months else [a.month]
     for m in months:
         if not re.fullmatch(r"\d{4}-\d{2}", m):
@@ -1565,12 +2085,11 @@ def main(argv=None):
     if a.expect_topics_sha256 and topics[1] != a.expect_topics_sha256:
         sys.exit(f"topic table sha256 {topics[1]} does not match the frozen {a.expect_topics_sha256}; stopping")
 
-    def day(x):
-        return int(datetime.datetime.strptime(x, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp())
-    items_range = (day(a.items_from) if a.items_from else 0, day(a.items_to) if a.items_to else NEVER)         if (a.items_from or a.items_to) else None
+    items_range = ((parse_when(a.items_from) if a.items_from else 0, parse_when(a.items_to) if a.items_to else NEVER)
+                   if (a.items_from or a.items_to) else None)
     for m in months:
         check_base(bases[m])
-        if month_has_items(m) and not os.path.isdir(bases[m]):
+        if not os.path.isdir(bases[m]):              # [review lamp-1] a look-back-only month is read too
             sys.exit(f"no filter folder for {m}: {bases[m]}")
     os.makedirs(out, exist_ok=True)
     log_path = os.path.join(out, "run.log")
@@ -1582,13 +2101,13 @@ def main(argv=None):
             fh.write(line + "\n")
 
     t_start = time.time()
-    log(f"m1 start, months {','.join(months)} (development look; read-only on dumps)")
+    log(f"m1 start, months {','.join(months)} (read-only on dumps)")       # [review2 S9]
 
     def parts():
         # one month at a time: its index is opened here and let go before the next month's
         for m in months:
-            if not month_has_items(m):
-                yield m, None, type("Skipped", (), {"label": "not opened (month touches the seal)"})()
+            if not month_has_items(m):               # [review lamp-1] look-back only: rows read, no index needed
+                yield m, file_source(bases[m]), type("Skipped", (), {"label": "not opened (look-back only)"})()
                 continue
             ix = load_index(a.index, m)
             if getattr(ix, "coverage_biased", False):
@@ -1596,18 +2115,30 @@ def main(argv=None):
             yield m, file_source(bases[m]), ix
             del ix
 
-    nxt = {}
+    nxt, nxt_comments = {}, set()
     for spec in a.next_replies:
         m, _, folder = spec.partition("=")
+        m, plus, what = m.partition("+")
+        if plus and what != "comments":
+            sys.exit(f"--next-replies {spec}: only MONTH=FOLDER or MONTH+comments=FOLDER")
         if m not in months or not os.path.isdir(folder):
             sys.exit(f"--next-replies {spec}: month not read or folder missing")
+        if what:
+            nxt_comments.add(m)
         for line in open(os.path.join(folder, "SHA256SUMS"), encoding="utf-8"):
             h, f = line.rstrip().split("  ", 1)
             with open(os.path.join(folder, f), "rb") as fh:
                 if sha256_bytes(fh.read()) != h:
                     sys.exit(f"--next-replies {m}: {f} does not match SHA256SUMS; stopping")
         nxt[m] = file_source(folder)
-        log(f"{m}: next month's replies to its posts from {folder} (sha256 checked)")
+        # [review2 S1, Dec 3-4 2026] an empty folder (or one whose reply files are missing) used to pass: the run
+        # then dropped no item and counted the month's last week on no next-month reply at all. The rows are
+        # counted here, through the same guards as any read, before anything else is read.
+        n_next = sum(1 for _ in guarded(nxt[m], "comments/replies"))
+        if n_next == 0:
+            sys.exit(f"--next-replies {m}: {folder} holds no reply row (comments/replies is empty); stopping")
+        log(f"{m}: next month's replies to its posts{' and comments' if what else ''} from {folder} (sha256 checked; "
+            f"{n_next:,} rows)")
     activity = load_activity(a.index, SEALED)
     name_check = {}
     if a.name_check:
@@ -1622,12 +2153,16 @@ def main(argv=None):
         log(f"name check: {len(name_check):,} posts assigned to a listed person")
     results, forms = run_months(parts(), cfg, anchors, botlist, a.nboot, log, activity=activity, name_check=name_check,
                                 topics=topics if topics[0] is not None else None, items_range=items_range,
-                                next_replies=nxt)
-    with open(__file__, "rb") as fh:
-        script_sha = sha256_bytes(fh.read())
+                                next_replies=nxt, next_comments=nxt_comments,
+                                late_index=lambda ym: load_index(a.index, ym))
     results["frozen"] = dict(info, script_sha256=script_sha,
+                             index_module_sha256=index_sha,          # [review2 B5] None = no index module given
                              utility_bots={"file_sha256": bot_sha} if botlist is not None else
                              "no list given: suffix fallback (drops ordinary names ending in 'bot')")
+    # [review2 B1 and nits] the record of the run itself
+    results["run"] = {"started_utc": run_started.isoformat(), "git_commit": git_commit(),
+                      "python": sys.version.split()[0], "numpy": np.__version__,
+                      "note": "started_utc is this machine's clock at the start of main(), in UTC"}
     results["generated"] = datetime.datetime.now().isoformat(timespec="seconds")
     results["seconds"] = round(time.time() - t_start)
     with open(os.path.join(out, "m1_results.json"), "w", encoding="utf-8") as fh:

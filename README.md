@@ -4,6 +4,8 @@ Tools and a working method for studying bots, coordination, misinformation and o
 
 It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Claude can run every step below for you.
 
+**Site:** https://carrier3rd.github.io/socialscope/ (Bots and Lookup tabs).
+
 **Status:** research in progress. Every flag is a lead for a person to check, never proof. See [What it found](#what-it-found) and the limits in each write-up.
 
 ## What's inside
@@ -19,10 +21,13 @@ It is also packaged as a Claude skill (`SKILL.md`). With the skill installed, Cl
 | `socialscope/data/kremlin_narratives.csv` | Watchlist of 18 documented Kremlin narratives, each with rating, source, origin and whether it rests on forgeries. |
 | `socialscope/bundles.py`, `positions.py` | Opinion bundles: which positions the same accounts hold, who carries them between subreddits, seeder/amplifier pairs. |
 | `scripts/` | Command-line versions: coordination networks, brigading tests, blind stance coding, topics, sentiment, calibration. |
-| `docs/` | Write-ups, plus every predictions file (committed before its data is read) and its results file. |
-| `bluesky/` | Bluesky module: collectors, features and the scorers for the Bluesky politics predictions. Data comes from Bluesky's public Jetstream and public account histories. |
-| `site/` | The public site (Bots and Lookup tabs), published from the `gh-pages` branch. |
-| `scripts/brigade_alarm/`, `scripts/kwstudy/`, `scripts/weekly_botcheck/` | Later studies: the brigade alarm, the keyword-hunting study and the weekly bot check. |
+| `docs/` | Write-ups, plus every predictions file (committed before its data is read) and its results file, misses included. Drafts of studies not yet frozen are in `docs/drafts/`. |
+| `reports/` | Dated summaries of findings across studies. |
+| `bluesky/` | Bluesky module: collectors, features and the scorers for the Bluesky politics predictions, plus the Fault Line and moth studies. Data comes from Bluesky's public Jetstream and public account histories. |
+| `site/` | The public site, https://carrier3rd.github.io/socialscope/, published from the `gh-pages` branch: a Bots tab (accounts banned by Bot Bouncer, named under ground rule 7) and a Lookup tab that scores one account in the visitor's own browser, straight from Arctic Shift, with nothing sent to us or stored. |
+| `scripts/weekly_botcheck/` | The standing weekly bot check: each week's known bots and random controls scored with the frozen model (`docs/weekly-botcheck-design.md`). |
+| `scripts/kwstudy/` | Keyword-bot study ("Lamp"): do outsiders turn up more in threads where a searchable name is written? Prediction frozen in `docs/keyword-hunt-predictions.md`. |
+| `scripts/brigade_alarm/` | The brigade alarm. |
 | `test/` | Tests on synthetic data: `python -m unittest discover -s test -t .` (libraries in `requirements.txt`; tests whose libraries are missing are skipped). |
 | `archive/` | Finished one-off scripts, kept so published results can be rerun (see archive/README.md). |
 | `SKILL.md` | Full method, rules and thresholds, written for Claude but readable as a manual. |
@@ -142,6 +147,6 @@ No license yet. All rights reserved by the author until one is chosen.
 DGG chat work (live logger, chat pull, chat archive, glossary and the DGG stats site) moved with its history to
 [dgg-chat-site](https://github.com/carrier3rd/dgg-chat-site) on Nov 19, 2026.
 
-Working rules, runbooks, laptop service files and internal planning notes are kept in a private companion
+Working rules, runbooks, machine and service setup files and internal planning notes are kept in a private companion
 repository (since Nov 19, 2026). Everything needed to run the tools and check the published results is here: the
 code, tests, the site, the method guide, and every predictions and results file.

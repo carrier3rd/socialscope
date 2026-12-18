@@ -12,7 +12,7 @@ merged into main.
 |---|---|---|---|
 | Lamp, keyword hunting (M1b) | `keyword-hunt-predictions.md` (lamp branch) | 2026-12-05 (frozen) | waiting for its test data (no-data date 2027-01-15; results expected Feb-Mar 2027) |
 | Second forward test | `forward-test-2-predictions.md` | 2026-11-28 | running; Bot Bouncer listings locked until 2027-01-01 and 2027-03-01; results in `forward-test-2-results.md` |
-| Bot check, Nov 17-23 | `nov17-botcheck-predictions.md` + `.json` (lamp branch) | 2026-12-03 | not run yet; results in `nov17-botcheck-results.md` |
+| Bot check, Nov 17-23 | `nov17-botcheck-predictions.md` + `.json` (lamp branch) | 2026-12-03 | closed Dec 18: 11 of 12 hit, 1 partial (shortlist/control ratio 4.2 above 3.5); `nov17-botcheck-results.md` |
 | Weekly bot check, standing design | `weekly-botcheck-predictions.json` (lamp branch) | 2026-12-03 | weeks from 2026-11-24; none run yet; results in `botchecks/<week>-results.md` |
 | Brigade alarm v2, prediction 6 only | `brigade-alarm-v2-predictions.md` | 2026-11-09 | predictions 1-5 scored; 6 waits for a blind human read |
 

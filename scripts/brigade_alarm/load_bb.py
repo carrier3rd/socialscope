@@ -31,6 +31,9 @@ for zp in sys.argv[3:]:
             if fl == "banned":
                 h = hashlib.sha256(salt + m.group(1).encode("utf-8")).digest()[:8]
                 banned.add(int.from_bytes(h, "big"))
+    # Fixed Dec 17 2026: close the zip before deleting it. On Windows the open handle made os.remove fail
+    # (WinError 32), the same bug load_week.py had before Nov 30 2026. Nothing else changed.
+    zf.close()
     os.remove(zp)
 np.save(out, np.array(sorted(banned), dtype=np.uint64))
 print("flairs:", dict(flairs.most_common(8)), "banned accounts:", len(banned))

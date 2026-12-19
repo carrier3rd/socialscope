@@ -47,3 +47,11 @@ random busy-hour threads from the same subs (reader not told which is which) fin
 - 8 against 8 is small; one thread changes the score.
 - Only comments in the selected hour are shown; a cross-link posted before that hour in the same thread is missed
   unless it is in the post itself.
+
+## Note added Dec 19 2026, before any thread text was opened
+
+Checking definition 2 against the run: in 2 of the 8 alarm hours the top thread is a tie on outsider comments, and
+the run's `biggest_thread_id` took whichever tied thread came first in the data, not the tie rule above. The tie
+rule above is used, as written, for alarms and controls alike, so these two alarm threads differ from the run's:
+neoliberal Nov 8 22:00 UTC (tie at 2 outsider comments; run named t3_1xqwyf8, the rule gives t3_1xr56eo) and
+thebulwark Nov 7 18:00 UTC (tie at 7; run named t3_1xqctwz, the rule gives t3_1xqd55s). The other 6 match the run.

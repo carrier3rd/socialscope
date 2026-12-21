@@ -12,6 +12,7 @@ Safe to start again and again: one copy at a time, every step is done once, and 
 shutdown, Arctic Shift busy) is picked up by the next start. Before the first forward test is scored it does nothing.
 
 Exit code 0: nothing left to do right now. 2: stopped with work left (start it again). 3: refused by the lock.
+4: stopped by an input check (reason in STATUS.txt). 1: crashed (error type in STATUS.txt).
 A line per run goes to <data>/weekly_botcheck/STATUS.txt (counts only).
 """
 import os, sys, time
@@ -96,15 +97,29 @@ def main():
     if lock is None:
         print("another copy is running")
         return 0
+    # Fixed Dec 21 2026 (Regent bug list B8): a step that stops with sys.exit("<reason>") (run_week.py's input checks,
+    # e.g. no readable Bot Bouncer pull) raised SystemExit past this block, so no STATUS line was written. Now the
+    # reason goes to STATUS with rc=4, and any other crash writes rc=1 with the error type before re-raising.
     try:
         rc, line = work(weeks)
     except W.Locked as e:
         rc, line = 3, f"refused: {e}"
+    except SystemExit as e:
+        if isinstance(e.code, int) or e.code is None:
+            raise
+        rc, line = 4, f"stopped: {e.code}"
+    except Exception as e:
+        _status(root, 1, f"crashed: {type(e).__name__}")
+        raise
+    _status(root, rc, line)
+    return rc
+
+
+def _status(root, rc, line):
     line = time.strftime("%Y-%m-%d %H:%M:%S ") + f"rc={rc} {line}"
     print(line, flush=True)
     with open(os.path.join(root, "STATUS.txt"), "a", encoding="utf-8") as fh:
         fh.write(line + "\n")
-    return rc
 
 
 if __name__ == "__main__":

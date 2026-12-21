@@ -10,6 +10,8 @@ Results and predictions live in the claude.ai project (claude/brigade-alarm-*.md
    (keeps author hash, sub, time, thread only). Use the SAME salt file for every week; a new salt means recompacting
    all weeks, or homes won't match across weeks. Keep the salt file out of git.
 3. Ban list: `python3 -I scripts/brigade_alarm/load_bb.py <compact_dir>/bb_banned.npy <salt_file> <bb zips...>`
+   load_bb.py keeps its input zips (since Dec 21 2026; before that it deleted them) and skips listings created inside
+   the Bot Bouncer lock (locks.py, Dec 1-31 2026); the skip count is printed.
    (check the output name the main script expects: bb_banned.npy in compact_dir).
 4. Run: `python3 -I scripts/brigade_alarm/brigade_alarm.py <compact_dir> <out_dir> --test-week <week_name>`.
    Defaults are v2: homes from baseline weeks, exposure = sub total comments, aug25 excluded, NB alarm.

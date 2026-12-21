@@ -517,3 +517,39 @@ shows what that did: the pooled outsider ratio fell from 1.48 to 1.08 and Septem
 
 Misses and undetermined results are reported the same way as hits. This file is never edited after the freeze;
 results go in a dated section below.
+
+---
+
+## NOTE, Dec 21 2026: how the no-data dates are recorded (added before any number of the test window was read)
+
+Owner's decision (Dec 21 2026). This note says how keeping the "No-data dates" rule above is shown. It changes no
+rule, no setting, no hash and no run.
+
+What was already on the server when this note was written: the November 2026 filter output and the November
+first-seen index were copied there on 2026-12-20 (23:16 US Eastern). Only counts were taken from them before this
+note: trigger rows per UTC day for Nov 1-16 (the look-back check) and a re-hash of their SHA256SUMS. No number of
+the test window was read.
+
+1. **A dated snapshot, made by the machine.** `lamp_snapshot.py` (private repository; sha256
+   `f5d0c52682219275d6119aaa7ea496028e6e7111d85e0ba86cdc60537eaaf8ed`, LF line ends) runs on the server every day
+   at 00:00 UTC, from the day it is set up (its first snapshot's time is in its ledger) to 2027-03-15. It only
+   reads. For each folder the primary run reads (filter output 2026-10, 2026-11, 2026-12; the two next-month reply
+   folders; first-seen index 2026-10, 2026-11, 2026-12, 2027-01) it records the file list, hashes every file in
+   SHA256SUMS again, counts trigger rows per UTC day of the item window (counts only; they compare no arms), checks
+   reply days 1-8 and the first and last reply time, reads the index manifests, and writes THERE or NOT THERE per
+   folder by the rule above. It also records two outside clocks (HTTP Date headers) next to the server's own.
+2. **Sent off the machine.** The sha256 of each snapshot is emailed to the owner's own mailbox soon after it is
+   made, so its time does not rest on our own clock or our own commits.
+3. **The tie to the run.** The results section gives the sha256 of every SHA256SUMS the run read (see "Stated as
+   text" above). The run is the primary of record only if each of them equals the value in a snapshot that shows
+   that folder THERE at or before the folder's no-data date.
+4. **Between snapshots.** A folder counts as there on its no-data date when the last snapshot before that instant
+   and the first one after it both show it THERE with the same SHA256SUMS sha256. **If no pair of snapshots brackets
+   the instant (for example the server was off), the folder is not there: unproven counts against the run.**
+5. **Reply folders follow their source dump's date:** 2026-11_decreplies by 2027-02-15, 2026-12_janreplies by
+   2027-03-15. The November and December indexes follow their months' dumps (2027-01-15, 2027-02-15); the January
+   index is due 2027-03-15 as written above.
+6. **A dump that is published but not yet filtered onto the server is not there.** "There" means on the server and
+   complete, as written above.
+7. Threads left unplaced and replies whose outsider flag is unknown are reported in the results with no limit,
+   from the results file, after the verdict.

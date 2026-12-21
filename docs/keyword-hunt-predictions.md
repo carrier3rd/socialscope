@@ -613,3 +613,34 @@ and never the other way round. So version 2 can only count against the run, neve
 version 1 snapshots are not used as evidence for the first-seen index folders, because version 1 did not check
 `subs.tsv.zst`. All index no-data dates (2027-01-15, 2027-02-15, 2027-03-15) fall after version 2 is installed.
 Version 1 snapshots are kept.
+
+---
+
+## ADDENDUM 2, Dec 21 2026: one exception to "never the other way round", and the final version 2 hash
+
+Owner's decision (Dec 21 2026, W34). This addendum corrects one sentence of the addendum above and replaces the
+version 2 hash it gives. It changes no rule of the pre-registration, no setting and no hash of the scored run.
+
+**(a) The exception.** The addendum above says version 2 "can find a folder NOT THERE where version 1 found it
+THERE, and never the other way round", so it "can only count against the run, never for it". That holds for each
+folder's check, but not for a snapshot as a whole. There is one exception. When the check of one item raises an
+error, version 1 stops and writes no snapshot at all, so under item 4 of the NOTE every folder counts as not there
+for that night. Version 2 records that item as FAILED and still checks the other folders, which can then show
+THERE. In that case version 2 can help the run for the other folders. Each of those folders is checked exactly as
+version 1 would have checked it had it not stopped, with version 2's stricter data-file checks. The FAILED item
+itself never counts as there.
+
+**(b) The final version 2 hash.** A review the same evening found two gaps in version 2's failure records. If the
+script could not hash itself, its failure record failed too. If the ledger line could not be added after a
+complete snapshot was written, the failure record had the same name pattern as a failed snapshot. The fixed file,
+`lamp_snapshot.py` in the private repository, has sha256
+`e29d71a754041ed576cf8cf9883032a0476d2d6521fcc81fb58289576c72f44b` (LF line ends). It replaces
+`4d5367858f9c7f29da0a92105c5f0977059e1b42da21bc810d386f5dd6ca2311` as version 2. The fixes change no verdict, only
+what is written when something fails:
+- if the script cannot read its own file, the hash is written as "unreadable";
+- the ledger line is tried 3 times;
+- if all three tries fail, a separately named `lamp_snapshot_<time>_LEDGER_APPEND_FAILED.json` names the complete
+  snapshot and its sha256.
+
+Version `4d536785...` was never installed on the server. Everything the addendum above says of version 2 applies to
+`e29d71a7...`.

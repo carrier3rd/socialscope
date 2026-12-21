@@ -91,7 +91,7 @@ def main():
     ap.add_argument("--ratio", type=float, default=1.6)
     ap.add_argument("--skip-authors", default="")
     ap.add_argument("--member-table", help="member table from scripts/member_table.py: use Kumar's member rule")
-    ap.add_argument("--salt", default=os.path.expanduser("~/socialscope/.socialscope_salt"),
+    ap.add_argument("--salt", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".socialscope_salt"),
                     help="salt file the table was built with (read, never printed)")
     a = ap.parse_args()
     table = None

@@ -7,7 +7,7 @@ also finishes a pull that stopped on "server too busy". Run it again until the l
 """
 import os, sys
 from datetime import date, timedelta
-sys.path.insert(0, os.path.expanduser("~/socialscope"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from socialscope import arctic
 
 SUBS = ["Asmongold", "Conservative", "Destiny", "Hasan_Piker", "IsraelPalestine", "LeftoversH3", "LivestreamFail",

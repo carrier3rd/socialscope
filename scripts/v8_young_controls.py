@@ -6,7 +6,7 @@ authors' IDs, minus every account with any Bot Bouncer listing and every account
 1,000 at random (seed 7). Writes ~/socialscope_data/v8/young_controls/users_to_pull.txt (private). Prints counts only.
 """
 import csv, glob, os, random, sys
-REPO = os.path.expanduser("~/socialscope")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO); sys.path.insert(0, os.path.join(REPO, "scripts", "repull_run")); sys.path.insert(0, os.path.join(REPO, "scripts"))
 import common as C  # noqa: E402
 from socialscope import signals  # noqa: E402

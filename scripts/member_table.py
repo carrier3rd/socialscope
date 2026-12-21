@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from reddit_io import SKIP, iter_records
 
 DAY = 86400
-DEFAULT_SALT = os.path.expanduser("~/socialscope/.socialscope_salt")
+DEFAULT_SALT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".socialscope_salt")
 # Oct 6 2026 00:00 EDT to Oct 20 2026 00:00 EDT, as unix seconds (EDT = UTC-4 through Nov 1).
 SEALED_TS = (1791259200, 1792468800)
 SEALED_DAYS = range(SEALED_TS[0] // DAY, SEALED_TS[1] // DAY + 1)   # UTC days that touch the window

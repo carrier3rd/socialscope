@@ -16,7 +16,7 @@ Writes to ~/socialscope_data/reddit_pulls/lookback/<start>_to_<last day>/. Rerun
 """
 import argparse, os, sys
 from datetime import date, timedelta
-sys.path.insert(0, os.path.expanduser("~/socialscope"))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Same 18 subs as scripts/pull_week.py (copied: that script runs on import).

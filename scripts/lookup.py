@@ -23,7 +23,7 @@ Usage: python3 -I scripts/lookup.py <username> [--no-pull] [--cap 1000]
 import argparse, contextlib, html, json, math, os, re, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
-REPO = os.path.expanduser("~/socialscope")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "scripts", "repull_run"))
 import common as C  # noqa: E402

@@ -13,7 +13,7 @@ Usage (with the scoring venv's python): <python> -I scripts/lookup_parity.py [--
 """
 import argparse, collections, csv, glob, json, math, os, pickle, random, sys
 
-REPO = os.path.expanduser("~/socialscope")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.join(REPO, "scripts", "repull_run"))
 import common as C  # noqa: E402

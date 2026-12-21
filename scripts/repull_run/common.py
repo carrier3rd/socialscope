@@ -7,7 +7,7 @@ feature carried a class artifact. These scripts rebuild the cohorts, re-pull eve
 at the anchor, assign controls matched anchors, and score with thresholds from training data and bootstrap CIs.
 
 Environment overrides (so the same scripts dry-run elsewhere):
-  SOCIALSCOPE_REPO   repo root (default ~/socialscope)
+  SOCIALSCOPE_REPO   repo root (default: the checkout this file is in; was ~/socialscope until Dec 21 2026)
   SOCIALSCOPE_DATA   data root (default ~/socialscope_data)
   SOCIALSCOPE_SALT   hashing salt (default: read <repo>/.socialscope_salt). Never print it.
   SOCIALSCOPE_REPULL     where work/ and out/ go (default <data>/repull)
@@ -17,7 +17,7 @@ Every file holding usernames stays under <data>/repull/work/; everything under <
 import csv, glob, hashlib, json, os, re, sys, zipfile
 from datetime import datetime, timedelta, timezone
 
-REPO = os.path.expanduser(os.environ.get("SOCIALSCOPE_REPO", "~/socialscope"))
+REPO = os.path.expanduser(os.environ.get("SOCIALSCOPE_REPO", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 DATA = os.path.expanduser(os.environ.get("SOCIALSCOPE_DATA", "~/socialscope_data"))
 REPULL = os.path.expanduser(os.environ.get("SOCIALSCOPE_REPULL", os.path.join(DATA, "repull")))
 WORK = os.path.join(REPULL, "work")       # private: usernames

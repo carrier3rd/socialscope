@@ -10,3 +10,4 @@ duckdb
 PyYAML
 cbor2
 lingua-language-detector
+orjson==3.13.0  # pinned Dec 21 2026: kwstudy tests (private) and test_small_tests_sitewide's sitewide tests

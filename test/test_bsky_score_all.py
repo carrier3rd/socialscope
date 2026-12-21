@@ -25,16 +25,19 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "bluesky", "evaluate"))
 sys.path.insert(0, os.path.join(REPO, "bluesky"))
 sys.path.insert(0, os.path.join(REPO, "test"))
-try:
-    import duckdb
-    import pyarrow  # noqa: F401
-    import score_all as sa
-    import score_takedowns as s8
-    import score_window as sw
-    import snapshot
-    import to_parquet as tp
-except ImportError:
-    sa = None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bsky_common_guard import own_common  # noqa: E402  (two modules are named `common`)
+with own_common():
+    try:
+        import duckdb
+        import pyarrow  # noqa: F401
+        import score_all as sa
+        import score_takedowns as s8
+        import score_window as sw
+        import snapshot
+        import to_parquet as tp
+    except ImportError:
+        sa = None
 try:
     import numpy as np
     import sklearn  # noqa: F401

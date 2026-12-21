@@ -19,16 +19,19 @@ from pathlib import Path
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "bluesky", "evaluate"))
 sys.path.insert(0, os.path.join(REPO, "bluesky"))
-try:
-    import numpy as np
-    import sklearn  # noqa: F401
-    import duckdb  # noqa: F401
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    import score_transfer as st
-    import score_labels as sl
-except ImportError:
-    st = None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bsky_common_guard import own_common  # noqa: E402  (two modules are named `common`)
+with own_common():
+    try:
+        import numpy as np
+        import sklearn  # noqa: F401
+        import duckdb  # noqa: F401
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        import score_transfer as st
+        import score_labels as sl
+    except ImportError:
+        st = None
 
 NUM = ["bot_score", "items", "comments", "subs", "longest_gap_days", "interval_cv", "share_gaps_under_60s", "farm_share",
        "self_repeat", "ai_style_share", "top_sub_share", "sub_spread", "threads_revisited", "top_level_share", "words_median",

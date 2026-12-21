@@ -113,7 +113,7 @@ class Equivalence(tn.TestNormalize):
                 new = tp.build_tables(self.data, CFG, log=lambda *a: None)
                 for n, want in ref_rows.items():
                     self.assertEqual(rows(tables / f"{n}.parquet"), want, n)
-                self.assertEqual(new["in"], ref["in"])
+                self.assertEqual({k: new["in"][k] for k in ref["in"]}, ref["in"])   # new keys (cut-off) may be added
                 for n in ref_rows:
                     self.assertEqual(new[n], ref[n])
                 self.assertGreater(ref["in"]["interactions_with_a_delete"], 0)

@@ -57,6 +57,26 @@ INTERACTIONS = {"app.bsky.feed.like": "like", "app.bsky.feed.repost": "repost", 
                 "app.bsky.graph.starterpack": "starterpack"}   # Nov 28 2026: subject empty, list_uri = the pack's list
 STAGE_VERSION = 1   # bump when a staged row's shape or meaning changes: everything is staged again
 
+# Normalize cut-off (owner decision W28, Dec 21 2026): the recorder keeps recording raw, but the tables hold only
+# records made before 2026-12-18 00:00 UTC, the end of the registered window (config window: Nov 27 to Dec 17
+# inclusive). Jetstream posts and interactions are cut on time_us (when the event was seen); snapshot posts
+# (histories, threads) have no event time and are cut on created_at; a snapshot post with no readable created_at is
+# kept (as before) and counted in the report. Deletes and account deletions are NOT cut: a delete or an account
+# deletion that arrives after the window still removes the records (privacy, and the evaluation's registered rule:
+# deletes after the cut-off are honored by default, test_bsky_score_all). So every hour is still staged.
+# Profiles, PLC logs and labels are read whole, as before (the evaluation reads labels to 7 days after the window).
+# The cut-off is the config's window.end (00:00 UTC), the registered record; CUTOFF_US is the value it must have,
+# and a test fails if the config's end ever moves. A config without a window (some test fixtures) uses CUTOFF_US.
+CUTOFF_US = 1_797_552_000_000_000                # 2026-12-18T00:00:00Z
+
+
+def cutoff_us(cfg):
+    end = ((cfg or {}).get("window") or {}).get("end")
+    if not end:
+        return CUTOFF_US
+    d = end if isinstance(end, dt.date) else dt.date.fromisoformat(str(end))
+    return int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp()) * 1_000_000
+
 
 # ---------------------------------------------------------------- parsing one record
 def _ts(iso):
@@ -393,8 +413,10 @@ CREATE TEMP TABLE dels AS
 CREATE TEMP TABLE gone_accounts AS
   SELECT did FROM (SELECT did, arg_max(status, time_us) AS status FROM read_parquet(?) GROUP BY did)
   WHERE status = 'deleted';
-CREATE TEMP TABLE p_all AS SELECT * FROM read_parquet(?, union_by_name = true);
-CREATE TEMP TABLE i_all AS SELECT * FROM read_parquet(?, union_by_name = true);
+CREATE TEMP TABLE p_all AS SELECT * FROM read_parquet(?, union_by_name = true)
+  WHERE CASE WHEN time_us IS NOT NULL THEN time_us < {CUTOFF_US}
+             WHEN created_us IS NOT NULL THEN created_us < {CUTOFF_US} ELSE true END;
+CREATE TEMP TABLE i_all AS SELECT * FROM read_parquet(?, union_by_name = true) WHERE time_us < {CUTOFF_US};
 
 -- the newest copy of each record. A delete removes it unless it was written again after the delete.
 -- Dec 21 2026 (Regent bug list A1): one pass per table that also carries the counts the report needs (rows, a
@@ -493,11 +515,13 @@ def build_tables(data, cfg, log=print):
     con.execute("SET preserve_insertion_order = false")
     phase = {}
     t = time.time()
-    for stmt, arg in zip([s for s in SQL.split(";") if s.strip()][:4],
+    CUT = cutoff_us(cfg)
+    sql = SQL.replace("{CUTOFF_US}", str(CUT))
+    for stmt, arg in zip([s for s in sql.split(";") if s.strip()][:4],
                          [globs["deletes"], globs["account_events"], globs["posts"], globs["interactions"]]):
         con.execute(stmt, [arg])
     phase["load"] = round(time.time() - t, 1)
-    for stmt in [s for s in SQL.split(";") if s.strip()][4:]:
+    for stmt in [s for s in sql.split(";") if s.strip()][4:]:
         t = time.time()
         con.execute(stmt)
         phase[stmt.split("CREATE TEMP TABLE", 1)[1].split()[0]] = round(time.time() - t, 1)
@@ -573,7 +597,8 @@ def build_tables(data, cfg, log=print):
                (SELECT sum(n_rows) FROM i_agg), (SELECT count(*) FROM i_agg),
                (SELECT count(*) FROM dels), (SELECT count(*) FROM gone_accounts),
                (SELECT count(*) FROM p_agg WHERE del_us IS NOT NULL),
-               (SELECT count(*) FROM i_agg WHERE has_del)
+               (SELECT count(*) FROM i_agg WHERE has_del),
+               (SELECT count(*) FROM p_all WHERE time_us IS NULL AND created_us IS NULL)
     """).fetchone()
     counts = [int(c or 0) for c in counts]
     phase["counts"] = round(time.time() - t, 1)
@@ -581,7 +606,9 @@ def build_tables(data, cfg, log=print):
     out["in"] = {"post_rows": counts[0], "distinct_posts": counts[1], "interaction_rows": counts[2],
                  "distinct_interactions": counts[3], "deleted_records": counts[4], "deleted_accounts": counts[5],
                  "posts_with_a_delete": counts[6], "interactions_with_a_delete": counts[7],
-                 "label_events": len(labs), "plc_operations": len(plc)}
+                 "label_events": len(labs), "plc_operations": len(plc),
+                 "snapshot_posts_without_time_kept": counts[8]}
+    out["cutoff"] = dt.datetime.fromtimestamp(CUT // 1_000_000, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     con.close()
     return out
 

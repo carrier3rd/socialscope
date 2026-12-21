@@ -553,3 +553,63 @@ the test window was read.
    complete, as written above.
 7. Threads left unplaced and replies whose outsider flag is unknown are reported in the results with no limit,
    from the results file, after the verdict.
+
+---
+
+## ADDENDUM, Dec 21 2026: corrections to the NOTE above, and snapshot script v2
+
+Owner's decision (Dec 21 2026, W33). This addendum corrects two false statements in the NOTE of the same day, says
+when the snapshot really runs, and records version 2 of the snapshot script. It changes no rule of the
+pre-registration, no setting and no hash of the scored run. The NOTE above stays as it was written.
+
+**Correction 1: test-window counts were read before the NOTE.** The NOTE's heading says "added before any number of
+the test window was read", and its text says only Nov 1-16 counts were taken and "No number of the test window was
+read". That is false. At 17:52 UTC on Dec 21, four minutes before the NOTE was committed (17:56 UTC), a trial run
+of `lamp_snapshot.py` on the server counted trigger rows per UTC day for the November item window (Nov 17 from
+05:00 UTC to Nov 30), posts and comments separately. Those counts went into a scratch file on the server that was
+deleted afterwards. What was taken from them and written down is that no day of the window had zero trigger rows.
+The counts are totals of trigger rows: no arm, no exposed-versus-control split and no outcome was computed. A second
+trial run (of v2, below) at 20:35 UTC made the same counts and the same verdicts, and its scratch output was also
+deleted. The daily snapshots described in item 1 of the NOTE make these same counts every day by design.
+
+**Correction 2: the sha256 is not emailed automatically.** Item 2 of the NOTE says the sha256 of each snapshot "is
+emailed to the owner's own mailbox soon after it is made". No mail is set up on the server. The sender script
+appends each new snapshot's name and sha256 to `outbox.tsv` on the server, and a person or a Claude session reads
+that file and mails the lines from the owner's mailbox by hand. Until that is done, a snapshot's time rests on the
+server's clock and the two outside clocks it recorded, which come through the same machine. A snapshot's mail date
+is the off-machine proof of its time; one mailed late proves only that it existed by the mail date.
+
+**When the snapshot runs.** The NOTE says "every day at 00:00 UTC". The task was written for 00:00 UTC, but Windows
+stored the start as 19:00 at UTC-5 (7 PM US Eastern). It runs at 00:00 UTC until the US clock change on
+2027-03-14; after that it may run at 23:00 UTC. A run at 23:00 UTC on 2027-03-14 and one at 23:00 UTC on
+2027-03-15 still bracket the last no-data date (2027-03-15 00:00 UTC). Item 4 of the NOTE uses the time each
+snapshot records, not the schedule. If the server was off or asleep at a run time, the task runs when the server
+is next available, and that snapshot carries the later time.
+
+**The first snapshots are version 1.** The first scheduled snapshot (Dec 22 2026, 00:00 UTC) and those after it
+until version 2 is installed are made by version 1, sha256
+`f5d0c52682219275d6119aaa7ea496028e6e7111d85e0ba86cdc60537eaaf8ed` (the one named in the NOTE). Every snapshot
+records the sha256 of the script that made it.
+
+**Version 2 of the snapshot script.** Version 1 has two faults:
+- it treated only `*.jsonl.zst` and `*.fsx.zst` files as data, so a missing or mismatched
+  `firstseen/subs.tsv.zst` in a first-seen index folder still gave THERE;
+- any error during a run stopped it without writing a record.
+
+Version 2, `lamp_snapshot.py` in the private repository, sha256
+`4d5367858f9c7f29da0a92105c5f0977059e1b42da21bc810d386f5dd6ca2311` (LF line ends), changes only these things:
+- `*.tsv.zst` and `*.tar` files are data. A data file in SHA256SUMS that is missing or does not match, or one on
+  disk that is not listed, makes its folder NOT THERE.
+- An index folder is THERE only if `firstseen/subs.tsv.zst` exists and is listed in its SHA256SUMS.
+- An item whose check raises an error is recorded as FAILED, with the error type only, and the run exits 2. The
+  other items are still checked. A FAILED item does not show the folder THERE, so under item 4 of the NOTE it
+  cannot help prove the folder was there.
+- If the whole snapshot cannot be built, the script writes `lamp_snapshot_<time>_FAILED.json` (time, script sha256,
+  error type) with a FAILED line in the ledger, and exits 1.
+
+None of this is a new rule. The rule is the frozen "No-data dates" rule above, and the NOTE says how it is
+shown. Version 2 checks that same rule more strictly: it can find a folder NOT THERE where version 1 found it THERE,
+and never the other way round. So version 2 can only count against the run, never for it. For the same reason,
+version 1 snapshots are not used as evidence for the first-seen index folders, because version 1 did not check
+`subs.tsv.zst`. All index no-data dates (2027-01-15, 2027-02-15, 2027-03-15) fall after version 2 is installed.
+Version 1 snapshots are kept.

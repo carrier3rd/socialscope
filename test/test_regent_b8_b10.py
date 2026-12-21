@@ -7,6 +7,7 @@ import io, json, os, subprocess, sys, tempfile, unittest, zipfile
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("SOCIALSCOPE_REPO", ROOT)   # else common.py puts ~/socialscope (an old clone) on sys.path
 sys.path.insert(0, os.path.join(ROOT, "scripts", "weekly_botcheck"))
 sys.path.insert(0, ROOT)
 try:

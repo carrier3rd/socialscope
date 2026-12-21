@@ -396,11 +396,13 @@ CREATE TEMP TABLE gone_accounts AS
 CREATE TEMP TABLE p_all AS SELECT * FROM read_parquet(?, union_by_name = true);
 CREATE TEMP TABLE i_all AS SELECT * FROM read_parquet(?, union_by_name = true);
 
--- the newest copy of each record. A delete removes it unless it was written again after the delete
-CREATE TEMP TABLE posts_kept AS
-WITH last_write AS (
-  SELECT uri, max(time_us) AS write_us FROM p_all GROUP BY uri
-)
+-- the newest copy of each record. A delete removes it unless it was written again after the delete.
+-- Dec 21 2026 (Regent bug list A1): one pass per table that also carries the counts the report needs (rows, a
+-- delete matched), so the separate counts query that re-joined every row with the deletes (37 min of 3h44m on
+-- Dec 21) is gone. Same rules as before: for posts the delete test is per record (a post's did/rkey is its uri, and
+-- write_us is the record's newest write), so aggregating first and filtering after keeps the same rows. For
+-- interactions the delete test is per copy (time_us of that copy), so every aggregate is FILTERed on it.
+CREATE TEMP TABLE p_agg AS
 SELECT p.uri,
        any_value(p.did) AS did, any_value(p.rkey) AS rkey,
        arg_max(p.created_us, coalesce(p.time_us, 0)) AS created_us,
@@ -412,25 +414,39 @@ SELECT p.uri,
        arg_max(p.embed_type, coalesce(p.time_us, 0)) AS embed_type,
        arg_max(p.facet_links, coalesce(p.time_us, 0)) AS facet_links,
        arg_max(p.facet_mentions, coalesce(p.time_us, 0)) AS facet_mentions,
-       list_sort(list_distinct(list(p.source))) AS sources
+       list_sort(list_distinct(list(p.source))) AS sources,
+       max(p.time_us) AS write_us, any_value(d.del_us) AS del_us, count(*) AS n_rows
 FROM p_all p
-JOIN last_write w USING (uri)
 LEFT JOIN dels d ON d.did = p.did AND d.collection = 'app.bsky.feed.post' AND d.rkey = p.rkey
-WHERE (d.del_us IS NULL OR (w.write_us IS NOT NULL AND w.write_us > d.del_us))
-  AND p.did NOT IN (SELECT did FROM gone_accounts)
 GROUP BY p.uri;
 
+CREATE TEMP TABLE posts_kept AS
+SELECT uri, did, rkey, created_us, indexed_us, text, langs, reply_parent, reply_root, quote_uri, embed_type,
+       facet_links, facet_mentions, sources
+FROM p_agg
+WHERE (del_us IS NULL OR (write_us IS NOT NULL AND write_us > del_us))
+  AND did NOT IN (SELECT did FROM gone_accounts);
+
+CREATE TEMP TABLE i_agg AS
+WITH r AS (
+  SELECT i.*, d.del_us, (d.del_us IS NULL OR i.time_us > d.del_us) AS keep
+  FROM i_all i
+  LEFT JOIN dels d ON d.did = i.actor_did AND d.rkey = split_part(i.uri, '/', 5)
+    AND d.collection = split_part(i.uri, '/', 4)
+)
+SELECT uri, any_value(type) FILTER (WHERE keep) AS type, any_value(actor_did) FILTER (WHERE keep) AS actor_did,
+       arg_max(subject, time_us) FILTER (WHERE keep) AS subject,
+       arg_max(list_uri, time_us) FILTER (WHERE keep) AS list_uri,
+       arg_max(created_us, time_us) FILTER (WHERE keep) AS created_us,
+       any_value(rkey_time_us) FILTER (WHERE keep) AS rkey_time_us,
+       min(time_us) FILTER (WHERE keep) AS time_us,
+       count(*) AS n_rows, count(*) FILTER (WHERE keep) AS n_kept, bool_or(del_us IS NOT NULL) AS has_del
+FROM r GROUP BY uri;
+
 CREATE TEMP TABLE inter_kept AS
-SELECT i.uri, any_value(i.type) AS type, any_value(i.actor_did) AS actor_did,
-       arg_max(i.subject, i.time_us) AS subject, arg_max(i.list_uri, i.time_us) AS list_uri,
-       arg_max(i.created_us, i.time_us) AS created_us, any_value(i.rkey_time_us) AS rkey_time_us,
-       min(i.time_us) AS time_us
-FROM i_all i
-LEFT JOIN dels d ON d.did = i.actor_did AND d.rkey = split_part(i.uri, '/', 5)
-  AND d.collection = split_part(i.uri, '/', 4)
-WHERE (d.del_us IS NULL OR i.time_us > d.del_us)
-  AND i.actor_did NOT IN (SELECT did FROM gone_accounts)
-GROUP BY i.uri;
+SELECT uri, type, actor_did, subject, list_uri, created_us, rkey_time_us, time_us
+FROM i_agg
+WHERE n_kept > 0 AND actor_did NOT IN (SELECT did FROM gone_accounts);
 """
 
 
@@ -464,14 +480,19 @@ def build_tables(data, cfg, log=print):
     (proc / "duckdb_tmp").mkdir(parents=True, exist_ok=True)
     con.execute(f"SET memory_limit = '{os.environ.get('BSKY_NORMALIZE_MEMORY', '2GB')}'")
     con.execute(f"SET temp_directory = '{(proc / 'duckdb_tmp').as_posix()}'")
-    con.execute("SET threads = 2")
+    con.execute(f"SET threads = {int(os.environ.get('BSKY_NORMALIZE_THREADS', '2'))}")
     con.execute("SET TimeZone = 'UTC'")
     con.execute("SET preserve_insertion_order = false")
+    phase = {}
+    t = time.time()
     for stmt, arg in zip([s for s in SQL.split(";") if s.strip()][:4],
                          [globs["deletes"], globs["account_events"], globs["posts"], globs["interactions"]]):
         con.execute(stmt, [arg])
+    phase["load"] = round(time.time() - t, 1)
     for stmt in [s for s in SQL.split(";") if s.strip()][4:]:
+        t = time.time()
         con.execute(stmt)
+        phase[stmt.split("CREATE TEMP TABLE", 1)[1].split()[0]] = round(time.time() - t, 1)
 
     targets = bc.targets(cfg)
     con.register("targets", pa.Table.from_pylist([{"did": d, "side": s} for d, s in targets.items()],
@@ -489,9 +510,11 @@ def build_tables(data, cfg, log=print):
          ("neg", pa.bool_()), ("cts_us", pa.int64()), ("exp_us", pa.int64()), ("labeler", pa.string())])))
 
     def copy(name, select):
+        t0 = time.time()
         tmp = tables / f"{name}.parquet.tmp"
         con.execute(f"COPY ({select}) TO '{tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
         os.replace(tmp, tables / f"{name}.parquet")
+        phase["write_" + name] = round(time.time() - t0, 1)
         return con.execute(f"SELECT count(*) FROM read_parquet('{(tables / (name + '.parquet')).as_posix()}')").fetchone()[0]
 
     out = {}
@@ -536,15 +559,17 @@ def build_tables(data, cfg, log=print):
         LEFT JOIN status s USING (did) LEFT JOIN sides sd USING (did)
         WHERE e.did IS NOT NULL ORDER BY e.did""".replace("read_parquet(?)", "read_parquet(" + repr(globs["account_events"]) + ")"))
 
+    t = time.time()
     counts = con.execute("""
-        SELECT (SELECT count(*) FROM p_all), (SELECT count(DISTINCT uri) FROM p_all),
-               (SELECT count(*) FROM i_all), (SELECT count(DISTINCT uri) FROM i_all),
+        SELECT (SELECT sum(n_rows) FROM p_agg), (SELECT count(*) FROM p_agg),
+               (SELECT sum(n_rows) FROM i_agg), (SELECT count(*) FROM i_agg),
                (SELECT count(*) FROM dels), (SELECT count(*) FROM gone_accounts),
-               (SELECT count(*) FROM (SELECT DISTINCT p.uri FROM p_all p JOIN dels d ON d.did = p.did
-                  AND d.collection = 'app.bsky.feed.post' AND d.rkey = p.rkey)),
-               (SELECT count(*) FROM (SELECT DISTINCT i.uri FROM i_all i JOIN dels d ON d.did = i.actor_did
-                  AND d.rkey = split_part(i.uri, '/', 5) AND d.collection = split_part(i.uri, '/', 4)))
+               (SELECT count(*) FROM p_agg WHERE del_us IS NOT NULL),
+               (SELECT count(*) FROM i_agg WHERE has_del)
     """).fetchone()
+    counts = [int(c or 0) for c in counts]
+    phase["counts"] = round(time.time() - t, 1)
+    out["phase_seconds"] = phase
     out["in"] = {"post_rows": counts[0], "distinct_posts": counts[1], "interaction_rows": counts[2],
                  "distinct_interactions": counts[3], "deleted_records": counts[4], "deleted_accounts": counts[5],
                  "posts_with_a_delete": counts[6], "interactions_with_a_delete": counts[7],

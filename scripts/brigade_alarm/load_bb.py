@@ -51,5 +51,5 @@ for zp in sys.argv[3:]:
                 banned.add(int.from_bytes(h, "big"))
     zf.close()  # Dec 21 2026: no os.remove here any more (B10); the pulls are kept.
 np.save(out, np.array(sorted(banned), dtype=np.uint64))
-print("flairs:", dict(flairs.most_common(8)), "locked skipped:", flairs["_locked"], "no time:", flairs["_no_time"],
+print("flairs:", dict([kv for kv in flairs.most_common() if kv[0] not in ("_locked", "_no_time")][:8]), "locked skipped:", flairs["_locked"], "no time:", flairs["_no_time"],
       "banned accounts:", len(banned))

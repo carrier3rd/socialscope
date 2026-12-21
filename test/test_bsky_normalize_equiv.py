@@ -126,5 +126,21 @@ class Equivalence(tn.TestNormalize):
     test_time_parsing = None
 
 
+class Threads(unittest.TestCase):
+    def test_threads_env(self):
+        from unittest import mock
+        for val, want in (("2", 2), (" 4 ", 4), ("64", 64)):
+            with mock.patch.dict(os.environ, {"BSKY_NORMALIZE_THREADS": val}):
+                self.assertEqual(tp._threads(), want)
+        for bad in ("0", "-1", "two", "2.5", "65", ""):
+            with mock.patch.dict(os.environ, {"BSKY_NORMALIZE_THREADS": bad}):
+                with self.assertRaises(SystemExit) as e:
+                    tp._threads()
+                self.assertIn("BSKY_NORMALIZE_THREADS", str(e.exception))
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("BSKY_NORMALIZE_THREADS", None)
+            self.assertEqual(tp._threads(), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

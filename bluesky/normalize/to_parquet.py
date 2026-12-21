@@ -459,6 +459,14 @@ def _ts_cols(cols):
     return ", ".join(f"make_timestamp({c}) AS {TS_NAMES[c]}" for c in cols)
 
 
+def _threads():
+    """DuckDB threads from BSKY_NORMALIZE_THREADS (default 2): a whole number from 1 to 64, else a clear stop."""
+    raw = os.environ.get("BSKY_NORMALIZE_THREADS", "2").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= 64:
+        sys.exit(f"BSKY_NORMALIZE_THREADS must be a whole number from 1 to 64, got {raw!r}")
+    return int(raw)
+
+
 def build_tables(data, cfg, log=print):
     import duckdb
     import pyarrow as pa
@@ -480,7 +488,7 @@ def build_tables(data, cfg, log=print):
     (proc / "duckdb_tmp").mkdir(parents=True, exist_ok=True)
     con.execute(f"SET memory_limit = '{os.environ.get('BSKY_NORMALIZE_MEMORY', '2GB')}'")
     con.execute(f"SET temp_directory = '{(proc / 'duckdb_tmp').as_posix()}'")
-    con.execute(f"SET threads = {int(os.environ.get('BSKY_NORMALIZE_THREADS', '2'))}")
+    con.execute(f"SET threads = {_threads()}")
     con.execute("SET TimeZone = 'UTC'")
     con.execute("SET preserve_insertion_order = false")
     phase = {}

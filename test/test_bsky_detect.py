@@ -10,17 +10,20 @@ from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "bluesky", "detect"))
-try:
-    import duckdb  # noqa: F401
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    import block_surge
-    import dormant_hijack
-    import follow_burst
-    import like_farm
-    import reply_bot
-except ImportError:
-    pa = None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from bsky_common_guard import own_common  # noqa: E402  (two modules are named `common`)
+with own_common():
+    try:
+        import duckdb  # noqa: F401
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        import block_surge
+        import dormant_hijack
+        import follow_burst
+        import like_farm
+        import reply_bot
+    except ImportError:
+        pa = None
 
 DAY, HOUR, MIN = 86_400_000_000, 3_600_000_000, 60_000_000
 T0 = 1_790_000_000_000_000 // DAY * DAY          # a UTC midnight

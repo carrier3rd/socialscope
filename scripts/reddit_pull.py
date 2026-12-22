@@ -23,7 +23,7 @@ Where files go
 
 Re-running the same command resumes where it stopped, so an interrupted pull doesn't start over.
 """
-import argparse, glob, json, os, platform, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
+import argparse, glob, http.client, json, os, platform, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timedelta, timezone
 
 API = "https://arctic-shift.photon-reddit.com/api/{kind}/search"
@@ -109,7 +109,7 @@ def _get(url, tries=6):
             if attempt == tries - 1:
                 raise
             print(f"    retrying in {delay}s ({e.code} {body[:80]})", flush=True)
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ConnectionError, http.client.IncompleteRead) as e:
             if attempt == tries - 1:
                 raise
             print(f"    retrying in {delay}s ({e})", flush=True)

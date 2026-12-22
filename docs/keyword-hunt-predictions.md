@@ -644,3 +644,32 @@ what is written when something fails:
 
 Version `4d536785...` was never installed on the server. Everything the addendum above says of version 2 applies to
 `e29d71a7...`.
+
+---
+
+## ADDENDUM 3, Dec 21 2026: a folder whose source was cut is reported as "source cut"
+
+Owner's decision (Dec 21 2026, W35). This addendum adds one label to how Lamp's results are reported. It changes
+no rule, no setting, no hash and no score.
+
+**Why.** Reddit is closing its public Data API. Reports of Reddit's announcement (TechCrunch, Sep 30 2026, and
+others; Reddit's own post was not read for this note) say it begins cutting off apps that have not registered on
+Jan 12 2027 and ends all remaining public access in March 2027. The monthly Reddit dumps the primary run reads are
+built and published by Arctic Shift, which gets its data through that API. So the dumps Lamp still needs may never
+be published:
+- the filter output for 2026-12;
+- the reply folders 2026-11_decreplies and 2026-12_janreplies;
+- the first-seen indexes for 2026-12 and 2027-01.
+
+**The label.** At a folder's no-data date, the results report it in one of three ways:
+- **there**, under the rule above;
+- **not there**, when the folder is missing or incomplete for any other reason, including a failed or late run on
+  our side;
+- **source cut**, when the dump the folder is built from has not been published by its no-data date, and Arctic
+  Shift's maintainer has said that Arctic Shift lost its Reddit source, or its public data has stopped. The results
+  name the statement or the evidence, with its date.
+
+**Scoring is unchanged.** A "source cut" folder is not there. Under the frozen "No-data dates" rule and item 4 of the
+NOTE, it counts against the run exactly as any other folder that is not there. The label only says why the folder
+is missing, so a cut source is not reported as our failure, and our failure is not reported as a cut source. If
+the evidence is unclear, the folder is reported as **not there**, not as source cut.

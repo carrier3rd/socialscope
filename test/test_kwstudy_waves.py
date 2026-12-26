@@ -7,7 +7,7 @@ completeness check; the stream exporter keeping no names or text; and an end-to-
 each label, checking that no account hash reaches any output.
 The pod pass (kwwaves.py) has its own synthetic test in the private repo (runpod/kwstudy/kwwaves_test.py).
 """
-import gzip, json, os, shutil, sqlite3, subprocess, sys, tempfile, time, unittest
+import gc, gzip, json, os, shutil, sqlite3, subprocess, sys, tempfile, time, unittest
 
 try:
     import numpy as np
@@ -638,6 +638,9 @@ class StreamsExport(unittest.TestCase):
             raw = zstandard.ZstdDecompressor().decompress(b, max_output_size=1 << 26)
             self.assertNotIn(b"DggNick", raw); self.assertNotIn(b"zebra", raw)
         finally:
+            # Dec 25 2026: export_hasan leaves its sqlite connection open; only the garbage collector closes it, and
+            # Windows cannot delete the open archive.db, so this passed or failed with the collector's timing.
+            gc.collect()
             shutil.rmtree(tmp)
 
 

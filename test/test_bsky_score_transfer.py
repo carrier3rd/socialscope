@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "bluesky", "evaluate"))
@@ -33,6 +34,7 @@ with own_common():
     except ImportError:
         st = None
 
+EARLY = dt.datetime(2026, 12, 24, 23, 59, tzinfo=dt.timezone.utc).timestamp()     # the last minute the guards must hold
 NUM = ["bot_score", "items", "comments", "subs", "longest_gap_days", "interval_cv", "share_gaps_under_60s", "farm_share",
        "self_repeat", "ai_style_share", "top_sub_share", "sub_spread", "threads_revisited", "top_level_share", "words_median",
        "words_cv", "quoted_share", "ai_vocab_share", "md_share", "sentence_cv", "state_media_links", "political_early",
@@ -177,7 +179,8 @@ class TestGuards(unittest.TestCase):
         old = sys.argv
         sys.argv = [mod.__name__ + ".py"] + args
         try:
-            with self.assertRaises(SystemExit) as e:
+            # Dec 25 2026: the clock is fixed, else from that day on the guard is open and main() goes to the real data
+            with mock.patch("time.time", lambda: EARLY), self.assertRaises(SystemExit) as e:
                 mod.main()
             return str(e.exception)
         finally:

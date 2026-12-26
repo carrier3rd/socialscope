@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "bluesky", "evaluate"))
@@ -21,6 +22,7 @@ with own_common():
     except ImportError:
         pa = None
 
+EARLY = dt.datetime(2026, 12, 24, 23, 59, tzinfo=dt.timezone.utc).timestamp()     # the last minute the guards must hold
 DAY, HOUR, MIN = 86_400_000_000, 3_600_000_000, 60_000_000
 T0 = 1_790_000_000_000_000 // DAY * DAY
 TGT = [f"did:plc:faketarget{i:015d}" for i in range(4)]
@@ -166,7 +168,8 @@ class TestScoreWindow(unittest.TestCase):
         old = sys.argv
         sys.argv = ["score_window.py", "--window"]
         try:
-            with self.assertRaises(SystemExit) as e:
+            # Dec 25 2026: the clock is fixed, else from that day on the guard is open and main() goes to the real data
+            with mock.patch("time.time", lambda: EARLY), self.assertRaises(SystemExit) as e:
                 sw.main()
             self.assertIn("7 days after", str(e.exception))
         finally:

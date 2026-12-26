@@ -18,6 +18,8 @@ Only values on the labeler's whitelist in targets.yaml are written. Skywatch's p
 are counted and dropped here, at collection, so no per-account faction label ever reaches disk.
 Negations (neg: true) are kept for whitelisted values; the newest event per (src, uri, val) wins downstream.
 
+Exit 1 if any labeler failed or ended on an error frame (Dec 25 2026; it exited 0 before), else 0.
+
 Stops when the stream has been quiet for --quiet seconds (caught up), or at --max-frames.
 Needs: websockets, cbor2, PyYAML.
 """
@@ -120,6 +122,7 @@ def main():
     ap.add_argument("--max-frames", type=int, default=0)
     args = ap.parse_args()
     cfg = bc.load_config()
+    failed = []
     for name, lab in cfg["calibration"]["labelers"].items():
         if args.labeler and name not in args.labeler:
             continue
@@ -131,9 +134,15 @@ def main():
             how = "failed: " + type(e).__name__
         finally:
             sink.close()
+        if how.startswith("failed") or how == "error frame":
+            failed.append(name)
         print("labels", name, json.dumps({"ended": how, "from_seq": start, "to_seq": sink.seq, **sink.n,
                                           "distinct_values_seen": len(sink.counts)}))
+    if failed:
+        print("labels FAILED:", ", ".join(failed))
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

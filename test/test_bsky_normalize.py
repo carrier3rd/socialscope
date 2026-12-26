@@ -164,6 +164,17 @@ class TestNormalize(unittest.TestCase):
         self.assertFalse(labels[(b, "spam")]["neg"])
         self.assertEqual(out["posts"], len(posts))
         self.assertEqual(out["in"]["deleted_accounts"], 1)
+        self.assertEqual(out["in"]["label_files_truncated"], 0)
+
+    def test_truncated_label_file_is_counted(self):
+        # Dec 25 2026: a labels file cut off by a crash was passed over without a word in the report
+        self.write_fixture()
+        lab = self.raw / "labels" / "cut_labeler" / "labels.jsonl.gz"
+        gz_lines(lab, [json.dumps({"seq": i, "src": "did:plc:lab", "uri": f"x{i}", "val": "spam"}) for i in range(50)])
+        lab.write_bytes(lab.read_bytes()[:-8])                          # the gzip trailer is lost
+        _, out = self.run_all()
+        self.assertEqual(out["in"]["label_files_truncated"], 1)
+        self.assertGreater(out["in"]["label_events"], 3)                # what was read before the cut still counts
 
     def test_open_hour_is_skipped_and_reruns_only_stage_changes(self):
         self.write_fixture()

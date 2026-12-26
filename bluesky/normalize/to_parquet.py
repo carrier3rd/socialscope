@@ -387,6 +387,9 @@ def plc_rows(raw):
     return out
 
 
+LABEL_STATS = {"truncated_files": 0}     # set by label_rows; not an argument, evaluate/snapshot.py swaps in label_rows(raw)
+
+
 def label_rows(raw):
     out = []
     root = raw / "labels"
@@ -401,8 +404,8 @@ def label_rows(raw):
                     out.append({"seq": r.get("seq"), "src": r.get("src"), "uri_or_did": r.get("uri"),
                                 "val": r.get("val"), "neg": bool(r.get("neg")), "cts_us": _ts(r.get("cts")),
                                 "exp_us": _ts(r.get("exp")), "labeler": p.parent.name})
-        except (EOFError, OSError):
-            pass
+        except (EOFError, OSError):      # what was read still counts; the cut is reported (Dec 25 2026)
+            LABEL_STATS["truncated_files"] += 1
     return out
 
 
@@ -536,6 +539,7 @@ def build_tables(data, cfg, log=print):
     con.register("plc", pa.Table.from_pylist(plc, schema=pa.schema(
         [("did", pa.string()), ("op_type", pa.string()), ("handle", pa.string()), ("pds", pa.string()),
          ("rotation_keys_changed", pa.bool_()), ("created_us", pa.int64()), ("nullified", pa.bool_())])))
+    LABEL_STATS["truncated_files"] = 0
     labs = label_rows(raw)
     con.register("labels_raw", pa.Table.from_pylist(labs, schema=pa.schema(
         [("seq", pa.int64()), ("src", pa.string()), ("uri_or_did", pa.string()), ("val", pa.string()),
@@ -606,7 +610,8 @@ def build_tables(data, cfg, log=print):
     out["in"] = {"post_rows": counts[0], "distinct_posts": counts[1], "interaction_rows": counts[2],
                  "distinct_interactions": counts[3], "deleted_records": counts[4], "deleted_accounts": counts[5],
                  "posts_with_a_delete": counts[6], "interactions_with_a_delete": counts[7],
-                 "label_events": len(labs), "plc_operations": len(plc),
+                 "label_events": len(labs), "label_files_truncated": LABEL_STATS["truncated_files"],
+                 "plc_operations": len(plc),
                  "snapshot_posts_without_time_kept": counts[8]}
     out["cutoff"] = dt.datetime.fromtimestamp(CUT // 1_000_000, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     con.close()

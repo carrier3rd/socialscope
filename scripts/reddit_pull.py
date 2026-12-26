@@ -23,7 +23,7 @@ Where files go
 
 Re-running the same command resumes where it stopped, so an interrupted pull doesn't start over.
 """
-import argparse, glob, http.client, json, os, platform, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
+import argparse, glob, http.client, io, json, os, platform, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timedelta, timezone
 
 API = "https://arctic-shift.photon-reddit.com/api/{kind}/search"
@@ -95,11 +95,11 @@ def _get(url, tries=6):
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = json.loads(r.read().decode("utf-8"))
             if isinstance(data, dict) and data.get("error"):
-                if _busy(str(data["error"])) and attempt < tries - 1:
-                    print(f"    server busy, retrying in {delay}s ({str(data['error'])[:80]})", flush=True)
-                    time.sleep(delay)
-                    delay = min(delay * 2, 60)
-                    continue
+                # Fixed Dec 25 2026: a busy error in a 200 body ended as BadRequest after the retries, so pull() never
+                # sliced it as it slices a 422. It is now the same 422, retried (and given up on) just below.
+                if _busy(str(data["error"])):
+                    msg = str(data["error"])
+                    raise urllib.error.HTTPError(url, 422, msg[:300], None, io.BytesIO(msg.encode("utf-8")))
                 raise BadRequest(str(data["error"]))
             return data.get("data", data) if isinstance(data, dict) else data
         except urllib.error.HTTPError as e:
@@ -258,6 +258,7 @@ def main():
     os.makedirs(folder, exist_ok=True)
     print(f"saving to {folder}")
 
+    failed = []
     for sub in a.subs:
         for kind in a.kinds:
             name = f"r_{sub}_{kind}_{label}"
@@ -268,8 +269,10 @@ def main():
                 continue
             try:
                 n = pull(kind, sub, start, end, jsonl, None if a.all_fields else FIELDS[kind], a.pause)
-            except (BadRequest, urllib.error.HTTPError, urllib.error.URLError) as e:
-                print(f"  r/{sub} {kind}: failed\n      {e}")
+            except (BadRequest, urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead,
+                    json.JSONDecodeError) as e:      # everything _get gives up with, so one sub can't stop the rest
+                print(f"  r/{sub} {kind}: failed\n      {type(e).__name__}: {e}")
+                failed.append(f"r/{sub} {kind}")
                 if os.path.exists(jsonl) and os.path.getsize(jsonl) == 0:
                     os.remove(jsonl)
                 continue
@@ -278,8 +281,14 @@ def main():
             if not a.keep_jsonl:
                 os.remove(jsonl)
             print(f"  saved {name}.zip ({os.path.getsize(zpath) / 1e6:.1f} MB, {n:,} items)")
+    if failed:   # Fixed Dec 25 2026: this printed "done" and exited 0 whatever had failed
+        print(f"FAILED: {len(failed)} pull(s) have no zip; run the same command again to resume:")
+        for f in failed:
+            print(f"  {f}")
+        return 1
     print("done")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

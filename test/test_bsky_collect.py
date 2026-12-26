@@ -1,4 +1,5 @@
 """Bluesky collectors on synthetic fixtures (test/make_fake_bsky.py). No network, no real accounts."""
+import contextlib
 import gzip
 import io
 import json
@@ -6,6 +7,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 from bluesky.collect import appview, backlinks, jetstream, labels, pilot_check, plc
 import bsky_common as bc  # the collectors put bluesky/collect on sys.path
@@ -339,6 +341,32 @@ class TestLabels(unittest.TestCase):
             self.assertEqual(counts["maga-trump"], {"2026-06": 1})    # but its volume is counted
             self.assertEqual(counts["neg:follow-farming"], {"2026-06": 1})
             self.assertEqual(labels.LabelSink(tmp, [], []).seq, 2)    # next run resumes after seq 2
+
+    def _main(self, ends):
+        """labels.main() with each labeler's replay ending as given (an exception is raised)."""
+        cfg = {"calibration": {"labelers": {n: {"host": n, "keep_vals": []} for n in ends}},
+               "collect": {"user_agent": "test"}}
+
+        async def replay(host, *a):
+            if isinstance(ends[host], Exception):
+                raise ends[host]
+            return ends[host]
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(labels.bc, "load_config", lambda: cfg), \
+                mock.patch.object(labels.bc, "data_dir", lambda: Path(tmp)), mock.patch.object(labels, "replay", replay), \
+                mock.patch.object(labels.signal, "signal"), mock.patch("sys.argv", ["labels.py"]), \
+                contextlib.redirect_stdout(out):
+            rc = labels.main()
+        return rc, out.getvalue().splitlines()
+
+    def test_main_exits_1_and_names_the_failed_labelers(self):
+        # Dec 25 2026: a failed replay was printed and the exit code was 0
+        rc, out = self._main({"one": OSError("down"), "two": "caught up", "three": "error frame"})
+        self.assertEqual((rc, out[-1]), (1, "labels FAILED: one, three"))
+        self.assertEqual(len(out), 4)                                  # the labelers after a failed one still ran
+
+    def test_main_exits_0_when_all_caught_up(self):
+        self.assertEqual(self._main({"one": "caught up", "two": "frame limit"})[0], 0)
 
 
 class TestAppview(unittest.TestCase):

@@ -4,11 +4,17 @@ Arctic Shift's `after` and `before` are both exclusive (checked live on Dec 6 20
 asked from the last second they had written, so items sharing that second but served on the next page were lost
 (about 0.05% of comments in a busy subreddit), and so was anything at exactly the pull's first second. The fake
 server below answers the way the real one does; with an inclusive fake the old code looked correct."""
+import contextlib
+import glob
+import http.client
+import io
 import json
 import os
 import random
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
 from unittest import mock
 
 from scripts import reddit_pull
@@ -180,6 +186,76 @@ class TestPageEdge(unittest.TestCase):
         with mock.patch.object(reddit_pull, "fetch", fetch), mock.patch("builtins.print"), \
                 self.assertRaises(urllib.error.HTTPError):
             reddit_pull.pull("comments", "test", T0, self.end, self.path, None, 0)
+
+    def _urlopen(self, answer, calls):
+        """A stand-in for urlopen: answer(after, before) gives the JSON body of a 200 reply."""
+        def urlopen(req, timeout=None):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)
+            after, before = int(q["after"][0]), int(q["before"][0])
+            calls.append((after, before))
+            return io.BytesIO(json.dumps(answer(after, before)).encode())
+        return urlopen
+
+    def test_reddit_pull_busy_in_200_body_slices(self):
+        # Dec 25 2026: the same "Timeout" in a 200 body was a BadRequest after the retries and ended the pull
+        wide = [dict(r, created_utc=T0 + (r["created_utc"] - T0) * 40) for r in self.recs]
+        server, calls, end = Exclusive(wide), [], wide[-1]["created_utc"] + 1
+
+        def answer(a, b):
+            if b - a > 900:
+                return {"data": None, "error": "Timeout. Maybe slow down a bit"}
+            return {"data": server.rows(a, b)}
+        with mock.patch("urllib.request.urlopen", self._urlopen(answer, calls)), mock.patch("builtins.print"), \
+                mock.patch.dict(reddit_pull.STYLE, {"comments": ("epoch", 100, False)}, clear=True):
+            n = reddit_pull.pull("comments", "test", T0, end, self.path, None, 0)
+        self.assertEqual(n, len(self.recs))
+        self.check()
+        self.assertEqual(calls[:6], [(T0 - 1, end)] * 6)      # the back-off came first
+        self.assertTrue(any(b < end for _, b in calls), "never sliced")
+
+    def test_reddit_pull_other_error_in_200_body_not_retried(self):
+        calls = []
+        with mock.patch("urllib.request.urlopen", self._urlopen(lambda a, b: {"error": "no such subreddit"}, calls)), \
+                mock.patch.dict(reddit_pull.STYLE, {"comments": ("epoch", 100, False)}, clear=True), \
+                self.assertRaises(reddit_pull.BadRequest):
+            reddit_pull.pull("comments", "test", T0, self.end, self.path, None, 0)
+        self.assertEqual(len(calls), 1)
+
+    def _main(self, pull):
+        argv = ["reddit_pull.py", "--subs", "good1", "bad1", "good2", "--kinds", "posts", "--start", "2026-11-01",
+                "--end", "2026-11-02", "--out", self.tmp.name]
+        out = io.StringIO()
+        with mock.patch.object(reddit_pull, "pull", pull), mock.patch("sys.argv", argv), \
+                contextlib.redirect_stdout(out):
+            rc = reddit_pull.main()
+        return rc, out.getvalue(), glob.glob(os.path.join(self.tmp.name, "*", "*.zip"))
+
+    def test_main_failed_sub_exits_1_and_is_listed_last(self):
+        # Dec 25 2026: a failed sub was passed over, then "done" and exit 0
+        for err in (reddit_pull.BadRequest("no"), urllib.error.URLError("down"), TimeoutError("slow"),
+                    http.client.IncompleteRead(b"")):
+            with self.subTest(err=type(err).__name__):
+                def pull(kind, sub, start, end, path, fields, pause):
+                    with open(path, "w", encoding="utf-8") as fh:
+                        if sub == "bad1":
+                            raise err
+                        fh.write("{}\n")
+                    return 1
+                for z in glob.glob(os.path.join(self.tmp.name, "*", "*.zip")):
+                    os.remove(z)
+                rc, out, zips = self._main(pull)
+                self.assertEqual(rc, 1)
+                self.assertEqual(len(zips), 2)                # the subs after the failed one were still pulled
+                self.assertEqual(out.splitlines()[-1].strip(), "r/bad1 posts")
+                self.assertNotIn("done", out.splitlines())
+
+    def test_main_all_good_exits_0(self):
+        def pull(kind, sub, start, end, path, fields, pause):
+            open(path, "w").close()
+            return 0
+        rc, out, zips = self._main(pull)
+        self.assertEqual((rc, len(zips), out.splitlines()[-1]), (0, 3, "done"))
+
 
 if __name__ == "__main__":
     unittest.main()
